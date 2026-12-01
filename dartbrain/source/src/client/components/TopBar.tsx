@@ -19,6 +19,7 @@ import { textOf, type ViewText } from '../../shared/types';
 import type { IpadCameraAction } from './IpadCameraPanel';
 import { DartBrainSettings } from './dartbrain/DartBrainSettings';
 import { FullscreenButton } from './FullscreenButton';
+import { HomeButton } from './HomeButton';
 import { CameraIcon, ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
 import { AutoFitText } from './AutoFitText';
@@ -37,6 +38,7 @@ import {
 
 interface TopBarProps {
   home?: boolean;
+  onHome: () => void;
   matchHeader?: { headline: ViewText; spectator: boolean; exitLabel: string; onExit: () => void; onOpenVisitHistory?: () => void };
   ipadCamera?: IpadCameraAction;
   ipadEnabled?: boolean;
@@ -58,6 +60,7 @@ interface TopBarProps {
 
 export function TopBar({
   home = false,
+  onHome,
   matchHeader,
   ipadCamera,
   ipadEnabled = false,
@@ -210,6 +213,7 @@ export function TopBar({
               title={matchHeader.exitLabel} disabled={!connected && !matchHeader.spectator} onClick={matchHeader.onExit}>
               <span>{matchHeader.exitLabel}</span><ExitIcon />
             </Button>}
+            <HomeButton onHome={onHome} />
           </Group>
         </div>
       </AppShell.Header>

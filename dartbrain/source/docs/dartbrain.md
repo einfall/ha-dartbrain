@@ -73,12 +73,13 @@ die gelben Punkte geleert und die grünen bleiben stehen. Im Endergebnis siehst 
 gelben Punkte des entscheidenden Satzes.
 
 Der Server speichert die lokale Partie nach jeder gewerteten Eingabe, auch mitten in einer
-Aufnahme und nach einer Korrektur. Fällt das WLAN aus, warte auf die Wiederverbindung.
+Aufnahme und nach einer Korrektur. Das Haus rechts im DartBrain-Header bringt dich zur
+Startseite. Dort findest du **Spiel fortsetzen**, solange eine Partie läuft.
+Fällt das WLAN aus, warte auf die Wiederverbindung.
 Nach einem Serverneustart verwende dieselbe Serveradresse und denselben Browser mit seinen
-gespeicherten Website-Daten. Falls du auf der Startseite landest, öffne **Spielen** und
-wähle **Lokale Partie fortsetzen**. Die Frist für eine offene lokale Partie beträgt 30 Tage und beginnt nach
+gespeicherten Website-Daten. Die Frist für eine offene lokale Partie beträgt 30 Tage und beginnt nach
 einer Spieleingabe oder der Wiederaufnahme erneut. Öffnest du im selben Browser einen
-Zuschauer- oder Einladungslink, kannst du deine lokale Partie später unter **Spielen** wieder aufnehmen.
+Zuschauer- oder Einladungslink, kannst du deine lokale Partie später auf der Startseite wieder aufnehmen.
 
 Wenn du einen Kamerabesuch von Hand abschließt, ziehe alle verbliebenen Darts heraus.
 Die Kamera wartet auf eine leere Scheibe, bevor sie für den nächsten Spieler zählt. Hat

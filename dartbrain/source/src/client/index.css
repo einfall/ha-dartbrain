@@ -167,7 +167,15 @@ body {
 }
 
 @media (max-width: 26rem) {
-  .top-bar:has(.top-bar__history) .top-bar__brand-name { display: none; }
+  .top-bar--match {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'brand actions' 'match match';
+    grid-template-rows: 1fr 1.65rem;
+    row-gap: 0;
+  }
+  .top-bar--match .top-bar__brand { grid-area: brand; gap: .3em; }
+  .top-bar--match .top-bar__match { grid-area: match; }
+  .top-bar--match .top-bar__actions { grid-area: actions; gap: .1875rem; }
 }
 
 [data-grid-item='scores'] .frontend-grid-box__header,

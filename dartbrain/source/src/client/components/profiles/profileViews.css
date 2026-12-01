@@ -1,6 +1,4 @@
-.profile-library-dialog { background: var(--dartbrain-app-bg); }
-.profile-library-dialog__header { background: var(--dartbrain-header-bg); }
-
+.profile-page,
 .profile-library,
 .profile-statistics {
   width: 100%;
@@ -12,13 +10,18 @@
 .profile-library {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  grid-template-areas: 'search new' 'list detail';
+  grid-template-areas: 'toolbar detail' 'list detail';
   gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
   align-items: start;
 }
 
-.profile-library__search { grid-area: search; }
-.profile-library__new { grid-area: new; justify-self: end; }
+.profile-library__toolbar { grid-area: toolbar; min-width: 0; }
+.profile-library__search { flex: 1 1 0; min-width: 0; }
+.profile-library__search input {
+  background: var(--dartbrain-surface);
+  border-color: var(--dartbrain-border);
+}
+.profile-library__search input:focus { border-color: var(--dartbrain-accent); }
 .profile-library__list { grid-area: list; min-width: 0; }
 .profile-library__detail { grid-area: detail; min-width: 0; background: var(--dartbrain-surface); }
 
@@ -43,8 +46,8 @@ button.profile-library__player {
 
 @media (max-width: 42rem) {
   .profile-library {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'search new' 'list list' 'detail detail';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'toolbar' 'list' 'detail';
     gap: var(--mantine-spacing-sm);
   }
   .profile-library__list { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; }

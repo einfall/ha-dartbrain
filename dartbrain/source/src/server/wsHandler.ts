@@ -537,13 +537,16 @@ const ROOM_CHANGING_TYPES = new Set([
 // Handlers
 // ============================================================
 
-/** Enter a validated destination, applying ordinary departure before replacing room or role. */
+/** Keep an active household match available when its browser opens another room. */
 function enterRoom(ws: WebSocket, client: Client, lobbyId: string | null, matchId: string | null, spectator: boolean): void {
   if (client.lobbyId === lobbyId && client.matchId === matchId && client.isSpectator === spectator) return;
-  handleClientLeave(ws);
+  const previous = client.matchId && !client.isSpectator ? getMatch(client.matchId) : undefined;
+  const pausedDevices = previous?.localMatch && previous.status === 'in_progress' ? devicesScoringInto(previous.id) : null;
+  if (!pausedDevices) handleClientLeave(ws);
   client.lobbyId = lobbyId;
   client.matchId = matchId;
   client.isSpectator = spectator;
+  if (pausedDevices) publishScorerStateFor(pausedDevices);
 }
 
 function handleCreateLobby(ws: WebSocket, msg: any): void {

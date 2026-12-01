@@ -42,7 +42,7 @@ test('plays with a selected profile, then opens its picture and career on anothe
   await page.route(cdn, image);
   await page.goto('/');
   await page.getByRole('button', { name: 'Spielerprofile', exact: true }).click();
-  const profiles = page.getByRole('dialog', { name: 'Spielerprofile' });
+  const profiles = page.getByRole('main');
   await profiles.getByRole('button', { name: 'Profil anlegen' }).click();
   await profiles.getByLabel('Profilname').fill('Alice');
   await page.setViewportSize({ width: 676, height: 922 });
@@ -78,7 +78,7 @@ test('plays with a selected profile, then opens its picture and career on anothe
   await expect(preview.locator('img')).toHaveJSProperty('naturalWidth', 8);
   await profiles.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(profiles.getByLabel('Profilname')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await page.getByRole('banner').getByRole('button', { name: 'Startseite' }).click();
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Bob', avatarId: null } })).ok()).toBe(true);
   await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   const selection = page.getByRole('group', { name: 'Spieler auswählen' });
@@ -102,7 +102,7 @@ test('plays with a selected profile, then opens its picture and career on anothe
     const other = await device.newPage();
     await other.goto('/');
     await other.getByRole('button', { name: 'Spielerprofile', exact: true }).click();
-    const library = other.getByRole('dialog', { name: 'Spielerprofile' });
+    const library = other.getByRole('main');
     await expect(library.getByRole('button', { name: 'Bob öffnen' })).toBeVisible();
     await library.getByRole('searchbox', { name: 'Spieler suchen' }).fill('ali');
     await expect(library.getByRole('button', { name: 'Bob öffnen' })).toHaveCount(0);

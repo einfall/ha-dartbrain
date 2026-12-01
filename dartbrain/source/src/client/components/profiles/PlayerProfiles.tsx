@@ -9,16 +9,17 @@ import './profileViews.css';
 
 type ProfileAction = { kind: 'statistics'; profile: LocalProfile } | { kind: 'edit'; profile?: LocalProfile; deleting?: boolean };
 
-export function PlayerProfiles({ onClose, createOnOpen = false }: {
-  onClose: () => void; createOnOpen?: boolean;
-}) {
-  return <Modal.Stack>
-    <Modal opened stackId="profiles" onClose={onClose} centered={createOnOpen} fullScreen={!createOnOpen} size="lg"
-      title={createOnOpen ? 'Profil anlegen' : 'Spielerprofile'} closeButtonProps={{ 'aria-label': 'Spielerprofile schließen' }}
-      classNames={createOnOpen ? undefined : { content: 'profile-library-dialog', header: 'profile-library-dialog__header' }}>
-      {createOnOpen ? <ProfileForm onSave={onClose} onCancel={onClose} onDeleted={onClose} /> : <ProfileLibrary />}
-    </Modal>
-  </Modal.Stack>;
+export function CreatePlayerProfileDialog({ onClose }: { onClose: () => void }) {
+  return <Modal opened onClose={onClose} centered size="lg" title="Profil anlegen">
+    <ProfileForm onSave={onClose} onCancel={onClose} onDeleted={onClose} />
+  </Modal>;
+}
+
+export function PlayerProfiles() {
+  return <Stack className="profile-page" p="md" gap="md">
+    <Title order={1} size="h2" c="var(--dartbrain-accent)">Spielerprofile</Title>
+    <ProfileLibrary />
+  </Stack>;
 }
 
 function ProfileLibrary() {
@@ -33,10 +34,12 @@ function ProfileLibrary() {
   if (action?.kind === 'statistics') return <ProfileStatistics profile={action.profile} onBack={() => setAction(null)} />;
 
   return <div className="profile-library">
-    <TextInput className="profile-library__search" type="search" aria-label="Spieler suchen" placeholder="Spieler suchen"
-      value={query} onChange={event => setQuery(event.currentTarget.value)} />
-    <Button className="profile-library__new" aria-label="Profil anlegen" disabled={result.loading || 'error' in result}
-      onClick={() => setAction({ kind: 'edit' })}>+ Neu</Button>
+    <Group className="profile-library__toolbar" wrap="nowrap" gap="xs">
+      <TextInput className="profile-library__search" type="search" aria-label="Spieler suchen" placeholder="Spieler suchen"
+        value={query} onChange={event => setQuery(event.currentTarget.value)} />
+      <Button aria-label="Profil anlegen" disabled={result.loading || 'error' in result}
+        onClick={() => setAction({ kind: 'edit' })}>+ Neu</Button>
+    </Group>
     <Stack className="profile-library__list" gap="xs" role="group" aria-label="Spielerliste">
       {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result ? (
         <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>

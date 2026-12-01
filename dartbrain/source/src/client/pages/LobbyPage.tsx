@@ -5,7 +5,7 @@ import type { ModeDescriptor } from '../../shared/settings';
 import { AppCard } from '../components/AppCard';
 import { PlayerList } from '../components/PlayerList';
 import { LocalProfileSelection } from '../components/profiles/LocalProfileSelection';
-import { PlayerProfiles } from '../components/profiles/PlayerProfiles';
+import { CreatePlayerProfileDialog } from '../components/profiles/PlayerProfiles';
 import { CameraIcon } from '../components/AppIcons';
 import type { IpadCameraAction } from '../components/IpadCameraPanel';
 import { MatchFormatFields, ModeSettingsFields } from '../components/MatchSettingsPanel';
@@ -124,7 +124,7 @@ export function LobbyPage({
       {isCreator && <Group justify="flex-end">
         <Button size="md" onClick={onStartGame} disabled={lobby.players.length < 1}>Start Match</Button>
       </Group>}
-      {creatingProfile && <PlayerProfiles createOnOpen onClose={() => {
+      {creatingProfile && <CreatePlayerProfileDialog onClose={() => {
         setCreatingProfile(false);
         setProfileRevision(value => value + 1);
       }} />}

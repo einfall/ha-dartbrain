@@ -73,7 +73,7 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
   }
   await page.getByRole('button', { name: 'Exit', exact: true }).click();
   await page.getByRole('button', { name: 'Spielerprofile', exact: true }).click();
-  const profiles = page.getByRole('dialog', { name: 'Spielerprofile' });
+  const profiles = page.getByRole('main');
   await profiles.getByRole('button', { name: 'Bob öffnen' }).click();
   await profiles.getByRole('button', { name: 'Profil bearbeiten' }).click();
   await profiles.getByRole('button', { name: 'Profil löschen' }).click();

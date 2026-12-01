@@ -30,7 +30,7 @@ import { CameraPanel } from './CameraPanel';
 import { CalibrationView } from './CalibrationView';
 import { OnboardingView } from './OnboardingView';
 import { FullscreenButton } from '../../components/FullscreenButton';
-import { Wordmark } from '../../components/Wordmark';
+import { ScorerHeader } from './ScorerHeader';
 import { Screensaver } from './Screensaver';
 import { SettingsPanel } from './SettingsPanel';
 import { LatencyMeter, type LatencySnapshot } from '../../lib/latencyMeter';
@@ -239,16 +239,9 @@ export function ScorerPage({
   }, [command, noteActivity, powerOff, startCamera, stopCamera]);
 
   return (
-    <AppShell header={onboarding ? undefined : { height: 52 }} padding={0} className="app-main">
-      {/* No top bar during setup. Every control on it belongs to a phone that is already working —
-          a link status somebody has not finished establishing, a name for a device not yet set up,
-          and a Settings button that would drop straight to scoring with a model the self-test has
-          unloaded. Setup is one screen with one thing to do on it. */}
-      {!onboarding && (
-        <AppShell.Header bg="var(--dartbrain-header-bg)" withBorder>
-          <Group h="100%" px="md" justify="space-between" gap="sm" wrap="nowrap">
-            <Wordmark />
-            <Group gap="xs" wrap="nowrap" miw={0}>
+    <AppShell header={{ height: 52 }} padding={0} className="app-main">
+      <ScorerHeader>
+        {!onboarding && <>
               <StatusBadge status={status} scoring={scoring} stage={power.stage} />
               <FullscreenButton />
               <Menu
@@ -297,10 +290,8 @@ export function ScorerPage({
                   </ScrollArea.Autosize>
                 </Menu.Dropdown>
               </Menu>
-            </Group>
-          </Group>
-        </AppShell.Header>
-      )}
+        </>}
+      </ScorerHeader>
 
       <AppShell.Main>
         <Container size={448} px="sm" py="md">

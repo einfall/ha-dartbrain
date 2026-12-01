@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate, useParams } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
 import { Alert, AppShell, Button, Center, Group, Loader, Modal, Overlay, Stack, Text } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { useMatch } from './hooks/useMatch';
 import { handleEffectMessage, HitEffects } from './effects/HitEffects';
 import { unlockEffectSound } from './effects/playback';
@@ -23,6 +24,7 @@ import { LobbyPage } from './pages/LobbyPage';
 import { MatchScreen } from './pages/MatchScreen';
 import { JoinHandler } from './pages/JoinHandler';
 import { TopBar } from './components/TopBar';
+import { PlayerProfiles } from './components/profiles/PlayerProfiles';
 import { CameraDeviceOptions } from './components/CameraDeviceOptions';
 import { IpadCameraPanel, revealIpadCamera, type BoardCameraControl, type BoardCameraState, type IpadCameraAction } from './components/IpadCameraPanel';
 import { loadSettings } from './lib/scorerStorage';
@@ -58,6 +60,8 @@ export function App() {
     return () => boardEffectHost.remove();
   }, [boardEffectHost]);
   const autoCameraMatch = useRef<string | null>(null);
+  const parkedCameraMatch = useRef<string | null>(null);
+  const pendingHomeNavigation = useRef<'lobby' | { matchId: string } | null>(null);
   const stopIpadCamera = useCallback(() => {
     setCameraRequested(false);
     setBoardCameraState(CAMERA_OFF);
@@ -289,6 +293,7 @@ export function App() {
   const navigate = useNavigate();
   const matchRoute = matchPath('/match/:id', pathname) ?? matchPath('/spectate/:id', pathname);
   const visibleMatch = match && matchRoute?.params.id === match.id ? match : null;
+  const narrowHeader = useMediaQuery('(max-width: 26rem)');
   const showVisitHistory = !isSpectator && visibleMatch?.settings.mode === 'x01' && visibleMatch.status === 'in_progress';
   const confirmExit = !!visibleMatch?.localMatch && visibleMatch.status === 'in_progress' && !isSpectator;
   const leaveVisibleMatch = () => {
@@ -296,10 +301,36 @@ export function App() {
     leaveWithCamera();
     if (!visibleMatch?.localMatch || isSpectator) navigate('/');
   };
+  const goHome = () => {
+    pendingHomeNavigation.current = null;
+    if (pathname === '/') return;
+    if (cameraInBoard && ipadEnabled && match) parkedCameraMatch.current = match.id;
+    setExitMatchId(null);
+    setVisitHistoryMatchId(null);
+    navigate('/', { replace: true });
+  };
+  const resumableMatch = match?.status === 'in_progress' && !isSpectator && ownPlayerIds.length > 0 ? {
+    id: match.id,
+    players: match.players.map(player => player.name).join(' · '),
+    resume: () => {
+      if (pendingHomeNavigation.current) return;
+      autoCameraMatch.current = null;
+      if (parkedCameraMatch.current === match.id) {
+        parkedCameraMatch.current = null;
+        setCameraRequested(true);
+      }
+      navigate(`/match/${match.id}`, { replace: true });
+    },
+  } : undefined;
 
-  // Navigate when lobby/match state arrives via WebSocket
+  // Home and profiles are stable destinations even when an attached match sends updates.
   useEffect(() => {
-    if (lobby && window.location.pathname === '/') {
+    if (error) pendingHomeNavigation.current = null;
+  }, [error]);
+
+  useEffect(() => {
+    if (lobby && pendingHomeNavigation.current === 'lobby' && window.location.pathname === '/') {
+      pendingHomeNavigation.current = null;
       navigate(`/lobby/${lobby.id}`, { replace: true });
     }
   }, [lobby, navigate]);
@@ -309,16 +340,22 @@ export function App() {
   // carried into a re-match too, and keep their own kind of link.
   useEffect(() => {
     if (!match || match.status !== 'in_progress') return;
+    const currentPath = window.location.pathname;
+    if (currentPath === '/profiles') return;
+    if (currentPath === '/') {
+      const request = pendingHomeNavigation.current;
+      if (!request || request === 'lobby' ||
+          (request.matchId !== match.id && loadReconnectInfo()?.matchId !== match.id)) return;
+      pendingHomeNavigation.current = null;
+    }
     const path = isSpectator ? `/spectate/${match.id}` : `/match/${match.id}`;
     if (window.location.pathname !== path) navigate(path, { replace: true });
   }, [match, isSpectator, navigate]);
 
   // Navigate to home when lobby/match is abandoned (skip if page reload with reconnect info)
   useEffect(() => {
-    if (!lobby && !match
-      && window.location.pathname !== '/'
-      && !window.location.pathname.startsWith('/lobby/join/')
-      && !window.location.pathname.startsWith('/spectate/')) {
+    const path = window.location.pathname;
+    if (!lobby && !match && (matchPath('/match/:id', path) || matchPath('/lobby/:id', path))) {
       // Don't navigate away if we're about to reconnect after a page reload
       if (loadReconnectInfo()) return;
       navigate('/', { replace: true });
@@ -353,9 +390,10 @@ export function App() {
     onSetCamera={devices.setCamera} onPowerOff={devices.powerOff} />;
 
   return (
-    <AppShell header={{ height: 52 }} padding={0} className="app-main">
+    <AppShell header={{ height: visibleMatch && view && narrowHeader ? 74 : 52 }} padding={0} className="app-main">
       <TopBar
         home={pathname === '/'}
+        onHome={goHome}
         matchHeader={visibleMatch && view ? {
           headline: view.headline,
           spectator: isSpectator,
@@ -376,7 +414,7 @@ export function App() {
         straightenVideo={straightenVideo}
         onStraightenVideoChange={(next) => setStraightenVideo(saveStraightenVideo(next))}
       />
-      <HitEffects matchId={match?.id ?? null} ownPlayerIds={isSpectator ? [] : ownPlayerIds}
+      <HitEffects matchId={visibleMatch?.id ?? null} ownPlayerIds={isSpectator ? [] : ownPlayerIds}
         connectionGeneration={connectionGeneration} boardHost={boardEffectHost} />
       <AppShell.Main>
       {ipadEnabled && <IpadCameraPanel
@@ -394,13 +432,31 @@ export function App() {
       <Routes>
         <Route path="/" element={
           <HomePage
-            onResumeLocalMatch={resumeLocalMatch}
-            onCreateLocalMatch={() => { createLobby(false); }}
+            onResumeLocalMatch={saved => {
+              if (pendingHomeNavigation.current) return;
+              pendingHomeNavigation.current = { matchId: saved.matchId };
+              resumeLocalMatch(saved);
+            }}
+            onCreateLocalMatch={() => {
+              if (pendingHomeNavigation.current) return;
+              if (lobby && localLobby) navigate(`/lobby/${lobby.id}`, { replace: true });
+              else {
+                pendingHomeNavigation.current = 'lobby';
+                createLobby(false);
+              }
+            }}
+            onOpenProfiles={() => {
+              pendingHomeNavigation.current = null;
+              navigate('/profiles');
+            }}
+            activeMatch={resumableMatch}
             ipadCamera={ipadAction}
             connected={connected}
             notice={notice}
           />
         } />
+
+        <Route path="/profiles" element={<PlayerProfiles />} />
 
         <Route path="/lobby/join/:code/*" element={
           <JoinHandler onJoin={joinLobby} lobby={lobby} match={match} error={error} />
@@ -502,8 +558,9 @@ export function App() {
         </Modal>
       )}
       <MediaDebugPanel media={media} evidenceTimings={evidence.timings} feed={displayFeed} />
-      {mediaSettingUp && (
-        <Overlay fixed zIndex={500} backgroundOpacity={1} color="var(--dartbrain-app-bg)" data-testid="media-setup-overlay">
+      {visibleMatch && mediaSettingUp && (
+        <Overlay fixed zIndex={500} backgroundOpacity={1} color="var(--dartbrain-app-bg)"
+          style={{ top: 'var(--app-shell-header-height)' }} data-testid="media-setup-overlay">
           <Center h="100%">
             <Stack align="center">
               <Loader color="gray" />
@@ -512,7 +569,7 @@ export function App() {
           </Center>
         </Overlay>
       )}
-      {!mediaSettingUp && pendingVideoOffer && (
+      {visibleMatch && !mediaSettingUp && pendingVideoOffer && (
         <VideoOfferDialog
           feedId={pendingVideoOffer.feedId}
           label={pendingVideoOffer.label}

@@ -14,6 +14,39 @@ function countResumes(page: Page, matchId: string) {
   return () => count;
 }
 
+test('keeps the open visit available from Home and the profile page', async ({ page }) => {
+  await setupLocalMatch(page, ['Mara'], 301);
+  const matchUrl = page.url();
+  await clickT20(page);
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
+
+  const header = page.getByRole('banner');
+  const home = header.getByRole('button', { name: 'Startseite' });
+  const resume = page.getByRole('button', { name: 'Spiel fortsetzen', exact: true });
+  await home.click();
+  await expect(resume).toBeVisible();
+  await page.getByRole('button', { name: 'Spielerprofile', exact: true }).click();
+  await expect(page).toHaveURL(/\/profiles$/);
+  await expect(header.getByText('DartBrain')).toBeVisible();
+  const toolbar = page.locator('.profile-library__toolbar');
+  await expect(toolbar.getByRole('searchbox', { name: 'Spieler suchen' })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Profil anlegen' })).toBeEnabled();
+  await page.reload();
+  await expect(page).toHaveURL(/\/profiles$/);
+  await home.click();
+  await resume.click();
+  await expect(page).toHaveURL(matchUrl);
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
+
+  await home.click();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).click();
+  await expect(page).toHaveURL(/\/lobby\//);
+  await home.click();
+  await resume.click();
+  await expect(page).toHaveURL(matchUrl);
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
+});
+
 test('resumes a corrected local visit after sleep and a hard restart, then permanently ends it', async ({
   page, context, browser, dartbrainServer,
 }) => {
@@ -27,13 +60,13 @@ test('resumes a corrected local visit after sleep and a hard restart, then perma
   const bounds = await board.boundingBox();
   if (!bounds) throw new Error('Correction board not visible');
   await board.click({ position: { x: bounds.width / 2, y: bounds.height * 0.134 } });
-  await expect(page.locator('[data-visit-slot]').first()).toHaveText('D20');
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('D20');
   await page.close();
 
   const newcomer = await browser.newPage();
   try {
     await newcomer.goto(dartbrainServer.url);
-    await expect(newcomer.getByRole('button', { name: /Lokale Partie fortsetzen/ })).toHaveCount(0);
+    await expect(newcomer.getByRole('button', { name: /Spiel fortsetzen/ })).toHaveCount(0);
     await newcomer.evaluate(id => {
       sessionStorage.setItem('dartbrain_reconnect', JSON.stringify({ matchId: id, token: 'foreign-seat' }));
     }, matchId);
@@ -47,15 +80,15 @@ test('resumes a corrected local visit after sleep and a hard restart, then perma
   const resumed = await context.newPage();
   const resumedCount = countResumes(resumed, matchId);
   await resumed.goto('/');
-  await resumed.getByRole('button', { name: 'Lokale Partie fortsetzen · Mara' }).click();
+  await resumed.getByRole('button', { name: 'Spiel fortsetzen', exact: true }).click();
   await expect(resumed).toHaveURL(url);
-  await expect(resumed.locator('[data-visit-slot]').first()).toHaveText('D20');
+  await expect(resumed.locator('[data-dart-value]').first()).toHaveText('D20');
   await clickT20(resumed);
-  await expect(resumed.locator('[data-visit-slot]').nth(1)).toHaveText('T20');
+  await expect(resumed.locator('[data-dart-value]').nth(1)).toHaveText('T20');
 
   await dartbrainServer.restart();
   await expect.poll(resumedCount, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
-  const slots = resumed.locator('[data-visit-slot]');
+  const slots = resumed.locator('[data-dart-value]');
   await expect(slots.first()).toHaveText('D20');
   await expect(slots.nth(1)).toHaveText('T20');
   await submitVisit(resumed);
@@ -68,18 +101,18 @@ test('resumes a corrected local visit after sleep and a hard restart, then perma
   await resumed.getByRole('button', { name: 'Spiel beenden' }).click();
   await resumed.getByRole('button', { name: 'Partie beenden' }).click();
   await expect(resumed).toHaveURL(dartbrainServer.url + '/');
-  await expect(resumed.getByRole('button', { name: /Lokale Partie fortsetzen/ })).toHaveCount(0);
+  await expect(resumed.getByRole('button', { name: /Spiel fortsetzen/ })).toHaveCount(0);
   await dartbrainServer.restart();
   await resumed.reload();
   await expect(resumed.getByRole('button', { name: 'Spielen', exact: true })).toBeEnabled();
-  await expect(resumed.getByRole('button', { name: /Lokale Partie fortsetzen/ })).toHaveCount(0);
+  await expect(resumed.getByRole('button', { name: /Spiel fortsetzen/ })).toHaveCount(0);
 });
 
 test('clears a visible board when the server rejects its saved seat after an outage', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('dartbrain_e2e', '1'));
   await setupLocalMatch(page, ['Mara'], 301);
   await clickT20(page);
-  await expect(page.locator('[data-visit-slot]').first()).toHaveText('T20');
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
   await page.evaluate(() => {
     const saved = JSON.parse(sessionStorage.getItem('dartbrain_reconnect')!);
     sessionStorage.setItem('dartbrain_reconnect', JSON.stringify({ ...saved, token: 'stale-seat' }));
@@ -89,7 +122,7 @@ test('clears a visible board when the server rejects its saved seat after an out
   await expect(page.getByRole('status').filter({ hasText: 'Verbindung unterbrochen' })).toBeVisible();
   await expect(page.getByText(/gespeicherte Platz ist nicht mehr verfügbar/)).toBeVisible();
   await expect(page.getByTestId('dartboard')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Lokale Partie fortsetzen/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Spiel fortsetzen/ })).toHaveCount(0);
 });
 
 test('spectator links preserve both local games and their open visits across tabs', async ({ page, context }) => {
@@ -98,7 +131,7 @@ test('spectator links preserve both local games and their open visits across tab
   const ownUrl = page.url();
   const ownSpectatorUrl = ownUrl.replace('/match/', '/spectate/');
   await clickT20(page);
-  await expect(page.locator('[data-visit-slot]').first()).toHaveText('T20');
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
 
   // A linked window can inherit a copy of the opener's sessionStorage.
   const opened = page.waitForEvent('popup');
@@ -116,21 +149,21 @@ test('spectator links preserve both local games and their open visits across tab
     await expect(page.getByText('spectating', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(url);
     await page.getByRole('button', { name: 'Leave', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Lokale Partie fortsetzen · Lena' })).toBeVisible();
-    await page.getByRole('button', { name: 'Lokale Partie fortsetzen · Mara' }).click();
+    await expect(page.getByRole('button', { name: 'Spiel fortsetzen · Lena' })).toBeVisible();
+    await page.getByRole('button', { name: 'Spiel fortsetzen · Mara' }).click();
     await expect(page).toHaveURL(ownUrl);
-    await expect(page.locator('[data-visit-slot]').first()).toHaveText('T20');
+    await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
     await expect(page.getByRole('button', { name: 'Spiel beenden' })).toBeVisible();
   }
   await clickT20(other);
-  await expect(other.locator('[data-visit-slot]').first()).toHaveText('T20');
+  await expect(other.locator('[data-dart-value]').first()).toHaveText('T20');
 });
 
 test('joining an invited lobby from a local game keeps that game resumable', async ({ page, context }) => {
   await setupLocalMatch(page, ['Mara'], 301);
   const gameUrl = page.url();
   await clickT20(page);
-  await expect(page.locator('[data-visit-slot]').first()).toHaveText('T20');
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
   const host = await context.newPage();
   await host.goto('/');
   await host.getByRole('button', { name: 'Online Match', exact: true }).click();
@@ -138,7 +171,7 @@ test('joining an invited lobby from a local game keeps that game resumable', asy
   await page.goto('/lobby/join/' + code.trim());
   await expect(page).toHaveURL(host.url());
   await page.getByRole('button', { name: 'Leave', exact: true }).click();
-  await page.getByRole('button', { name: 'Lokale Partie fortsetzen · Mara' }).click();
+  await page.getByRole('button', { name: 'Spiel fortsetzen', exact: true }).click();
   await expect(page).toHaveURL(gameUrl);
-  await expect(page.locator('[data-visit-slot]').first()).toHaveText('T20');
+  await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
 });
