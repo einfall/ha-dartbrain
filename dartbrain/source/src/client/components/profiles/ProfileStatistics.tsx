@@ -37,7 +37,7 @@ interface LiveProfile {
 }
 
 export function ProfileStatistics({ profile, onBack, live }: {
-  profile: LocalProfile; onBack: () => void; live?: LiveProfile;
+  profile: LocalProfile; onBack?: () => void; live?: LiveProfile;
 }) {
   const revision = live ? live.match.id + '/' + live.match.status : undefined;
   const { result, retry } = useProfileResource<ProfileHistory>(profile.id, revision);
@@ -48,7 +48,7 @@ export function ProfileStatistics({ profile, onBack, live }: {
   return (
     <Stack className="profile-statistics">
       <Group wrap="nowrap" gap="sm">
-        {!live && <Button variant="subtle" size="compact-sm" aria-label="Zurück" onClick={onBack}>←</Button>}
+        {!live && onBack && <Button variant="subtle" size="compact-sm" aria-label="Zurück" onClick={onBack}>←</Button>}
         <ProfileAvatar avatarId={current.avatarId} name={current.name} size={48} />
         <div>
           <Title order={3} style={{ overflowWrap: 'anywhere' }}>{current.name}</Title>
@@ -56,7 +56,7 @@ export function ProfileStatistics({ profile, onBack, live }: {
         </div>
       </Group>
       <StatisticsTabs profile={current} matches={'data' in result ? result.data.matches : []} live={live} archiveStatus={archiveStatus} />
-      {live && <Button variant="default" onClick={onBack} style={{ alignSelf: 'flex-start' }}>Schließen</Button>}
+      {live && onBack && <Button variant="default" onClick={onBack} style={{ alignSelf: 'flex-start' }}>Schließen</Button>}
     </Stack>
   );
 }

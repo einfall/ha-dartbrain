@@ -24,7 +24,7 @@ import { LobbyPage } from './pages/LobbyPage';
 import { MatchScreen } from './pages/MatchScreen';
 import { JoinHandler } from './pages/JoinHandler';
 import { TopBar } from './components/TopBar';
-import { PlayerProfiles } from './components/profiles/PlayerProfiles';
+import { PlayerProfiles, PlayerStatisticsPage } from './components/profiles/PlayerProfiles';
 import { CameraDeviceOptions } from './components/CameraDeviceOptions';
 import { IpadCameraPanel, revealIpadCamera, type BoardCameraControl, type BoardCameraState, type IpadCameraAction } from './components/IpadCameraPanel';
 import { loadSettings } from './lib/scorerStorage';
@@ -61,7 +61,7 @@ export function App() {
   }, [boardEffectHost]);
   const autoCameraMatch = useRef<string | null>(null);
   const parkedCameraMatch = useRef<string | null>(null);
-  const pendingHomeNavigation = useRef<'lobby' | { matchId: string } | null>(null);
+  const pendingHomeNavigation = useRef<'lobby' | { matchId: string } | { rematchFrom: string | null } | null>(null);
   const stopIpadCamera = useCallback(() => {
     setCameraRequested(false);
     setBoardCameraState(CAMERA_OFF);
@@ -329,7 +329,8 @@ export function App() {
   }, [error]);
 
   useEffect(() => {
-    if (lobby && pendingHomeNavigation.current === 'lobby' && window.location.pathname === '/') {
+    const request = pendingHomeNavigation.current;
+    if (lobby && (request === 'lobby' || request && 'rematchFrom' in request) && window.location.pathname === '/') {
       pendingHomeNavigation.current = null;
       navigate(`/lobby/${lobby.id}`, { replace: true });
     }
@@ -341,11 +342,12 @@ export function App() {
   useEffect(() => {
     if (!match || match.status !== 'in_progress') return;
     const currentPath = window.location.pathname;
-    if (currentPath === '/profiles') return;
+    if (currentPath === '/profiles' || currentPath === '/statistics') return;
     if (currentPath === '/') {
       const request = pendingHomeNavigation.current;
-      if (!request || request === 'lobby' ||
-          (request.matchId !== match.id && loadReconnectInfo()?.matchId !== match.id)) return;
+      if (!request || request === 'lobby') return;
+      if ('matchId' in request && request.matchId !== match.id && loadReconnectInfo()?.matchId !== match.id) return;
+      if ('rematchFrom' in request && request.rematchFrom === match.id) return;
       pendingHomeNavigation.current = null;
     }
     const path = isSpectator ? `/spectate/${match.id}` : `/match/${match.id}`;
@@ -449,14 +451,29 @@ export function App() {
               pendingHomeNavigation.current = null;
               navigate('/profiles');
             }}
+            onOpenStatistics={() => {
+              pendingHomeNavigation.current = null;
+              navigate('/statistics');
+            }}
+            onRematch={matchId => {
+              if (pendingHomeNavigation.current) return;
+              pendingHomeNavigation.current = { rematchFrom: match?.id ?? null };
+              void unlockEffectSound();
+              createLobby(false, matchId);
+            }}
             activeMatch={resumableMatch}
             ipadCamera={ipadAction}
             connected={connected}
+            cameraStatus={boardCameraState.status}
+            cameraConnected={Boolean(boardCameraState.stream)}
+            remoteCameraConnected={activeCameras.length > 0}
             notice={notice}
+            error={error}
           />
         } />
 
         <Route path="/profiles" element={<PlayerProfiles />} />
+        <Route path="/statistics" element={<PlayerStatisticsPage />} />
 
         <Route path="/lobby/join/:code/*" element={
           <JoinHandler onJoin={joinLobby} lobby={lobby} match={match} error={error} />

@@ -18,7 +18,7 @@ import type { Client } from './types';
 import { turnKeyOf } from '../shared/matchFormat';
 import { parseMessage, type SetDartSlotMessage } from '../shared/protocol';
 import { createLobby, getLobby, addPlayerToLobby, removePlayerFromLobby, createMatch, createRematch, getMatch, findLobbyByInviteCode, deleteLobby, deleteMatch, maxPlayersFor, movePlayerInLobby } from './store';
-import { findProfile } from './profiles';
+import { findProfile, recentLocalMatch } from './profiles';
 import { cameraScoringDiagnostic } from './cameraDiagnostics';
 import { boardPointForAnnotation, recordTrainingCorrection, withdrawTrainingSample } from './trainingStore';
 import { generatePlayerId } from './player';
@@ -552,10 +552,22 @@ function enterRoom(ws: WebSocket, client: Client, lobbyId: string | null, matchI
 function handleCreateLobby(ws: WebSocket, msg: any): void {
   const client = getClient(ws);
   if (!client) return;
+  let recent;
+  try { recent = typeof msg.recentMatchId === 'string' ? recentLocalMatch() : null; }
+  catch {
+    send(ws, { type: 'error', message: 'Die letzte Begegnung konnte nicht geladen werden.' });
+    return;
+  }
+  const rematch = recent?.id === msg.recentMatchId && recent?.canRematch && getMode(recent.settings.mode) &&
+    recent.players.length <= maxPlayersFor(recent.settings.mode) ? recent : null;
+  if (msg.recentMatchId !== undefined && !rematch) {
+    send(ws, { type: 'error', message: 'Diese Begegnung kann nicht erneut gestartet werden.' });
+    return;
+  }
   const seated = seatedInLobby(ws);
   const current = seated ? getLobby(seated.lobbyId) : undefined;
   const owned = current?.hostSessionId === client.sessionId ? current : undefined;
-  if (owned && owned.acceptsJoins === (msg.acceptsJoins === true)) {
+  if (!rematch && owned && owned.acceptsJoins === (msg.acceptsJoins === true)) {
     sendResume(ws, { lobbyId: owned.id }, heldSeat(owned.id, client.sessionId)!.token);
     send(ws, lobbyMessage(owned, { playerIds: playersOf(client), host: true }));
     return;
@@ -570,12 +582,13 @@ function handleCreateLobby(ws: WebSocket, msg: any): void {
   const lobby = createLobby();
   // Absent means no, so a bare `create_lobby` is the closed one — which is the button most people
   // press, and the safer default besides.
-  lobby.acceptsJoins = msg.acceptsJoins === true;
+  lobby.acceptsJoins = !rematch && msg.acceptsJoins === true;
   if (!lobby.acceptsJoins) {
     lobby.settings.legsToWinSet = 2;
     lobby.settings.setsToWinMatch = 3;
     Object.assign(lobby.settings.modeSettings, getMode(lobby.settings.mode)?.localDefaults);
   }
+  if (rematch) lobby.settings = validateSettings(rematch.settings, lobby.settings, true) ?? lobby.settings;
   enterRoom(ws, client, lobby.id, null, false);
   lobby.hostSessionId = client.sessionId;
   // The host chair exists before the host adds any players.
@@ -585,6 +598,10 @@ function handleCreateLobby(ws: WebSocket, msg: any): void {
   // code nobody has cannot be presented, and `findLobbyByInviteCode` has nothing to match.
   if (lobby.acceptsJoins) generateInviteCode(lobby.id);
   send(ws, lobbyMessage(lobby, { playerIds: [], host: true }));
+  if (rematch) {
+    for (const player of rematch.players) handleAddLocalPlayer(ws, { playerName: player.name, profileId: player.profileId });
+    if (lobby.players.length === rematch.players.length) handleStartMatch(ws);
+  }
 }
 
 function handleJoinLobby(ws: WebSocket, msg: any): void {

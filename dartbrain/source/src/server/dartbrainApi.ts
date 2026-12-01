@@ -8,7 +8,7 @@ import { applyBackup, exportBackup, exportManifest, finishBackupImport, previewB
 import { handleTrainingFrame } from './trainingApi';
 import { saveTrainingSettings, trainingStatus, trainingRevision } from './trainingStore';
 import { refreshTrainingScorers } from './scoringDevices';
-import { deleteProfile, listProfiles, profileHistory, saveProfile } from './profiles';
+import { deleteProfile, listProfiles, profileHistory, recentLocalMatch, saveProfile } from './profiles';
 import { isWebSocketOriginAllowed } from './websocketOrigin';
 import { CONFIG } from './config';
 import { displayNames, renameDisplay } from './displayNames';
@@ -50,6 +50,7 @@ export function initializeDartBrain(quiet: boolean): void {
 }
 
 const prefix = '/api/dartbrain';
+const previousProfileRequest = /^\/api\/dartcounter\/profiles(?:\/[^/?]+)?(?:\?|$)/;
 const tag = (settings: unknown) => '"' + createHash('sha256').update(JSON.stringify(settings)).digest('hex') + '"';
 const cameraDebugKey = loadCameraDebugKey();
 
@@ -117,10 +118,12 @@ function checkVersion(req: IncomingMessage, current: () => unknown): void {
 }
 
 export async function handleDartBrain(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
-  if (!req.url?.startsWith(prefix + '/')) return false;
+  const requestUrl = req.url ?? '';
+  const legacyProfile = previousProfileRequest.test(requestUrl);
+  if (!requestUrl.startsWith(prefix + '/') && !legacyProfile) return false;
   try {
-    const url = new URL(req.url, 'http://localhost');
-    const path = url.pathname.slice(prefix.length);
+    const url = new URL(requestUrl, 'http://localhost');
+    const path = url.pathname.slice(legacyProfile ? '/api/dartcounter'.length : prefix.length);
     if (path === '/camera-debug') {
       await logCameraDiagnostic(req, res);
       return true;
@@ -135,6 +138,11 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
       return true;
     }
     if (path.startsWith('/training/') && await handleTrainingFrame(req, res, path)) return true;
+    if (path === '/recent-local-match' && req.method === 'GET') {
+      if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
+      json(res, 200, recentLocalMatch());
+      return true;
+    }
     const profileRoute = /^\/profiles(?:\/([^/]+))?$/.exec(path);
     if (profileRoute) {
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);

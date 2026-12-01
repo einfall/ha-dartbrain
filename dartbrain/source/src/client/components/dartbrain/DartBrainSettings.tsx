@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Alert, Button, Group, Modal, NativeSelect, PasswordInput, Stack, Switch, Tabs, Text, TextInput,
+  Alert, Button, Group, Modal, NativeSelect, NumberInput, PasswordInput, Stack, Switch, Tabs, Text, TextInput,
 } from '@mantine/core';
 import type { BindingChoice, BoardBinding, DisplayNames } from '../../../shared/backup';
 import { BindingSelector } from './BoardBinding';
@@ -10,7 +10,7 @@ import { BackupEditor } from './BackupEditor';
 import { AppearanceControl } from '../AppearanceControl';
 import type { IpadCameraAction } from '../IpadCameraPanel';
 import { loadSettings, saveSettings } from '../../lib/scorerStorage';
-import { savePlayPreference, usePlayPreference } from '../../lib/playPreferences';
+import { advanceSeconds, MAX_ADVANCE_SECONDS, saveAdvanceSeconds, savePlayPreference, usePlayPreference } from '../../lib/playPreferences';
 import { mqttEventTypes, type MqttAutomation, type MqttEventType } from '../../../shared/mqttAutomation';
 import { errorText, jsonOptions, settingsRequest } from './settingsApi';
 
@@ -87,6 +87,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
   const [opened, setOpened] = useState(() => new Set([section]));
   const [model, setModel] = useState(() => loadSettings().model);
   const autoAdvance = usePlayPreference('advance');
+  const [delay, setDelay] = useState<number | string>(advanceSeconds);
   const autoCamera = usePlayPreference('autoCamera');
   const cameraButton = ipadCamera && <Button variant="default" disabled={ipadCamera.disabled} onClick={() => { onClose(); ipadCamera.onClick(); }}>
     {ipadCamera.label}
@@ -105,8 +106,14 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
         {tabs.map(([value, label]) => <Tabs.Tab key={value} value={value}>{label}</Tabs.Tab>)}
       </Tabs.List>
       <Tabs.Panel value="play"><section className="dartbrain-settings__section">
-        <Switch label="Nach drei Darts automatisch weiter" description="Fünf Sekunden Zeit zum Prüfen und Korrigieren."
+        <Switch label="Nach drei Darts automatisch weiter"
           checked={autoAdvance} onChange={event => savePlayPreference('advance', event.currentTarget.checked)} />
+        <NumberInput label="Wartezeit (Sekunden)" description="Zeit zum Prüfen und Korrigieren."
+          disabled={!autoAdvance} value={delay} min={1} max={MAX_ADVANCE_SECONDS} allowDecimal={false} w={220}
+          onChange={value => {
+            setDelay(value);
+            if (typeof value === 'number') saveAdvanceSeconds(value);
+          }} onBlur={() => setDelay(advanceSeconds())} />
       </section></Tabs.Panel>
       <Tabs.Panel value="camera"><section className="dartbrain-settings__section">
         <Switch label="Letzte Kamera beim Spielstart verbinden" description={loadSettings().camera || 'Wähle die Kamera einmal am Board aus.'}

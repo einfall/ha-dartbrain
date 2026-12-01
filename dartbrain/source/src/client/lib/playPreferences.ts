@@ -4,6 +4,27 @@ type BooleanPreference = 'advance' | 'autoCamera' | 'effects' | 'currentPlayerFi
 type EffectDisplay = 'board' | 'fullscreen';
 const change = 'dartbrain-play-preferences';
 const effectDisplayKey = 'dartbrain.play.effectDisplay';
+const advanceSecondsKey = 'dartbrain.play.advanceSeconds';
+export const DEFAULT_ADVANCE_SECONDS = 5;
+export const MAX_ADVANCE_SECONDS = 60;
+
+function validAdvanceSeconds(value: number) {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_ADVANCE_SECONDS;
+}
+
+export function advanceSeconds(): number {
+  try {
+    const value = Number(localStorage.getItem(advanceSecondsKey));
+    if (validAdvanceSeconds(value)) return value;
+  } catch { /* Storage unavailable. */ }
+  return DEFAULT_ADVANCE_SECONDS;
+}
+
+export function saveAdvanceSeconds(value: number): void {
+  if (!validAdvanceSeconds(value)) return;
+  try { localStorage.setItem(advanceSecondsKey, String(value)); } catch { return; }
+  window.dispatchEvent(new Event(change));
+}
 
 export function playPreference(key: BooleanPreference): boolean {
   try { return localStorage.getItem('dartbrain.play.' + key) !== 'off'; }
@@ -38,4 +59,8 @@ export function usePlayPreference(key: BooleanPreference): boolean {
 
 export function useEffectDisplay(): EffectDisplay {
   return useSyncExternalStore(subscribe, effectDisplay);
+}
+
+export function useAdvanceSeconds(): number {
+  return useSyncExternalStore(subscribe, advanceSeconds);
 }

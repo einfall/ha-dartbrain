@@ -176,8 +176,8 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
 
   const { send, connected, generation: connectionGeneration, sessionId } = useWebSocket(handleMessage);
 
-  const createLobby = useCallback((acceptsJoins = false) => {
-    send({ type: 'create_lobby', acceptsJoins });
+  const createLobby = useCallback((acceptsJoins = false, recentMatchId?: string) => {
+    send({ type: 'create_lobby', acceptsJoins, recentMatchId });
     setError(null);
     setNotice(null);
   }, [send]);

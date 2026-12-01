@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Alert, Button, Group, Modal, Paper, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Button, Group, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import type { LocalProfile, ProfileHistory } from '../../../shared/profiles';
 import { AvatarPicker, ProfileAvatar } from './AvatarPicker';
 import { ProfileStatistics } from './ProfileStatistics';
@@ -19,6 +19,24 @@ export function PlayerProfiles() {
   return <Stack className="profile-page" p="md" gap="md">
     <Title order={1} size="h2" c="var(--dartbrain-accent)">Spielerprofile</Title>
     <ProfileLibrary />
+  </Stack>;
+}
+
+export function PlayerStatisticsPage() {
+  const { result, retry } = useProfileResource<LocalProfile[]>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const players = 'data' in result ? result.data : [];
+  const selected = players.find(player => player.id === selectedId) ?? players[0];
+  return <Stack className="profile-page" p="md" gap="md">
+    <Title order={1} size="h2" c="var(--dartbrain-accent)">Statistiken</Title>
+    {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result
+      ? <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
+      : selected ? <>
+        <NativeSelect label="Spieler" value={selected.id} maw={360}
+          data={players.map(player => ({ value: player.id, label: player.name }))}
+          onChange={event => setSelectedId(event.currentTarget.value)} />
+        <ProfileStatistics key={selected.id} profile={selected} />
+      </> : <Text c="dimmed">Noch keine Spielerprofile angelegt.</Text>}
   </Stack>;
 }
 

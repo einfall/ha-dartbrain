@@ -11,6 +11,7 @@ import { Dartboard } from './Dartboard';
 import { dartOrigin } from './dartOrigin';
 import { modeTextProps, slotStyle } from './modeText';
 import { DartIcon } from './AppIcons';
+import { useAdvanceSeconds } from '../lib/playPreferences';
 
 interface VisitInputProps {
   darts: DartThrow[];
@@ -37,7 +38,6 @@ interface VisitInputProps {
   autoAdvance?: boolean;
 }
 
-const ADVANCE_MS = 5000;
 const averageFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
 export function VisitInput({
@@ -89,6 +89,7 @@ export function VisitInput({
   const visitTotalVisible = textOf(visitTotal) !== '';
   const footerVisible = visitTotalVisible || !hideActions;
   const [remaining, setRemaining] = useState<number | null>(null);
+  const advanceMs = useAdvanceSeconds() * 1000;
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
   const runningKey = autoAdvance && dartsPerVisit === 3 && darts.length === 3 && !readOnly && !hideActions &&
@@ -98,8 +99,8 @@ export function VisitInput({
   activeClock.current = runningKey;
   useEffect(() => {
     if (!runningKey) { setRemaining(null); return; }
-    const deadline = performance.now() + ADVANCE_MS;
-    setRemaining(ADVANCE_MS);
+    const deadline = performance.now() + advanceMs;
+    setRemaining(advanceMs);
     const update = () => {
       const left = Math.max(0, deadline - performance.now());
       setRemaining(left);
@@ -112,7 +113,7 @@ export function VisitInput({
     };
     const timer = window.setInterval(update, 50);
     return () => window.clearInterval(timer);
-  }, [runningKey]);
+  }, [advanceMs, runningKey]);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -242,7 +243,7 @@ export function VisitInput({
                 className="visit-input__next"
                 aria-label={confirmCameraMisses ? 'Mit Fehlwürfen abschließen' : 'Weiter'}
                 data-countdown={!!runningKey && remaining !== null}
-                style={{ '--advance-progress': `${remaining === null ? 0 : (1 - remaining / ADVANCE_MS) * 100}%` } as CSSProperties}
+                style={{ '--advance-progress': `${remaining === null ? 0 : Math.max(0, 1 - remaining / advanceMs) * 100}%` } as CSSProperties}
                   disabled={!navigation?.forward && Boolean(readOnly || submitPending || doubleTapGuard || (awaitingClear && darts.length === 0))}
                 onPointerDown={() => { gestureTurn.current = turnKey; }}
                 onKeyDown={(event) => {

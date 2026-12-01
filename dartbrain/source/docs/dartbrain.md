@@ -75,6 +75,9 @@ gelben Punkte des entscheidenden Satzes.
 Der Server speichert die lokale Partie nach jeder gewerteten Eingabe, auch mitten in einer
 Aufnahme und nach einer Korrektur. Das Haus rechts im DartBrain-Header bringt dich zur
 Startseite. Dort findest du **Spiel fortsetzen**, solange eine Partie läuft.
+Unter **Letzte Begegnung** steht das Ergebnis des zuletzt abgeschlossenen lokalen Spiels.
+Mit **Revanche starten** spielst du erneut mit denselben Spielern und Regeln.
+Unter **Einstellungen → Spiel** kannst du die Wartezeit nach drei Darts ändern. Standard sind fünf Sekunden.
 Fällt das WLAN aus, warte auf die Wiederverbindung.
 Nach einem Serverneustart verwende dieselbe Serveradresse und denselben Browser mit seinen
 gespeicherten Website-Daten. Die Frist für eine offene lokale Partie beträgt 30 Tage und beginnt nach

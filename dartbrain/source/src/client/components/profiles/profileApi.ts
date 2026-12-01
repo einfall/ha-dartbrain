@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 
 const ROOT = '/api/dartbrain/profiles';
+const PREVIOUS_ROOT = '/api/dartcounter/profiles';
 
 export async function profileRequest<T>(id?: string, options: RequestInit = {}): Promise<T> {
-  const path = id === undefined ? ROOT : ROOT + '/' + encodeURIComponent(id);
-  const response = await fetch(path, { cache: 'no-store', credentials: 'same-origin', ...options });
+  const suffix = id === undefined ? '' : '/' + encodeURIComponent(id);
+  const request: RequestInit = { cache: 'no-store', credentials: 'same-origin', ...options };
+  let response = await fetch(ROOT + suffix, request);
+  if (response.status === 404) {
+    const body = await response.clone().json().catch(() => null);
+    if (body?.error?.code === 'not_found') response = await fetch(PREVIOUS_ROOT + suffix, request);
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(typeof body.error === 'string' ? body.error : 'Profile konnten nicht geladen werden.');

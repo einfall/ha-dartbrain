@@ -56,6 +56,20 @@ export function HomeIcon() {
   );
 }
 
+export function PlayersIcon() {
+  return <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor"
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="9" cy="7" r="3" /><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2" />
+  </svg>;
+}
+
+export function StatisticsIcon() {
+  return <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor"
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 20v-4m5 4v-7m5 7v-4m5 4v-9M3 12l6-6 5 3 7-6" />
+  </svg>;
+}
+
 export function TrashIcon({ size = 18 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor"

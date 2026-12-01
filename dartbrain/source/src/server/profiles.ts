@@ -7,6 +7,7 @@ import { standingsOf } from '../shared/matchFormat';
 import type { LocalProfile, ProfileHistory, ProfileMatchOpponent, ProfileMatchResult, ProfileScoring, ProfileSetResult } from '../shared/profiles';
 import { boolOr, numberOr } from '../shared/settings';
 import type { MatchState, Player } from '../shared/types';
+import type { RecentLocalMatch } from '../shared/recentMatch';
 import { archiveX01Leg, dartsThrown, visitPoints } from '../shared/x01Stats';
 import { dartbrainDataDir } from './dartbrainPaths';
 import { InputError } from './effectAssets';
@@ -40,6 +41,9 @@ export function profileDatabase(): DatabaseSync {
       );
       CREATE INDEX IF NOT EXISTS profile_history ON results(profileId, finishedAt DESC);
       CREATE INDEX IF NOT EXISTS match_participants ON results(matchId);
+      CREATE TABLE IF NOT EXISTS recent_local_match (
+        slot INTEGER PRIMARY KEY CHECK (slot = 1), finishedAt INTEGER NOT NULL, summary TEXT NOT NULL
+      );
     `);
     if (!db.prepare('PRAGMA table_info(profiles)').all().some(column => column.name === 'modifiedAt')) {
       db.exec('ALTER TABLE profiles ADD COLUMN modifiedAt INTEGER');
@@ -163,12 +167,30 @@ function matchResult(match: MatchState, player: Player, setResult: ProfileSetRes
   };
 }
 
-/** One atomic result per household participant. Cancelled games and guest-only games need no writes. */
+type RecentMatchSnapshot = Omit<RecentLocalMatch, 'canRematch'>;
+
+export function recentLocalMatch(): RecentLocalMatch | null {
+  const row = profileDatabase().prepare('SELECT summary FROM recent_local_match WHERE slot = 1').get();
+  if (!row) return null;
+  const snapshot = JSON.parse(String(row.summary)) as RecentMatchSnapshot;
+  let canRematch = true;
+  const players = snapshot.players.map(player => {
+    if (!player.profileId) return player;
+    const profile = findProfile(player.profileId);
+    if (profile) return { ...player, name: profile.name, avatarId: profile.avatarId };
+    canRematch = false;
+    return { ...player, name: 'Gelöschtes Profil', avatarId: null };
+  });
+  const distinctNames = new Set(players.map(player => player.name.toLowerCase()));
+  return { ...snapshot, players, canRematch: canRematch && distinctNames.size === players.length };
+}
+
+/** Archive a finished match and its household results together. */
 export function recordProfileMatch(match: MatchState): void {
   if (match.status !== 'finished' || !match.winnerId || match.finishedAt === null) return;
   const players = match.players.filter((player): player is Player & { profileId: string } => !!player.profileId);
-  if (!players.length) return;
-  const { sets } = standingsOf(match.legs, match.settings);
+  if (!players.length && !match.localMatch) return;
+  const { sets, setWins } = standingsOf(match.legs, match.settings);
   const setResult: ProfileSetResult = {
     setsToWinMatch: match.settings.setsToWinMatch, legsToWinSet: match.settings.legsToWinSet,
     players: match.players.map(seat => ({
@@ -186,6 +208,19 @@ export function recordProfileMatch(match: MatchState): void {
       AND json_type(excluded.result, '$.legStats') = 'array'`);
   db.exec('BEGIN IMMEDIATE');
   try {
+    if (match.localMatch) {
+      const summary: RecentMatchSnapshot = {
+        id: match.id, finishedAt: match.finishedAt, settings: match.settings,
+        players: match.players.map(({ id, name, profileId, avatarId }) => ({
+          id, name, profileId, avatarId,
+          score: match.settings.setsToWinMatch > 1 ? setWins[id] ?? 0 : sets[0]?.legWins[id] ?? 0,
+        })),
+      };
+      db.prepare(`INSERT INTO recent_local_match(slot, finishedAt, summary) VALUES (1, ?, ?)
+        ON CONFLICT(slot) DO UPDATE SET finishedAt = excluded.finishedAt, summary = excluded.summary
+        WHERE excluded.finishedAt >= recent_local_match.finishedAt`)
+        .run(match.finishedAt, JSON.stringify(summary));
+    }
     for (const player of players) {
       insert.run(match.id, match.finishedAt, JSON.stringify(matchResult(match, player, setResult)), player.profileId);
     }
