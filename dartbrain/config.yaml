@@ -1,0 +1,27 @@
+name: DartBrain
+version: "1.2.7"
+slug: dartbrain
+description: Dartscoring, Spielerprofile und Statistiken im Heimnetz
+url: https://github.com/einfall/ha-dartbrain
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+host_network: true
+ingress: false
+backup: cold
+map:
+  - type: ssl
+    read_only: true
+options:
+  https_port: 3001
+  certificate: ""
+  private_key: ""
+  settings_clients: []
+schema:
+  https_port: port
+  certificate: str
+  private_key: str
+  settings_clients:
+    - str

@@ -1,0 +1,71 @@
+:root[data-mantine-color-scheme='light'][data-light-theme='arena'],
+.theme-option[data-preview-theme='arena'] {
+  --mantine-color-text: #132937;
+  --mantine-color-body: #fcfeff;
+  --mantine-color-default: #f6fafc;
+  --mantine-color-default-hover: #e5eef4;
+  --mantine-color-default-border: #8ca9b9;
+  --mantine-color-gray-0: #f6fafc;
+  --mantine-color-gray-1: #edf4f8;
+  --mantine-color-gray-2: #deebf2;
+  --mantine-primary-color-filled: #12645c;
+  --mantine-primary-color-filled-hover: #0c504a;
+  --mantine-primary-color-light: #daf1ec;
+  --mantine-primary-color-light-color: #14584f;
+  --dartbrain-app-bg: #e8eff3;
+  --dartbrain-app-glow-a: #b7e4dc66;
+  --dartbrain-app-glow-b: #a4c4e44d;
+  --dartbrain-surface: #fcfeff;
+  --dartbrain-surface-header: #e5eef4;
+  --dartbrain-surface-raised: #deebf2;
+  --dartbrain-surface-sunken: #d3e2ea;
+  --dartbrain-header-bg: #f6fafc;
+  --dartbrain-border: #b2c7d2;
+  --dartbrain-border-strong: #6d8b9b;
+  --dartbrain-tone-default-fg: #132937;
+  --dartbrain-tone-default-bg: #deebf2;
+  --dartbrain-tone-muted-fg: #4a6372;
+  --dartbrain-tone-muted-bg: #e5eef4;
+  --dartbrain-tone-accent-bg: #daf1ec;
+  --dartbrain-tone-accent-fg: #14584f;
+  --dartbrain-accent: #12645c;
+  --dartbrain-link: #245c89;
+  --dartbrain-edit-outline: #12645c;
+  --dartbrain-edit-overlay: #fcfeffdc;
+}
+
+:root[data-mantine-color-scheme='light'][data-light-theme='studio'],
+.theme-option[data-preview-theme='studio'] {
+  --mantine-color-text: #292323;
+  --mantine-color-body: #fffdfa;
+  --mantine-color-default: #fff9ee;
+  --mantine-color-default-hover: #f7efe1;
+  --mantine-color-default-border: #aa9481;
+  --mantine-color-gray-0: #fff9ee;
+  --mantine-color-gray-1: #f7efe1;
+  --mantine-color-gray-2: #efe7db;
+  --mantine-primary-color-filled: #8b4e14;
+  --mantine-primary-color-filled-hover: #6d3b0d;
+  --mantine-primary-color-light: #f8e7cb;
+  --mantine-primary-color-light-color: #714010;
+  --dartbrain-app-bg: #f1eee8;
+  --dartbrain-app-glow-a: #edcc8f55;
+  --dartbrain-app-glow-b: #e2c8bc66;
+  --dartbrain-surface: #fffdfa;
+  --dartbrain-surface-header: #f7efe1;
+  --dartbrain-surface-raised: #efe7db;
+  --dartbrain-surface-sunken: #e7ddd0;
+  --dartbrain-header-bg: #fff9ee;
+  --dartbrain-border: #cbbba9;
+  --dartbrain-border-strong: #8c7563;
+  --dartbrain-tone-default-fg: #292323;
+  --dartbrain-tone-default-bg: #efe7db;
+  --dartbrain-tone-muted-fg: #65564c;
+  --dartbrain-tone-muted-bg: #f7efe1;
+  --dartbrain-tone-accent-bg: #f8e7cb;
+  --dartbrain-tone-accent-fg: #714010;
+  --dartbrain-accent: #8b4e14;
+  --dartbrain-link: #694827;
+  --dartbrain-edit-outline: #8b4e14;
+  --dartbrain-edit-overlay: #fffdfadc;
+}

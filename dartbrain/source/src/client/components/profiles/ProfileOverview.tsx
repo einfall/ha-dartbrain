@@ -1,0 +1,174 @@
+import { Box, Paper, Progress, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { BOARD_MAX, NORMALIZED_RADII, SECTOR_ORDER } from '../../../shared/boardGeometry';
+import type { HitStats } from '../../../shared/profileHitStats';
+import { setsWon, summarizeProfile, type LocalProfile, type ProfileMatchResult } from '../../../shared/profiles';
+import './profileViews.css';
+
+const decimal = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const mean = (points: number, darts: number) => darts ? decimal.format(3 * points / darts) : '–';
+const percent = (part: number, total: number) => total ? decimal.format(100 * part / total) + ' %' : '–';
+
+function collect(matches: ProfileMatchResult[]) {
+  const legs = matches.flatMap(match => match.legStats ?? []);
+  const recent = legs.flatMap(leg => leg.detail ? [leg.detail] : []);
+  const positions = recent.flatMap(detail => detail.positions);
+  const hits: Record<string, number> = {};
+  const visits = [0, 0, 0, 0, 0, 0];
+  let firstNinePoints = 0, firstNineDarts = 0, busts = 0, checkoutVisits = 0, checkouts = 0;
+  for (const leg of legs) {
+    firstNinePoints += leg.firstNinePoints;
+    firstNineDarts += leg.firstNineDarts;
+    leg.visits.forEach((value, i) => { visits[i + 2] += value; });
+    for (const [field, count] of Object.entries(leg.hits)) hits[field] = (hits[field] ?? 0) + count;
+    if (leg.detail) {
+      leg.detail.lowVisits.forEach((value, i) => { visits[i] += value; });
+      busts += leg.detail.busts;
+      checkoutVisits += leg.detail.checkoutVisits;
+      if (leg.checkout !== null) checkouts++;
+    }
+  }
+  return { legs, positions, hits, visits, firstNinePoints, firstNineDarts, busts, checkoutVisits, checkouts,
+    hasDetail: recent.length > 0, partial: recent.length < matches.reduce((total, match) => total + match.legs, 0) };
+}
+
+interface NumberProps {
+  profile: LocalProfile;
+  matches: ProfileMatchResult[];
+  compact?: boolean;
+  collected?: ReturnType<typeof collect>;
+}
+
+export function ProfileNumbers({ profile, matches, compact, collected }: NumberProps) {
+  const stats = summarizeProfile(matches);
+  const ownFormats = matches.flatMap(match => match.setResult ? [match.setResult] : []);
+  const sets = ownFormats.reduce((total, format) => {
+    const own = format.players.find(player => player.profileId === profile.id);
+    return total + (own ? setsWon(own.legsBySet, format.legsToWinSet) : 0);
+  }, 0);
+  const summary = [
+    { label: '3-Dart-Average', value: mean(stats.points, stats.darts), id: 'profile-stat-average' },
+    { label: 'Matches / Siege', value: <>{stats.matches} / <span data-testid="profile-stat-wins">{stats.wins}</span></> },
+    { label: 'Beste 3 Darts', value: stats.darts ? stats.bestVisit : '–' },
+    { label: 'Höchstes Checkout', value: stats.bestCheckout || '–' },
+    { label: 'Legs / Sets gewonnen', value: `${stats.legsWon} / ${ownFormats.length || !matches.length ? sets : '–'}` },
+    { label: 'Darts', value: stats.darts },
+  ];
+  const data = collected ?? (compact ? null : collect(matches));
+  const numbers: { label: string; value: ReactNode; id?: string }[] = data ? [summary[0],
+    { label: 'First 9', value: mean(data.firstNinePoints, data.firstNineDarts) }, summary[5], summary[1], summary[4], summary[2], summary[3],
+    { label: 'Busts', value: data.hasDetail ? data.busts : '–' }, { label: '180er', value: stats.count180 },
+    { label: 'Checkout-Aufnahmen', value: data.hasDetail ? `${data.checkouts} / ${data.checkoutVisits}` : '–' },
+    { label: 'Checkoutquote', value: percent(data.checkouts, data.checkoutVisits) },
+    { label: 'Siegquote', value: percent(stats.wins, stats.matches) },
+  ] : summary;
+  return <SimpleGrid component="dl" m={0} spacing="xs" cols={compact ? 2 : { base: 2, sm: 3 }}>
+    {numbers.map(({ label, value, id }) => <div className="profile-number" key={label}>
+      <Text component="dt" size="xs" c="dimmed">{label}</Text>
+      <Text component="dd" m={0} data-testid={id}>{value}</Text>
+    </div>)}
+  </SimpleGrid>;
+}
+
+const CENTER = 126;
+const OUTER = 102;
+const pointAt = (angle: number, radius: number) => [CENTER + radius * Math.sin(angle), CENTER - radius * Math.cos(angle)];
+const angleAt = (i: number) => i * Math.PI / 10;
+
+function Plot({ label, round, children }: { label: string; round: readonly number[]; children?: ReactNode }) {
+  return <svg className="profile-overview__chart" viewBox="0 0 252 252" role="img" aria-label={label}>
+    {round.map(radius => <circle key={radius} cx={CENTER} cy={CENTER} r={radius} fill="none"
+      stroke="var(--dartbrain-border-strong)" strokeWidth={0.65} />)}
+    {SECTOR_ORDER.map((sector, i) => {
+      const [x, y] = pointAt(angleAt(i), OUTER + 12);
+      const [endX, endY] = pointAt(angleAt(i) + Math.PI / 20, OUTER);
+      const [startX, startY] = pointAt(angleAt(i) + Math.PI / 20, Math.min(...round));
+      return <g key={sector}>
+        <line x1={startX} y1={startY} x2={endX} y2={endY} stroke="var(--dartbrain-border)" />
+        <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill="currentColor" fontSize="10">{sector}</text>
+      </g>;
+    })}
+    {children}
+  </svg>;
+}
+
+function Heatmap({ positions }: { positions: [number, number][] }) {
+  const scale = OUTER / NORMALIZED_RADII.doubleOuter;
+  const cells = new Map<string, { x: number; y: number; count: number }>();
+  for (const [x, y] of positions) {
+    const px = Math.round((CENTER + (x / BOARD_MAX - .5) * scale) / 3) * 3;
+    const py = Math.round((CENTER - (y / BOARD_MAX - .5) * scale) / 3) * 3;
+    const key = `${px}/${py}`;
+    const active = cells.get(key);
+    if (active) active.count++;
+    else cells.set(key, { x: px, y: py, count: 1 });
+  }
+  const radii = [NORMALIZED_RADII.innerBull, NORMALIZED_RADII.outerBull, NORMALIZED_RADII.tripleInner,
+    NORMALIZED_RADII.tripleOuter, NORMALIZED_RADII.doubleInner, NORMALIZED_RADII.doubleOuter];
+  return <Stack align="center" gap={4}>
+    <Text size="sm">{positions.length ? `${positions.length} ${positions.length === 1 ? 'erfasste Trefferposition' : 'erfasste Trefferpositionen'}` : 'Keine erfassten Trefferpositionen'}</Text>
+    <Plot label="Treffer-Heatmap mit gemessenen Positionen" round={radii.map(radius => radius * scale)}>
+      {[...cells].map(([key, cell]) => <circle key={key} cx={cell.x} cy={cell.y} r={4 + Math.min(cell.count - 1, 4)}
+        fill="var(--dartbrain-accent)" opacity={Math.min(.5 + cell.count * .11, .96)}>
+        <title>{cell.count} {cell.count === 1 ? 'Treffer' : 'Treffer an dieser Stelle'}</title>
+      </circle>)}
+    </Plot>
+    <Text size="xs" c="dimmed" ta="center">Kameratreffer und im Trefferbild bestätigte Positionen.</Text>
+  </Stack>;
+}
+
+function HitDistribution({ hits }: { hits: Record<string, number> }) {
+  const values = SECTOR_ORDER.map(sector => (hits['S' + sector] ?? 0) + (hits['D' + sector] ?? 0) + (hits['T' + sector] ?? 0));
+  const peak = Math.max(1, ...values);
+  return <Stack align="center" gap={4}>
+    <Plot label="Trefferverteilung nach Zahl" round={[0, OUTER / 4, OUTER / 2, 3 * OUTER / 4, OUTER]}>
+      <polygon points={values.map((value, i) => pointAt(angleAt(i), value * OUTER / peak).join(',')).join(' ')}
+        fill="var(--dartbrain-accent)" fillOpacity={0.18} stroke="var(--dartbrain-accent)" strokeWidth={1.6}>
+        <title>{values.map((n, i) => `${SECTOR_ORDER[i]}: ${n}`).join(' · ')}</title>
+      </polygon>
+    </Plot>
+    <Text size="xs" c="dimmed" ta="center">Treffer je Zahl über alle Ringe.</Text>
+    <Text size="sm">Bull {hits.DB ?? 0} · 25 {hits.SB ?? 0} · Fehlwürfe {hits.miss ?? 0}</Text>
+  </Stack>;
+}
+
+function OverviewCard({ title, children }: { title: string; children: ReactNode }) {
+  return <Paper withBorder p="md" radius="lg" className="profile-overview__panel" component="section">
+    <Title order={4} size="h5" mb="md">{title}</Title>
+    {children}
+  </Paper>;
+}
+
+export function ProfileHitCharts({ positions, hits, live }: HitStats & { live?: boolean }) {
+  return <div className={live ? 'profile-hit-charts profile-hit-charts--live' : 'profile-hit-charts'}>
+    <OverviewCard title="Treffer-Heatmap"><Heatmap positions={positions} /></OverviewCard>
+    <OverviewCard title="Trefferverteilung"><HitDistribution hits={hits} /></OverviewCard>
+  </div>;
+}
+
+export function ProfileOverview({ profile, matches }: { profile: LocalProfile; matches: ProfileMatchResult[] }) {
+  const data = collect(matches);
+  const peak = Math.max(1, ...data.visits);
+  return <div className="profile-overview">
+    <ProfileHitCharts positions={data.positions} hits={data.hits} />
+    <Stack gap="md">
+      <OverviewCard title="Deine Zahlen">
+        <ProfileNumbers profile={profile} matches={matches} collected={data} />
+        {data.partial && <Text size="xs" c="dimmed" mt="sm">Busts und Checkoutquote basieren auf Spielen mit erfassten Aufnahmen.</Text>}
+      </OverviewCard>
+      <OverviewCard title="Punkte pro Aufnahme">
+        <Stack gap="sm">
+          {['0–39', '40–59', '60–99', '100–139', '140–179', '180'].map((label, index) => {
+            const count = (index < 2 ? data.hasDetail : data.legs.length > 0) ? data.visits[index] : null;
+            return <Box className="profile-overview__bar" key={label}>
+              <Text size="xs" c="dimmed">{label}</Text>
+              <Progress value={100 * (count ?? 0) / peak} color="var(--dartbrain-accent)" aria-label={`${label} Punkte · ${count ?? 'keine erfassten'} Aufnahmen`} />
+              <Text size="xs" ta="right">{count ?? '–'}</Text>
+            </Box>;
+          })}
+          {data.partial && <Text size="xs" c="dimmed">Für frühere Spiele sind teilweise nur Aufnahmen ab 60 Punkten gespeichert.</Text>}
+        </Stack>
+      </OverviewCard>
+    </Stack>
+  </div>;
+}

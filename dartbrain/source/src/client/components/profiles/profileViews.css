@@ -1,0 +1,144 @@
+.profile-library-dialog { background: var(--dartbrain-app-bg); }
+.profile-library-dialog__header { background: var(--dartbrain-header-bg); }
+
+.profile-library,
+.profile-statistics {
+  width: 100%;
+  max-width: 116rem;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.profile-library {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-areas: 'search new' 'list detail';
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.profile-library__search { grid-area: search; }
+.profile-library__new { grid-area: new; justify-self: end; }
+.profile-library__list { grid-area: list; min-width: 0; }
+.profile-library__detail { grid-area: detail; min-width: 0; background: var(--dartbrain-surface); }
+
+button.profile-library__player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem .75rem;
+  background: var(--dartbrain-surface-header);
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-lg);
+}
+
+.profile-library__player:hover { border-color: var(--dartbrain-accent); }
+.profile-library__player[aria-pressed='true'] {
+  background: var(--dartbrain-tone-accent-bg);
+  border-color: var(--dartbrain-accent);
+}
+
+.profile-library__player > span:last-child { color: var(--dartbrain-accent); font-size: 1.25rem; }
+
+@media (max-width: 42rem) {
+  .profile-library {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'search new' 'list list' 'detail detail';
+    gap: var(--mantine-spacing-sm);
+  }
+  .profile-library__list { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; }
+}
+
+.profile-statistics { container-type: inline-size; }
+
+.profile-statistics-dialog.mantine-Modal-content {
+  display: flex;
+  flex-direction: column;
+  height: min(42rem, calc(100dvh - var(--modal-y-offset) * 2));
+  overflow: hidden;
+}
+
+.profile-statistics-dialog__body,
+.profile-statistics-dialog .profile-statistics__sections {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-statistics-dialog__body,
+.profile-statistics-dialog .profile-statistics,
+.profile-statistics-dialog .profile-statistics__sections,
+.profile-statistics-dialog .profile-statistics__content {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.profile-statistics-dialog .profile-statistics__content {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dartbrain-border-strong) transparent;
+}
+
+.profile-statistics__tabs {
+  gap: .25rem;
+  padding: .25rem;
+  background: var(--dartbrain-surface-header);
+  border-radius: var(--mantine-radius-md);
+}
+
+.profile-statistics__tabs button { padding: .625rem .75rem; }
+.profile-statistics__tabs button[data-active] {
+  background: var(--dartbrain-tone-accent-bg);
+  color: var(--dartbrain-tone-accent-fg);
+  font-weight: 700;
+}
+
+.profile-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--mantine-spacing-md);
+}
+
+@container (max-width: 56rem) {
+  .profile-overview { grid-template-columns: minmax(0, 1fr); }
+  .profile-overview > :last-child { grid-row: 1; }
+}
+
+.profile-overview__panel { background: var(--dartbrain-surface); }
+.profile-overview__chart { width: min(100%, 16rem); aspect-ratio: 1; color: var(--dartbrain-tone-muted-fg); }
+.profile-hit-charts { display: grid; gap: var(--mantine-spacing-md); }
+@container (min-width: 32rem) {
+  .profile-hit-charts--live { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.profile-number {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  min-height: 4.25rem;
+  min-width: 0;
+  padding: .55rem .7rem;
+  background: var(--dartbrain-surface-header);
+  border-radius: var(--mantine-radius-md);
+}
+
+.profile-number dd {
+  color: var(--dartbrain-tone-accent-fg);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.profile-number dt { overflow-wrap: anywhere; }
+
+.profile-overview__bar {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr) 2rem;
+  gap: .5rem;
+  align-items: center;
+}
+
+.profile-history__entry { background: var(--dartbrain-surface-header); }

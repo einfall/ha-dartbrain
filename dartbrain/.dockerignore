@@ -1,0 +1,13 @@
+source/node_modules
+source/dist
+source/release
+source/coverage
+source/test-results
+source/playwright-report
+source/.dartbrain
+source/.dartcounter
+source/.env*
+source/*-selfsigned.*
+source/*.config.json
+source/*.config.jsonc
+!source/dartbrain.config.example.jsonc

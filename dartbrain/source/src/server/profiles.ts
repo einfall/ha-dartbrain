@@ -1,0 +1,197 @@
+import { randomUUID } from 'node:crypto';
+import { closeSync, mkdirSync, openSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { isAvatarId } from '../shared/avatarCatalog';
+import { standingsOf } from '../shared/matchFormat';
+import type { LocalProfile, ProfileHistory, ProfileMatchOpponent, ProfileMatchResult, ProfileScoring, ProfileSetResult } from '../shared/profiles';
+import { boolOr, numberOr } from '../shared/settings';
+import type { MatchState, Player } from '../shared/types';
+import { archiveX01Leg, dartsThrown, visitPoints } from '../shared/x01Stats';
+import { dartbrainDataDir } from './dartbrainPaths';
+import { InputError } from './effectAssets';
+import { checkoutRoute } from './modes/x01Checkout';
+import { sanitizeName } from './validation';
+
+let connection: { path: string; db: DatabaseSync } | undefined;
+
+export function closeProfileDatabase(): void {
+  connection?.db.close();
+  connection = undefined;
+}
+
+export function profileDatabase(): DatabaseSync {
+  const dir = dartbrainDataDir();
+  const path = join(dir, 'profiles.sqlite');
+  if (connection?.path === path) return connection.db;
+  closeProfileDatabase();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  closeSync(openSync(path, 'a', 0o600));
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      PRAGMA busy_timeout = 1500;
+      CREATE TABLE IF NOT EXISTS profiles (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, nameKey TEXT NOT NULL UNIQUE, avatarId TEXT
+      );
+      CREATE TABLE IF NOT EXISTS results (
+        profileId TEXT NOT NULL REFERENCES profiles(id), matchId TEXT NOT NULL,
+        finishedAt INTEGER NOT NULL, result TEXT NOT NULL, PRIMARY KEY (profileId, matchId)
+      );
+      CREATE INDEX IF NOT EXISTS profile_history ON results(profileId, finishedAt DESC);
+      CREATE INDEX IF NOT EXISTS match_participants ON results(matchId);
+    `);
+    if (!db.prepare('PRAGMA table_info(profiles)').all().some(column => column.name === 'modifiedAt')) {
+      db.exec('ALTER TABLE profiles ADD COLUMN modifiedAt INTEGER');
+    }
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  connection = { path, db };
+  return db;
+}
+
+export function listProfiles(): LocalProfile[] {
+  return profileDatabase().prepare('SELECT id, name, avatarId FROM profiles ORDER BY nameKey, id').all() as unknown as LocalProfile[];
+}
+
+export function findProfile(id: unknown): LocalProfile | undefined {
+  if (typeof id !== 'string' || id.length !== 36) return undefined;
+  return profileDatabase().prepare('SELECT id, name, avatarId FROM profiles WHERE id = ?').get(id) as unknown as LocalProfile | undefined;
+}
+
+export function saveProfile(input: unknown, id?: string): LocalProfile {
+  const values = input as { name?: unknown; avatarId?: unknown } | null;
+  const name = sanitizeName(values?.name);
+  if (!name) throw new InputError('Bitte einen Namen mit 1 bis 20 Zeichen angeben.');
+  const avatarId = values?.avatarId ?? null;
+  if (avatarId !== null && (typeof avatarId !== 'string' || !isAvatarId(avatarId))) {
+    throw new InputError('Dieses Profilbild ist unbekannt.');
+  }
+  const db = profileDatabase();
+  if (id !== undefined && !findProfile(id)) throw new InputError('Profil nicht gefunden.', 404);
+  const profile = { id: id ?? randomUUID(), name, avatarId };
+  const nameKey = name.toLowerCase();
+  try {
+    if (id === undefined) {
+      db.prepare('INSERT INTO profiles(id, name, nameKey, avatarId, modifiedAt) VALUES (?, ?, ?, ?, ?)').run(profile.id, name, nameKey, avatarId, Date.now());
+    } else {
+      db.prepare('UPDATE profiles SET name = ?, nameKey = ?, avatarId = ?, modifiedAt=max(coalesce(modifiedAt, 0) + 1, ?) WHERE id = ? AND (name IS NOT ? OR avatarId IS NOT ?)').run(name, nameKey, avatarId, Date.now(), id, name, avatarId);
+    }
+  } catch (error) {
+    if ((error as {errcode?: number}).errcode === 2067) throw new InputError('Ein Profil mit diesem Namen ist bereits vorhanden.', 409);
+    throw error;
+  }
+  return profile;
+}
+
+export function profileHistory(id: string): ProfileHistory {
+  const profile = findProfile(id);
+  if (!profile) throw new InputError('Profil nicht gefunden.', 404);
+  const db = profileDatabase();
+  const rows = db.prepare('SELECT result FROM results WHERE profileId = ? ORDER BY finishedAt DESC, matchId').all(id);
+  const matches = rows.map(row => {
+    const result = JSON.parse(String(row.result)) as ProfileMatchResult;
+    return { ...result, opponents: [] as ProfileMatchOpponent[] };
+  });
+  const byId = new Map(matches.map(match => [match.matchId, match]));
+  const opponents = db.prepare(`
+    SELECT mine.matchId, p.id, p.name, p.avatarId,
+           json_extract(other.result, '$.won') AS won, json_extract(other.result, '$.legsWon') AS legsWon
+      FROM results AS mine
+      JOIN results AS other ON other.matchId = mine.matchId AND other.profileId <> mine.profileId
+      JOIN profiles AS p ON p.id = other.profileId
+     WHERE mine.profileId = ?
+     ORDER BY p.nameKey, p.id
+  `).all(id);
+  for (const row of opponents) {
+    byId.get(String(row.matchId))?.opponents.push({
+      id: String(row.id), name: String(row.name), avatarId: row.avatarId === null ? null : String(row.avatarId),
+      won: row.won === 1, legsWon: Number(row.legsWon),
+    });
+  }
+  return { profile, matches };
+}
+
+export function deleteProfile(id: string): void {
+  const db = profileDatabase();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('DELETE FROM results WHERE profileId = ?').run(id);
+    const removed = db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
+    if (!removed.changes) throw new InputError('Profil nicht gefunden.', 404);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/** X01 scoring follows the match panel even when its display is disabled for this game. */
+function matchResult(match: MatchState, player: Player, setResult: ProfileSetResult): ProfileMatchResult {
+  const isX01 = match.settings.mode === 'x01';
+  const settings = match.settings.modeSettings;
+  const startScore = numberOr(settings, 'startScore', 501);
+  const doubleIn = boolOr(settings, 'doubleIn', false);
+  const doubleOut = boolOr(settings, 'doubleOut', true);
+  const wonLegs = match.legs.filter(leg => leg.winnerId === player.id);
+  const scoring: ProfileScoring = { points: 0, darts: 0, bestVisit: 0, bestCheckout: 0, count180: 0 };
+  if (isX01) {
+    scoring.darts = dartsThrown(match, player.id);
+    for (const visits of [...match.legs.map(leg => leg.visits), match.visits]) {
+      for (const visit of visits) {
+        if (visit.playerId !== player.id) continue;
+        const points = visitPoints(visit);
+        scoring.points += points;
+        scoring.bestVisit = Math.max(scoring.bestVisit, points);
+        if (points === 180) scoring.count180++;
+      }
+    }
+    for (const leg of wonLegs) {
+      const checkout = leg.visits.at(-1);
+      if (checkout?.playerId === player.id) scoring.bestCheckout = Math.max(scoring.bestCheckout, visitPoints(checkout));
+    }
+  }
+  return {
+    matchId: match.id, finishedAt: match.finishedAt!, mode: match.settings.mode,
+    startScore: isX01 ? startScore : null,
+    ...(isX01 && { legStats: match.legs.map(leg => archiveX01Leg(leg.visits, player.id, leg.winnerId, {
+      startScore, doubleIn, canFinish: (remaining, needsDoubleIn) => !!checkoutRoute(remaining, 3, needsDoubleIn, doubleOut),
+    })) }),
+    won: match.winnerId === player.id, legs: match.legs.length, legsWon: wonLegs.length, setResult, ...scoring,
+  };
+}
+
+/** One atomic result per household participant. Cancelled games and guest-only games need no writes. */
+export function recordProfileMatch(match: MatchState): void {
+  if (match.status !== 'finished' || !match.winnerId || match.finishedAt === null) return;
+  const players = match.players.filter((player): player is Player & { profileId: string } => !!player.profileId);
+  if (!players.length) return;
+  const { sets } = standingsOf(match.legs, match.settings);
+  const setResult: ProfileSetResult = {
+    setsToWinMatch: match.settings.setsToWinMatch, legsToWinSet: match.settings.legsToWinSet,
+    players: match.players.map(seat => ({
+      ...(seat.profileId ? { profileId: seat.profileId } : { guestName: seat.name }),
+      legsBySet: sets.map(set => set.legWins[seat.id] ?? 0),
+    })),
+  };
+  const db = profileDatabase();
+  // A household profile can be deleted while its match is still running.
+  const insert = db.prepare(`INSERT INTO results(profileId, matchId, finishedAt, result)
+    SELECT id, ?, ?, ? FROM profiles WHERE id = ?
+    ON CONFLICT(profileId, matchId) DO UPDATE SET
+      result = json_set(results.result, '$.legStats', json_extract(excluded.result, '$.legStats'))
+    WHERE json_type(results.result, '$.legStats') IS NULL
+      AND json_type(excluded.result, '$.legStats') = 'array'`);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const player of players) {
+      insert.run(match.id, match.finishedAt, JSON.stringify(matchResult(match, player, setResult)), player.profileId);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}

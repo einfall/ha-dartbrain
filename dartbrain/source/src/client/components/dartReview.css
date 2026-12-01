@@ -1,0 +1,61 @@
+.dart-review__photo {
+  position: relative;
+  width: min(100%, 52dvh);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  overflow: hidden;
+  user-select: none;
+  background: var(--dartbrain-surface-raised);
+}
+.dart-review__photo--exact { cursor: crosshair; touch-action: none; -webkit-touch-callout: none; }
+.dart-review__photo img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+}
+.dart-review__marker {
+  position: absolute;
+  display: block;
+  width: 21px;
+  height: 21px;
+  box-sizing: border-box;
+  border: 2px solid #ffe24c;
+  box-shadow: 0 0 0 1px #201a05, inset 0 0 0 1px #201a05;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.dart-review__marker--selected {
+  width: 12px;
+  height: 12px;
+  border-color: #50ffea;
+}
+.visit-input__wire {
+  display: block;
+  color: var(--mantine-color-yellow-light-color);
+  font-family: var(--mantine-font-family);
+  font-size: 0.75rem;
+  line-height: 1.15;
+  font-weight: 650;
+}
+.dart-review__aim {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  padding: 5px 8px;
+  color: var(--dartbrain-tone-accent-fg);
+  background: var(--dartbrain-surface);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.dart-review__aim svg { width: 25px; }

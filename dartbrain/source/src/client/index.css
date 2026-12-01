@@ -1,0 +1,773 @@
+/* disable user select */
+body {
+  user-select: none;
+}
+
+/* Restore text selection inside fields after the app-wide interaction default. */
+input[type="text"],
+input[type="search"],
+textarea {
+  user-select: text;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  /* Every number on screen is a score being compared to another one, so they are tabular
+     everywhere: a changing total stops shuffling the digits beside it. */
+  font-variant-numeric: tabular-nums;
+}
+
+.frontend-grid-host,
+.frontend-grid {
+  width: 100%;
+}
+
+.frontend-grid-content,
+.frontend-grid-content > .frontend-grid-box {
+  height: 100%;
+  min-height: 0;
+}
+
+.frontend-grid-box {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.frontend-grid-box__header {
+  flex: 0 0 auto;
+}
+
+/* A hidden title bar returns as an edit overlay without changing the box's body geometry. */
+.frontend-grid-box--edit-header-overlay {
+  position: relative;
+}
+
+/*
+ * The strip takes its own pointer events rather than letting them through.
+ *
+ * It is translucent, so the body stays readable underneath — and that is the whole reason it must
+ * not be transparent to the pointer. Overview hides its title bar by default and is only four rows
+ * tall, which put this overlay across 30 of the Leave button's 36 pixels: a click meant for the
+ * title bar landed on Leave and ended the match, and leaving is final. What shows through the strip
+ * while editing is context, not a target, so those top pixels are deliberately inert until edit
+ * mode is switched off.
+ *
+ * It recolours the bar by setting `--dartbrain-card-header-bg` rather than `background`, because
+ * `AppCard` paints the title bar with Mantine's `bg` prop and that is an inline style: a rule here
+ * would lose to it. The variable is the hook AppCard leaves open for exactly this.
+ */
+.frontend-grid-box--edit-header-overlay > .frontend-grid-box__header {
+  --dartbrain-card-header-bg: var(--dartbrain-edit-overlay);
+  inset: 0 0 auto;
+  position: absolute;
+  z-index: 1;
+}
+
+.frontend-grid-box--edit-header-overlay > [data-app-card-header-divider] {
+  display: none;
+}
+
+.frontend-grid-box__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.frontend-grid-box__content {
+  min-width: 0;
+  width: 100%;
+}
+
+.frontend-grid-content--fixed .frontend-grid-box__content {
+  height: 100%;
+  min-height: 0;
+}
+
+.frontend-grid-content--auto .frontend-grid-box__body {
+  justify-content: center;
+}
+
+.frontend-grid-content--auto > .frontend-grid-box,
+.frontend-grid-content--auto .frontend-grid-box__body {
+  overflow: visible;
+}
+
+.frontend-grid-drag-handle {
+  cursor: grab;
+  line-height: 1;
+  touch-action: none;
+}
+
+.frontend-grid-drag-handle:active {
+  cursor: grabbing;
+}
+
+.frontend-board-area {
+  container-type: size;
+  display: grid;
+  flex: 0 0 auto;
+  height: 100%;
+  min-height: 0;
+  place-items: center;
+  width: 100%;
+}
+
+.top-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  height: 100%;
+  padding-inline: var(--mantine-spacing-md);
+}
+
+.top-bar--match {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr) minmax(max-content, 1fr);
+}
+
+.top-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  color: var(--dartbrain-accent);
+  font-size: 1.125rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.top-bar__brand > svg { width: 1.4em; height: 1.4em; flex: 0 0 auto; }
+.top-bar__match { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.top-bar__actions { justify-self: end; }
+.top-bar__connection-button:hover .top-bar__connection-label { text-decoration: underline; }
+.top-bar__spectator { flex: 0 0 auto; }
+.top-bar__exit svg { display: none; width: 1.125rem; height: 1.125rem; }
+
+@media (max-width: 52rem) {
+  .top-bar__exit { width: 34px; padding-inline: 0; }
+  .top-bar__exit .mantine-Button-label > span { display: none; }
+  .top-bar__exit svg { display: block; }
+}
+
+@media (max-width: 45rem) {
+  .top-bar { gap: .375rem; padding-inline: .5rem; }
+  .top-bar__connection-label { display: none; }
+  .top-bar__actions { gap: .25rem; }
+  .top-bar__brand { font-size: clamp(.85rem, 3.2vw, 1rem); }
+  .top-bar__actions > button { width: 30px; min-width: 30px; height: 32px; min-height: 32px; padding-inline: 0; }
+  .top-bar__connection-button > span { justify-content: center; }
+  .top-bar__spectator { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+@media (max-width: 26rem) {
+  .top-bar:has(.top-bar__history) .top-bar__brand-name { display: none; }
+}
+
+[data-grid-item='scores'] .frontend-grid-box__header,
+[data-grid-item='board'] .frontend-grid-box__header {
+  min-height: 3rem;
+}
+
+.match-board__view-switch { padding: 2px; }
+.match-board__view-switch .mantine-SegmentedControl-label { padding: 3px 6px; line-height: 1.15; }
+
+.match-scores__pages {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.match-scores__viewport {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.match-scores__viewport::-webkit-scrollbar { display: none; }
+
+.match-scores__slide {
+  container-type: size;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 2px 3px 4px;
+  overflow: hidden auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  scrollbar-width: thin;
+}
+
+.match-scores__slide .match-scores__cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(7.5rem, 1fr));
+}
+.match-scores__player-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+}
+
+.match-scores__identity {
+  --score-avatar-size: clamp(2rem, 30cqi, 4rem);
+  gap: clamp(.25rem, 3cqi, .625rem);
+  min-width: 0;
+}
+
+.match-scores__name {
+  min-width: 0;
+  font-size: clamp(.95rem, 13cqi, 2.2rem);
+}
+
+@container (min-width: 32rem) or ((min-width: 20rem) and (max-height: 16rem)) {
+  .match-scores__slide .match-scores__cards {
+    --score-player-card-padding: .375rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: minmax(7.5rem, 1fr);
+  }
+}
+
+.match-scores__pages[data-page-size='3'] .match-scores__cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(7.5rem, 1fr);
+}
+
+.page-dots { display: flex; flex-wrap: wrap; justify-content: center; }
+.page-dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.page-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dartbrain-tone-muted-fg);
+  opacity: .38;
+}
+.page-dot[aria-current='page']::before { background: var(--dartbrain-accent); opacity: 1; }
+.page-dot:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: -2px; }
+
+.frontend-grid--editing .react-grid-item:not(.react-grid-placeholder) {
+  outline: 1px dashed var(--dartbrain-edit-outline);
+  outline-offset: 2px;
+}
+
+.frontend-grid--editing .react-resizable-handle::after {
+  border-color: var(--dartbrain-edit-outline);
+  border-width: 0 3px 3px 0;
+  height: 10px;
+  width: 10px;
+}
+
+.ipad-camera-panel {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: .75rem .75rem 0;
+  scroll-margin-top: calc(var(--app-shell-header-height, 52px) + .5rem);
+}
+
+.ipad-camera-panel:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.ipad-camera-panel--in-board {
+  position: fixed;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.match-board {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  gap: var(--mantine-spacing-xs);
+}
+
+.match-board--portrait { height: auto; grid-template-rows: auto auto; }
+.match-board--portrait .frontend-board-area {
+  /* Card title, borders, padding, and the camera status leave the rest for the square board. */
+  --board-card-chrome: calc(3rem + var(--mantine-spacing-sm) * 2 + 3px + 34px + var(--mantine-spacing-xs));
+  --board-available-height: calc(100dvh / var(--dartbrain-frontend-zoom-factor, 1)
+    - var(--app-shell-header-height, 52px) - var(--match-portrait-reserved-height) - var(--board-card-chrome));
+  width: calc(min(100%, max(12rem, var(--board-available-height, 100%))) * var(--match-portrait-board-scale, 1));
+  height: auto;
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.match-board__camera { color: var(--dartbrain-tone-muted-fg); }
+.match-board__camera[data-status='ready'] { color: var(--dartbrain-tone-positive-fg); }
+.match-board__camera[data-status='searching'] { color: var(--dartbrain-tone-warning-fg); }
+.match-board__camera[data-status='error'] { color: var(--dartbrain-tone-danger-fg); }
+.match-board__camera button { color: inherit; flex-shrink: 0; }
+.match-board__recognition { color: var(--dartbrain-tone-muted-fg); overflow-wrap: anywhere; }
+.match-visit-history__entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  padding: .5rem .75rem;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--dartbrain-surface-header);
+}
+.match-visit-history__entry:hover { border-color: var(--dartbrain-accent); }
+.match-board__camera[data-waiting] .match-board__recognition { color: var(--dartbrain-tone-warning-fg); }
+
+.match-board__live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--mantine-radius-md);
+  pointer-events: none;
+}
+
+.board-calibration-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #092817);
+  animation: board-calibration-confirmed 2s ease-out both;
+}
+
+.board-calibration-overlay polygon {
+  animation: board-calibration-ring 240ms ease-out both;
+}
+
+@keyframes board-calibration-confirmed {
+  0%, 74% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes board-calibration-ring {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-calibration-overlay,
+  .board-calibration-overlay polygon { animation: none; }
+}
+
+.camera-settings__preview {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 20rem, 42dvh);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-md);
+  background: var(--dartbrain-surface-sunken);
+}
+.camera-settings__actions button { min-height: 3rem; height: auto; padding: .5rem; }
+.camera-settings__actions .mantine-Button-label { white-space: normal; }
+.camera-settings__actions svg { width: 1.125rem; height: 1.125rem; }
+
+/*
+ * The application background: the page colour with two soft washes over it — the brand green
+ * from the top left and brass from the bottom right. Both are palette tokens, so the wash follows
+ * the colour scheme instead of being a green tint that only ever suited a dark page.
+ */
+.app-main {
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 15% 0%, var(--dartbrain-app-glow-a), transparent 34rem),
+    radial-gradient(circle at 85% 100%, var(--dartbrain-app-glow-b), transparent 38rem),
+    var(--dartbrain-app-bg);
+}
+
+.scorer-column {
+  width: 100%;
+  max-width: 28rem;
+}
+
+html[data-app="frontend"] #root {
+  zoom: var(--dartbrain-frontend-zoom, 100%);
+}
+
+html[data-app="scorer"] #root {
+  zoom: var(--dartbrain-scorer-zoom, 100%);
+}
+
+/*
+ * The pulsing ring a control wears while it is the thing somebody should press next.
+ *
+ * A ring and nothing else: an element wearing this neither grows nor moves what is beside it, so
+ * the class can be handed to a button that is already laid out without the layout knowing. Both
+ * colours are custom properties, so a second highlight somewhere else overrides them on its own
+ * element rather than growing a second set of keyframes.
+ *
+ * It lives here because keyframes are the one thing inline style cannot express. Today's caller is
+ * the first-pairing nudge — the top bar's camera control, the pairing button inside its menu, and
+ * the home page's Pair a Scoring Device — all of which drop it once this browser has paired one
+ * device.
+ */
+@keyframes dartbrain-button-hint {
+  0%, 100% { box-shadow: 0 0 0 0 var(--button-hint-ring); }
+  70% { box-shadow: 0 0 0 8px var(--button-hint-ring-fade); }
+}
+
+.button-hint {
+  --button-hint-ring: var(--dartbrain-hint-ring);
+  --button-hint-ring-fade: var(--dartbrain-hint-ring-fade);
+  animation: dartbrain-button-hint 2.4s ease-out infinite;
+}
+
+/* The same statement, held still: what it points at matters more than the motion that pointed. */
+@media (prefers-reduced-motion: reduce) {
+  .button-hint {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--button-hint-ring);
+  }
+}
+
+/* One dart always owns its score and evidence; only the outer grid changes direction. */
+.visit-input {
+  --visit-slot-height: auto;
+  --visit-item-gap: 12px;
+  min-height: 0;
+}
+
+.visit-input__darts {
+  display: grid;
+  grid-template-columns: repeat(var(--visit-count), minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--visit-item-gap);
+  flex: 1 0 0;
+  min-height: calc(var(--visit-slot-height) + var(--mantine-spacing-sm) + 48px);
+}
+
+.visit-input[data-visit-direction="column"] .visit-input__darts {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(var(--visit-count), minmax(0, 1fr));
+  min-height: calc(var(--visit-count) * (var(--visit-slot-height) + var(--mantine-spacing-sm) + 48px)
+    + (var(--visit-count) - 1) * var(--visit-item-gap));
+}
+
+.visit-input__dart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  min-height: 0;
+}
+
+.visit-input [data-visit-slot] {
+  flex: 0 0 auto;
+  height: var(--visit-slot-height);
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 62px;
+  line-height: 1.15;
+}
+
+.visit-input__slot-number,
+.visit-input__summary span {
+  font-family: var(--mantine-font-family);
+  color: var(--dartbrain-tone-muted-fg);
+  font-size: .68rem;
+}
+
+.visit-input__slot-number { font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
+.visit-input [data-dart-value] { font-weight: 800; }
+.visit-input__dart-icon { width: 2.4em; height: .7em; color: var(--dartbrain-tone-muted-fg); }
+.visit-input__dart-icon[data-filled='true'] { color: var(--dartbrain-accent); }
+
+.visit-input__summary {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  padding: 7px 3px;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--dartbrain-surface-raised);
+  text-align: center;
+  line-height: 1.2;
+}
+.visit-input__summary[data-wide='true'] { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.visit-input__summary > div + div { border-inline-start: 1px solid var(--dartbrain-border); }
+.visit-input__next[data-countdown='true'] {
+  background: linear-gradient(to right, var(--dartbrain-surface-sunken) var(--advance-progress), var(--dartbrain-surface) var(--advance-progress));
+  border-color: var(--dartbrain-border-strong);
+  color: var(--mantine-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dartbrain-settings__dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(48rem, calc(100dvh - var(--modal-y-offset) * 2));
+  overflow: hidden;
+}
+.dartbrain-settings__header { flex: 0 0 auto; }
+.dartbrain-settings__body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: 0;
+}
+.dartbrain-settings__layout {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+}
+.dartbrain-settings__tabs {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(8, minmax(max-content, 1fr));
+  justify-content: stretch;
+  gap: 4px;
+  padding: 5px;
+  margin-bottom: 12px;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--dartbrain-surface-header);
+}
+.dartbrain-settings__tabs::before { display: none; }
+.dartbrain-settings__tabs button {
+  justify-content: center;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--mantine-radius-md);
+  color: var(--dartbrain-tone-muted-fg);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+.dartbrain-settings__tabs button[data-active] {
+  background: var(--dartbrain-tone-accent-bg);
+  color: var(--dartbrain-tone-accent-fg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dartbrain-accent) 24%, transparent);
+}
+.dartbrain-settings__tabs button:focus-visible { outline-offset: -2px; }
+@container (max-width: 39rem) {
+  .dartbrain-settings__tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dartbrain-settings__tabs button { padding-inline: 3px; }
+  .dartbrain-settings__tabs .mantine-Tabs-tabLabel {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container (max-width: 20rem) {
+  .dartbrain-settings__tabs button { font-size: .75rem; }
+}
+@container (max-width: 17.5rem) {
+  .dartbrain-settings__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.dartbrain-settings__panel {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dartbrain-border-strong) transparent;
+  padding: 1px 5px var(--mantine-spacing-md) 1px;
+}
+.dartbrain-settings__section {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--dartbrain-surface);
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 48px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  color: var(--dartbrain-tone-default-fg);
+  background: var(--dartbrain-surface-header);
+  cursor: pointer;
+}
+.theme-option > svg { flex: 0 0 auto; color: var(--dartbrain-accent); }
+.theme-option:hover { border-color: var(--dartbrain-accent); }
+.theme-option:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: -3px; }
+.theme-option[aria-pressed='true'] {
+  border-color: var(--dartbrain-accent);
+  box-shadow: inset 0 0 0 1px var(--dartbrain-accent);
+}
+.theme-option__colors { margin-inline-start: auto; display: flex; gap: 5px; }
+.theme-option__colors i { width: 18px; height: 18px; border: 1px solid var(--dartbrain-border-strong); border-radius: 50%; }
+.theme-option__colors i:first-child { background: var(--dartbrain-app-bg); }
+.theme-option__colors i:last-child { background: var(--dartbrain-accent); }
+.theme-option__check {
+  flex: 0 0 1.25rem;
+  visibility: hidden;
+  border-radius: 50%;
+  color: var(--dartbrain-tone-default-fg);
+  background: var(--dartbrain-tone-accent-bg);
+  text-align: center;
+}
+.theme-option[aria-pressed='true'] .theme-option__check { visibility: visible; }
+.dartbrain-settings__switch .mantine-Switch-body { justify-content: space-between; gap: var(--mantine-spacing-md); }
+.effects-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
+.effects-editor__footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  padding-block: var(--mantine-spacing-xs);
+  border-top: 1px solid var(--dartbrain-border);
+  background: var(--dartbrain-surface);
+}
+.effect-rule { background: var(--dartbrain-surface-header); }
+.effect-rule__preview { position: relative; overflow: hidden; border-radius: var(--mantine-radius-md); }
+.effect-thumb { display: grid; place-content: center; justify-items: center; gap: 5px; min-height: 8rem; background: var(--dartbrain-surface-sunken); margin: 0; padding: 8px; }
+.effect-thumb img, .effect-thumb video { max-width: 100%; max-height: 100px; object-fit: contain; }
+.effect-thumb__caption { color: var(--dartbrain-tone-muted-fg); font-size: .75rem; text-align: center; }
+.effect-gif-viewport {
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.effect-gif-viewport::-webkit-scrollbar { display: none; }
+.effect-gif-slide {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.effect-gif-slide .effect-thumb { width: 100%; height: 100%; }
+.effect-gif-slide .effect-thumb:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: -2px; }
+.effect-thumb__play {
+  position: absolute;
+  inset-inline-end: 8px;
+  inset-block-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: 50%;
+  background: var(--dartbrain-surface);
+  color: var(--dartbrain-accent);
+  font-size: .75rem;
+}
+:is(.dart-effect-inline, .dart-effect-board) { position: absolute; inset: 0; overflow: hidden; background: var(--dartbrain-surface-sunken); }
+.dart-effect-inline { pointer-events: none; }
+:is(.dart-effect-inline, .dart-effect-board) > :is(img, video) { display: block; width: 100%; height: 100%; object-fit: contain; }
+:is(.dart-effect-inline, .dart-effect-board) .dart-effect-credit { bottom: 4px; right: 4px; max-width: 85%; font-size: .625rem; }
+:is(.dart-effect-inline, .dart-effect-board) .dart-effect-credit img { width: 70px; }
+.dart-effect-board { z-index: 15; pointer-events: none; }
+
+.visit-input button[data-visit-slot] {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--mantine-color-default-border);
+  cursor: pointer;
+}
+
+.visit-input button[data-visit-slot]:hover,
+.visit-input button[data-visit-slot]:focus-visible {
+  outline: 2px solid var(--dartbrain-accent);
+  outline-offset: -2px;
+}
+
+.visit-input__correction-board {
+  container-type: size;
+  width: min(100%, 60dvh);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.visit-input__evidence-space {
+  container-type: size;
+  display: grid;
+  flex: 1 1 0;
+  min-height: 48px;
+  place-items: center;
+}
+
+.visit-input [data-testid="visit-footer"] {
+  flex: 0 0 auto;
+}
+
+.dart-effect-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #08090b;
+  pointer-events: none;
+}
+
+.dart-effect-overlay > video, .dart-effect-overlay > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.dart-effect-credit {
+  position: absolute;
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+  right: max(.75rem, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: .25rem .5rem;
+  color: #fff;
+  background: #141414;
+  font-size: .8rem;
+}
+
+.dart-effect-credit img { width: 100px; height: auto; }
+
+.dart-effect-enable {
+  position: fixed;
+  right: max(.75rem, env(safe-area-inset-right));
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+  z-index: 100;
+}

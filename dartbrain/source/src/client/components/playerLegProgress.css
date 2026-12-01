@@ -1,0 +1,61 @@
+.leg-progress {
+  --progress-dot-size: clamp(.5rem, 4cqi, .8125rem);
+  --progress-dot-gap: clamp(.125rem, 1.4cqi, .25rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.1875rem, 2cqi, .375rem);
+  margin-block: clamp(.375rem, 3cqi, .75rem) .125rem;
+  color: var(--dartbrain-tone-muted-fg);
+  font-size: clamp(.6875rem, 8cqi, .9375rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.leg-progress__meter {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content);
+  text-align: start;
+  align-items: center;
+  max-width: 100%;
+  padding: clamp(.125rem, 1.5cqi, .25rem) clamp(.25rem, 3cqi, .625rem);
+  gap: clamp(.25rem, 2.5cqi, .5rem);
+  border-radius: 10rem;
+  background: color-mix(in srgb, var(--dartbrain-surface) 65%, transparent);
+}
+
+.leg-progress__dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--progress-dot-gap);
+  max-width: calc(5 * var(--progress-dot-size) + 4 * var(--progress-dot-gap));
+}
+
+.leg-progress__dot {
+  flex: 0 0 auto;
+  width: var(--progress-dot-size);
+  height: var(--progress-dot-size);
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.leg-progress__dot[data-won='true'] {
+  background: var(--dartbrain-accent);
+  border-color: var(--dartbrain-accent);
+}
+
+.leg-progress__meter[data-unit='Sätze'] .leg-progress__dot[data-won='true'] {
+  background: var(--dartbrain-tone-positive-fg);
+  border-color: var(--dartbrain-tone-positive-fg);
+}
+
+@media (forced-colors: active) {
+  .leg-progress__meter[data-unit] .leg-progress__dot[data-won='true'] {
+    background: CanvasText;
+    border-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}

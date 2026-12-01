@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DartBrain</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      /*
+       * The colour scheme, applied before anything is painted.
+       *
+       * main.tsx is a module and therefore deferred, so without this the body shows the light
+       * background Mantine assumes for an undeclared scheme and then flips — a white flash on every
+       * load of an application that is dark by default. The keys and the default belong to
+       * src/client/layout/appColorScheme.ts; this is the one place they are repeated, because
+       * nothing bundled can run early enough to be asked.
+       */
+      (function () {
+        function migrateStorage(storage) {
+          for (var oldKey of Object.keys(storage)) {
+            var newKey = oldKey.replace(/^(?:instadarts_|dartcounter[._])/, function (prefix) {
+              return 'dartbrain' + prefix.slice(-1);
+            });
+            if (newKey === oldKey) continue;
+            if (storage.getItem(newKey) === null) storage.setItem(newKey, storage.getItem(oldKey));
+            storage.removeItem(oldKey);
+          }
+        }
+        try { migrateStorage(window.localStorage); } catch (error) { /* storage unavailable */ }
+        try { migrateStorage(window.sessionStorage); } catch (error) { /* storage unavailable */ }
+        var scorer = window.location.pathname.indexOf('/scorer') === 0;
+        var key = scorer ? 'dartbrain_scorer_color_scheme_v1' : 'dartbrain_frontend_color_scheme_v1';
+        var stored = null;
+        var theme = null;
+        try { stored = localStorage.getItem(key); theme = localStorage.getItem(key + '_theme'); } catch (error) { /* blocked store: take the default */ }
+        document.documentElement.dataset.mantineColorScheme = stored === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.lightTheme = theme === 'arena' || theme === 'studio' ? theme : 'classic';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

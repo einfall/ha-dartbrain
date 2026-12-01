@@ -1,0 +1,333 @@
+// Camera observations are fused within a physical board. Three darts lock the visit, but
+// takeout or an explicit submit advances the turn. A manual advance can precede removal:
+// on that board all active cameras must then see empty before their tips can score again.
+
+import { turnKeyOf } from '../../shared/matchFormat';
+import type { DartThrow, MatchState } from '../../shared/types';
+import { addDartToMatch, submitVisitToMatch } from '../match';
+import { cameraDiagnosticsEnabled, cameraScoringDiagnostic } from '../cameraDiagnostics';
+import type { BoardTip, TipFrameRef } from '../../shared/vision/types';
+import { DartTracker } from './tracker';
+import { ThrowWindows, type WindowResult } from './throwWindow';
+
+export type AcceptedFrameHandler = (
+  match: MatchState, dart: DartThrow, deviceId: string, frame: TipFrameRef,
+) => void;
+
+export interface ScoringSessionOptions {
+  acceptedFrame?: AcceptedFrameHandler;
+  /** The match these cameras are watching, or null once it is gone. Re-resolved on every use. */
+  getMatch: () => MatchState | null;
+  /** Which players the owning frontend controls. Empty means it controls none and scores nothing. */
+  ownerPlayerIds: string[];
+  /** Persist and broadcast a mutated match. */
+  commit: (match: MatchState) => void;
+  /** A scoring device's label, unique among its owner's devices, for the detection record. */
+  scorerLabel: (deviceId: string) => string;
+  /** Public, stable identity for evidence routing within this match. */
+  scorerId: (deviceId: string) => string;
+}
+
+export class ScoringSession {
+  private readonly opts: ScoringSessionOptions;
+  private readonly tracker = new DartTracker();
+  private readonly windows: ThrowWindows;
+  /**
+   * Which cameras have most recently reported an empty board. Latched per device, not per window:
+   * a takeout needs all of them to agree, and one camera going quiet must not un-say what it said.
+   */
+  private readonly emptyCameras = new Set<string>();
+  private readonly cameras = new Set<string>();
+  private readonly manualSightings = new Set<string>();
+  /** Turn associated with the physical tip tracker. */
+  private visitMark: string | null = null;
+
+  constructor(opts: ScoringSessionOptions) {
+    this.opts = opts;
+    this.windows = new ThrowWindows({
+      expectedCameras: () => this.cameras.size,
+      onClose: (result) => this.onWindow(result),
+    });
+  }
+
+  /**
+   * One inference's board-space tips from one camera. An empty array is the takeout signal.
+   *
+   * Only a device that has declared its camera active may report: an undeclared device is not in
+   * `cameras`, so it is not in `expectedCameras` either, and letting its tips through would mean a
+   * board could be called empty by a quorum that never included it.
+   */
+  addTips(deviceId: string, tips: BoardTip[], frameId?: string, scanId?: string): void {
+    if (!this.cameras.has(deviceId)) {
+      cameraScoringDiagnostic('score.report-rejected', { scanId, camera: deviceId.slice(0, 8), reason: 'camera-not-active' });
+      return;
+    }
+    this.windows.add({ deviceId, tips, ...(frameId && { frameId }), ...(scanId && { scanId }) });
+  }
+
+  /** The whole camera roster, as the device registry currently sees it. */
+  setCameras(deviceIds: string[]): void {
+    const wanted = new Set(deviceIds);
+    for (const deviceId of this.cameras) {
+      if (!wanted.has(deviceId)) this.setCameraActive(deviceId, false);
+    }
+    for (const deviceId of wanted) this.setCameraActive(deviceId, true);
+  }
+
+  /** A camera started or stopped. Anything that changes the roster lands here. */
+  setCameraActive(deviceId: string, active: boolean): void {
+    const had = this.cameras.has(deviceId);
+    if (active === had) return;
+    if (active) this.cameras.add(deviceId);
+    else this.cameras.delete(deviceId);
+    cameraScoringDiagnostic('score.camera-roster', { camera: deviceId.slice(0, 8), active, cameras: this.cameras.size });
+
+    // "All of them have seen an empty board" is a statement about a different set now, and cannot
+    // be carried over.
+    this.emptyCameras.clear();
+    this.windows.forget(deviceId);
+    // A window waiting on a camera that has just left would otherwise sit open until the cap.
+    this.windows.recount();
+  }
+
+  stop(): void {
+    this.windows.stop();
+  }
+
+  get cameraCount(): number {
+    return this.cameras.size;
+  }
+
+  get trackedDarts(): number {
+    return this.tracker.count;
+  }
+
+  /** Drop any partly collected report from the old turn before passing the board on. */
+  afterManualSubmit(previous: MatchState, next: MatchState): MatchState {
+    const alreadyEmpty = !this.windows.pending && this.allEmpty()
+      && (!previous.currentVisit || previous.currentVisit.confirmCameraMisses);
+    this.windows.stop();
+    if (alreadyEmpty) return next;
+    const board = this.opts.ownerPlayerIds[0];
+    if (!board || next.cameraBoardsAwaitingClear?.includes(board)) return next;
+    this.emptyCameras.clear();
+    return { ...next, cameraBoardsAwaitingClear: [...(next.cameraBoardsAwaitingClear ?? []), board] };
+  }
+
+  private allEmpty(): boolean {
+    return this.cameras.size > 0 && this.emptyCameras.size === this.cameras.size;
+  }
+
+  // ============================================================
+  // The throw window closed
+  // ============================================================
+
+  /**
+   * Everything the cameras saw of one throw, fused once. Two separate questions get answered here,
+   * and conflating them is the classic way to submit a visit mid-throw:
+   *
+   *   · **what is new** — the whole window goes to the tracker together, so two views of one dart
+   *     make one dart;
+   *   · **is the board empty** — which is not "this window had no tips", but "every active camera
+   *     has most recently reported nothing".
+   */
+  private onWindow(result: WindowResult): void {
+    // Before anything is attributed, check whether the visit these darts belonged to still exists.
+    this.syncVisit();
+
+    for (const report of result.reports) {
+      if (!this.cameras.has(report.deviceId)) continue;
+      if (report.tips.length === 0) this.emptyCameras.add(report.deviceId);
+      else this.emptyCameras.delete(report.deviceId);
+    }
+    const match = this.playableMatch();
+    const scanIds = cameraDiagnosticsEnabled ? result.reports.map(report => report.scanId).filter(Boolean) : undefined;
+    const log = (event: string, details?: Record<string, unknown>) => {
+      if (cameraDiagnosticsEnabled) cameraScoringDiagnostic(event, { scanIds, ...details });
+    };
+    if (!match) {
+      log('score.window-rejected', { reason: 'no-playable-match' });
+      return;
+    }
+    const board = this.opts.ownerPlayerIds[0];
+    const waitingForClear = match.cameraBoardsAwaitingClear?.includes(board) ?? false;
+    if (cameraDiagnosticsEnabled) log('score.window', {
+      closeReason: result.reason, elapsedMs: result.elapsedMs, expected: result.expected,
+      reports: result.reports.map(report => ({ camera: report.deviceId.slice(0, 8), scanId: report.scanId, tips: report.tips.length })),
+      emptyCameras: this.emptyCameras.size, activeCameras: this.cameras.size, trackedDarts: this.tracker.count,
+      waitingForClear, visit: match.visits.length + 1, playerPosition: match.currentPlayerIndex + 1,
+    });
+    if (waitingForClear) {
+      if (this.allEmpty()) {
+        this.tracker.reset();
+        log('score.board-cleared');
+        this.opts.commit({ ...match, cameraBoardsAwaitingClear: match.cameraBoardsAwaitingClear!.filter(id => id !== board) });
+      } else {
+        log('score.window-rejected', { reason: 'waiting-for-empty-board' });
+      }
+      return;
+    }
+
+    if (this.allEmpty()) {
+      this.onEmptyBoard(match, log);
+      return;
+    }
+
+    const darts = this.tracker.ingest(result.reports, cameraDiagnosticsEnabled ? (tip, reason) => {
+      log('score.tip-filtered', { reason, camera: tip.deviceId.slice(0, 8), x: tip.x, y: tip.y, confidence: tip.confidence });
+    } : undefined);
+    if (cameraDiagnosticsEnabled) log('score.candidates', { darts: darts.map(dart => ({ x: dart.x, y: dart.y,
+      camera: dart.deviceId.slice(0, 8), confidence: dart.confidence, cameras: dart.cameraCount, score: dart.score.label })) });
+    let current = match;
+    // If the same dart reappears, the empty sighting was unreliable. Keep the physical track.
+    if (match.currentVisit?.confirmCameraMisses && this.scoringPlayerId(match)) {
+      const { confirmCameraMisses: _hint, ...visit } = match.currentVisit;
+      current = { ...match, currentVisit: visit };
+    }
+    let changed = current !== match;
+    const accepted: Array<{ dart: DartThrow; deviceId: string; frame: TipFrameRef }> = [];
+    for (const dart of darts) {
+      const playerId = this.scoringPlayerId(current);
+      if (!playerId) {
+        log('score.dart-rejected', { reason: 'not-this-boards-turn', score: dart.score.label });
+        break;
+      }
+      const entered = current.currentVisit?.darts.find(slot => slot.enteredSlot && slot.id &&
+        slot.score.label !== 'miss' && slot.score.label === dart.score.label && !this.manualSightings.has(slot.id));
+      if (entered?.id) {
+        this.manualSightings.add(entered.id);
+        log('score.tip-filtered', { reason: 'already-entered-manually', dartId: entered.id, score: dart.score.label });
+        continue;
+      }
+      const before = current.currentVisit?.darts.length ?? 0;
+      // A refusal is not a failure: it is not this player's turn, or the visit has no room. Either
+      // way the dart stays tracked, so it is never counted twice and never silently forgotten.
+      const outcome = addDartToMatch(current, playerId, {
+        x: dart.x,
+        y: dart.y,
+        score: dart.score,
+        detection: {
+          expectedScorers: result.expected,
+          reportingScorers: result.reports.length,
+          contributingScorers: dart.cameraCount,
+          winningScorer: this.opts.scorerLabel(dart.deviceId),
+          winningScorerId: this.opts.scorerId(dart.deviceId),
+          winningConfidence: dart.confidence,
+        },
+      });
+      if (!outcome.success) {
+        log('score.dart-rejected', { reason: outcome.error, score: dart.score.label });
+        break;
+      }
+      const after = outcome.match.currentVisit?.darts.length ?? 0;
+      if (after === before) {
+        log('score.dart-rejected', { reason: 'visit-locked', score: dart.score.label });
+        break;
+      }
+      current = outcome.match;
+      const counted = current.currentVisit!.darts[after - 1];
+      log('score.dart-counted', { dart: after, dartId: counted.id, score: dart.score.label, points: dart.score.points, locked: outcome.locked });
+      if (dart.frame) accepted.push({ dart: counted, deviceId: dart.deviceId, frame: dart.frame });
+      changed = true;
+    }
+
+    if (changed) {
+      this.opts.commit(current);
+      for (const { dart, deviceId, frame } of accepted) this.opts.acceptedFrame?.(current, dart, deviceId, frame);
+    }
+    // Deliberately no submit here, however full the visit is.
+  }
+
+  private onEmptyBoard(match: MatchState, log: (event: string, details?: Record<string, unknown>) => void): void {
+    const filled = match.currentVisit?.darts.length ?? 0;
+    // Nothing to send. This is also the guard that stops a camera pointed at an empty board from
+    // playing the match by itself: submitting an empty visit does not error, it commits three
+    // misses and advances the turn.
+    if (filled === 0) {
+      log('score.takeout-ignored', { reason: 'empty-visit' });
+      return;
+    }
+    if (!this.scoringPlayerId(match)) {
+      log('score.takeout-ignored', { reason: 'not-this-boards-turn', darts: filled });
+      return;
+    }
+
+    const requiredDarts = this.armThreshold(match);
+    if (filled < requiredDarts) {
+      log('score.takeout-awaiting-confirmation', { darts: filled, requiredDarts });
+      const visit = match.currentVisit!;
+      if (!visit.confirmCameraMisses && visit.darts.some(dart => dart.detection)) {
+        this.opts.commit({ ...match, currentVisit: { ...visit, confirmCameraMisses: true } });
+      }
+      return;
+    }
+
+    const submitted = submitVisitToMatch(match);
+    if (!submitted.success) {
+      log('score.takeout-ignored', { reason: submitted.error, darts: filled });
+      return;
+    }
+    log('score.takeout-submitted', { darts: filled });
+    this.opts.commit(submitted.match);
+  }
+
+  private syncVisit(): void {
+    const match = this.opts.getMatch();
+    const mark = match ? turnKeyOf(match) : null;
+    if (mark === this.visitMark) return;
+    const first = this.visitMark === null;
+    this.visitMark = mark;
+    this.tracker.reset();
+    this.manualSightings.clear();
+    if (first && match?.currentVisit && this.scoringPlayerId(match)) {
+      // On a restored match the scoring session starts after some of its darts were accepted.
+      for (const dart of match.currentVisit.darts) {
+        if (!dart.detection) continue;
+        const device = [...this.cameras].find(id => this.opts.scorerId(id) === dart.detection!.winningScorerId);
+        const [x, y] = dart.detection.originalTip ?? [dart.x, dart.y];
+        this.tracker.remember(x, y, dart.detection.winningConfidence, device);
+      }
+    }
+  }
+
+  // ============================================================
+  // Who, and when
+  // ============================================================
+
+  private playableMatch(): MatchState | null {
+    const match = this.opts.getMatch();
+    if (!match || match.status !== 'in_progress') return null;
+    if (match.players.length === 0) return null;
+    return match;
+  }
+
+  /**
+   * Whose darts these are, or null when they are nobody's.
+   *
+   * A camera watches one board, and a board is one user's — so it scores whenever any of that
+   * user's players is up, and never otherwise. A user holding every player therefore scores for
+   * whoever is up, which is what a single-board match looks like from here; it needs no case of its
+   * own, because owning all of them is not a different rule from owning some.
+   */
+  private scoringPlayerId(match: MatchState): string | null {
+    const current = match.players[match.currentPlayerIndex];
+    if (!current) return null;
+    return this.opts.ownerPlayerIds.includes(current.id) ? current.id : null;
+  }
+
+  /**
+   * How many darts must be in the visit before an empty board is believed to be a takeout.
+   *
+   * One camera has to be wrong about two darts at once, so it arms at two. With several cameras an
+   * empty board they all agree on is strong enough that one dart is enough. A visit the mode has
+   * locked — nothing more may be thrown into it — arms at one either way, because a player in that
+   * position pulls their darts early.
+   *
+   * `locked` is the whole question, and it is the mode's answer. This used to re-derive x01's bust
+   * arithmetic here, which meant the camera layer knew what a double-out was.
+   */
+  private armThreshold(match: MatchState): number {
+    if (match.currentVisit?.locked) return 1;
+    return this.cameras.size <= 1 ? 2 : 1;
+  }
+}
