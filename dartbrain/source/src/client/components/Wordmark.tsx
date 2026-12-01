@@ -1,23 +1,15 @@
 import { Box, Group } from '@mantine/core';
 import { AutoFitText } from './AutoFitText';
-import markSvg from './mark.svg?raw';
 
-/**
- * The mark, inlined from `mark.svg` so it takes the tint of whatever is showing it.
- *
- * `dangerouslySetInnerHTML` is safe here and is the point: the markup is a file in this repository
- * that Vite reads at build time, not anything that arrives at runtime. Inlining rather than `<img>`
- * is what lets `currentColor` reach it — an image is a separate document and inherits nothing.
- */
-export function Mark({ size = '1.15em' }: { size?: string }) {
+export function Mark({ size = '1.5em' }: { size?: string }) {
   return (
     <Box
-      component="span"
+      component="img"
+      src="/favicon.svg"
+      alt=""
       w={size}
       h={size}
-      display="inline-flex"
       style={{ flexShrink: 0 }}
-      dangerouslySetInnerHTML={{ __html: markSvg }}
     />
   );
 }
@@ -28,10 +20,7 @@ export interface WordmarkProps {
   /**
    * Shrink to fit the parent instead of taking `fz`, up to this many pixels.
    *
-   * The home page needs this and the two headers do not: at `3rem` the wordmark is a fixed 434 px
-   * and the card around it is narrower than that under about 470 px of viewport, so it used to be
-   * clipped by the card's own overflow rather than truncated. `AutoFitText` measures the parent and
-   * picks a size, which is the same answer the match headline already uses.
+   * AutoFitText measures the parent and picks a size.
    */
   fitTo?: number;
   /** `h1` where the page wants a heading. Its text stays exactly "DartBrain". */

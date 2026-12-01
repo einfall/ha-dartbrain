@@ -15,7 +15,7 @@ async function winLegAt301(page: Page) {
 
 test('shows only the points earned after double-in, including a later bust', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Local Match', exact: true }).click();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'New player', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Profil anlegen', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Profil anlegen' });
@@ -56,7 +56,7 @@ test('selects profiles on the tablet and plays 301 through a deciding third leg'
     expect(response.ok()).toBe(true);
   }
   await page.goto('/');
-  await page.getByRole('button', { name: 'Local Match', exact: true }).tap();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await expect(page.getByLabel('Game', { exact: true })).toHaveValue('x01');
   await expect(page.getByLabel('Starting Score')).toHaveValue('301');
   await expect(page.getByRole('checkbox', { name: 'Double Out' })).not.toBeChecked();
@@ -147,6 +147,6 @@ test('selects profiles on the tablet and plays 301 through a deciding third leg'
   await expect(score.getByRole('row', { name: 'Satz 1 2 1' })).toBeVisible();
   await stats.getByRole('button', { name: 'Schließen' }).tap();
   await page.getByRole('button', { name: 'Exit', exact: true }).tap();
-  await expect(page.getByRole('button', { name: 'Local Match', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Spielen', exact: true })).toBeVisible();
   expect(context.pages()).toEqual([page]);
 });

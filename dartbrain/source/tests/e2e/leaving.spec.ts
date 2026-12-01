@@ -38,7 +38,7 @@ test.describe('Lobby leave scenarios', () => {
 
     // Joiner should be back on home screen (lobby abandoned)
     await page2.waitForURL('/');
-    await expect(page2.locator('text=Local Match')).toBeVisible({ timeout: 5000 });
+    await expect(page2.locator('text=Spielen')).toBeVisible({ timeout: 5000 });
 
     await ctx1.close();
     await ctx2.close();

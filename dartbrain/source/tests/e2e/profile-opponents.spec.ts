@@ -8,7 +8,7 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
   for (const name of ['Alice', 'Bob']) {
     expect((await page.request.post('/api/dartbrain/profiles', { data: { name, avatarId: null } })).ok()).toBe(true);
   }
-  await page.getByRole('button', { name: 'Local Match', exact: true }).click();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   const selection = page.getByRole('group', { name: 'Spieler auswählen' });
   for (const name of ['Alice', 'Bob']) {
     await selection.getByRole('button', { name, exact: true }).click();

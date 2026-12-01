@@ -29,12 +29,12 @@ export function HomePage({ ipadCamera, onCreateLocalMatch, onResumeLocalMatch, c
         <Stack gap="sm" component="nav" aria-label="Hauptmenü">
           {notice && <Alert color="yellow" role="status">{notice}</Alert>}
           <Button size="xl" onClick={() => resumable.length ? setDialog('local') : onCreateLocalMatch()}
-            disabled={!connected}>Local Match</Button>
+            disabled={!connected}>Spielen</Button>
           <Button size="lg" variant="default" onClick={() => setDialog('settings')}>Einstellungen</Button>
           <Button size="lg" variant="default" onClick={() => setDialog('profiles')}>Spielerprofile</Button>
         </Stack>
       </Paper>
-      <Modal opened={dialog === 'local'} onClose={() => setDialog(null)} centered title="Local Match">
+      <Modal opened={dialog === 'local'} onClose={() => setDialog(null)} centered title="Spielen">
         <Stack gap="sm">
           {resumable.map(saved => (
             <Button key={saved.matchId} size="md" variant="light"

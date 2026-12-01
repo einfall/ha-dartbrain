@@ -39,7 +39,7 @@ async function expectCenteredSquarePreview(video: Locator) {
 
 async function startLocalMatch(page: Page) {
   await page.goto('/');
-  await page.click('button:has-text("Local Match")');
+  await page.click('button:has-text("Spielen")');
   await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
   await page.click('button:has-text("Add")');
   await page.click('button:has-text("Start Match")');
@@ -152,7 +152,7 @@ test.describe('camera scoring, end to end', () => {
     const scorer = await openScorer(browser);
 
     await player.goto('/');
-    await player.click('button:has-text("Local Match")');
+    await player.click('button:has-text("Spielen")');
     await pairCamera(player, scorer.page, false);
 
     await scorer.page.getByRole('button', { name: 'Settings' }).click();
@@ -225,7 +225,7 @@ test.describe('camera scoring, end to end', () => {
     const scorer = await openScorer(browser);
 
     await player.goto('/');
-    await player.click('button:has-text("Local Match")');
+    await player.click('button:has-text("Spielen")');
     await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await player.click('button:has-text("Add")');
     await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');

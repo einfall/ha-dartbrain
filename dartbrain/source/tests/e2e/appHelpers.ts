@@ -287,7 +287,7 @@ export async function setupLocalMatch(page: Page, players: string[], startScore 
     expect(storedProfile.ok() || storedProfile.status() === 409).toBe(true);
   }
   await page.goto('/');
-  await page.click('text=Local Match');
+  await page.click('text=Spielen');
 
   // Add players
   for (const name of players) {

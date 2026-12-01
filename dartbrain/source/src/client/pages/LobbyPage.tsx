@@ -32,7 +32,7 @@ function kindOf(lobby: Lobby): LobbyKind {
 
 /** What the home screen calls each kind. See docs/glossary.md — this is the interface's vocabulary. */
 const TITLE: Record<LobbyKind, string> = {
-  local: 'Local Match',
+  local: 'Spielen',
   online: 'Online Match',
   managed: 'Invited Match',
 };
@@ -100,7 +100,7 @@ export function LobbyPage({
     <Stack className="local-match-setup" gap="md" maw="52rem" mx="auto">
       <AppCard>
         <Group justify="space-between" gap="md">
-          <Title order={2} c="var(--dartbrain-accent)">Local Match</Title>
+          <Title order={2} c="var(--dartbrain-accent)">Spielen</Title>
           <Group gap="xs">
             {ipadCamera && <Button variant="default" leftSection={<CameraIcon />} onClick={ipadCamera.onClick}
               disabled={ipadCamera.disabled}>{ipadCamera.label}</Button>}

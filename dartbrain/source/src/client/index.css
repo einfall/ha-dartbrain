@@ -144,7 +144,6 @@ body {
   white-space: nowrap;
 }
 
-.top-bar__brand > svg { width: 1.4em; height: 1.4em; flex: 0 0 auto; }
 .top-bar__match { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .top-bar__actions { justify-self: end; }
 .top-bar__connection-button:hover .top-bar__connection-label { text-decoration: underline; }

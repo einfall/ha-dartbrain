@@ -185,7 +185,7 @@ async function startLocalX01(page: Page, statistics: 'graphic' | 'off'): Promise
     await page.waitForURL('**/');
   }
   await page.goto('/');
-  await page.getByRole('button', { name: 'Local Match' }).click();
+  await page.getByRole('button', { name: 'Spielen' }).click();
   await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByLabel('Statistics').selectOption(statistics);
@@ -374,7 +374,7 @@ test.describe('responsive UI branch features', () => {
   test('document grids remeasure growing and shrinking lobby content at the active breakpoint', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 900 });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Local Match' }).click();
+    await page.getByRole('button', { name: 'Spielen' }).click();
     await expect(page.locator('[data-grid-item="players"]')).toBeVisible();
 
     const emptyHeight = await gridItemHeight(page, 'players');

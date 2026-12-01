@@ -41,7 +41,7 @@ test.describe('a connection that drops and comes back', () => {
   test('honours a press made while the line was down', async ({ page }) => {
     await watchSockets(page);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Local Match' }).click();
+    await page.getByRole('button', { name: 'Spielen' }).click();
     await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByText('Alice', { exact: true })).toBeVisible();

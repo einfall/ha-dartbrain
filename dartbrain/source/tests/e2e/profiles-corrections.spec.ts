@@ -80,7 +80,7 @@ test('plays with a selected profile, then opens its picture and career on anothe
   await expect(profiles.getByLabel('Profilname')).toHaveCount(0);
   await page.keyboard.press('Escape');
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Bob', avatarId: null } })).ok()).toBe(true);
-  await page.getByRole('button', { name: 'Local Match', exact: true }).click();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   const selection = page.getByRole('group', { name: 'Spieler auswählen' });
   await selection.getByRole('button', { name: 'Alice', exact: true }).tap();
   await selection.getByRole('button', { name: 'Bob', exact: true }).tap();

@@ -85,7 +85,7 @@ async function scorePlayerBoxes(score: Locator, players: Locator) {
 test.describe('N-players matches', () => {
   test('3-player local match with Count-Up mode', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
 
     // Switch to Count-Up
     const selector = page.getByLabel('Game');
@@ -130,7 +130,7 @@ test.describe('N-players matches', () => {
     // x01 is the default mode and declares no cap of its own, so a plain local lobby already takes
     // the deployment's five. This is the shape a person actually plays; count-up above is dev-only.
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
 
     const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
     for (const name of names) {
@@ -241,7 +241,7 @@ test.describe('N-players matches', () => {
     // than stretching one over five times the darts. Twenty is the shortest run on offer: four
     // turns each, and short enough to play out here.
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
     await page.getByLabel('Game').selectOption('whac-a-mole');
     // Exact, or it also matches "Dig time (turns)".
     await page.getByLabel('Turns', { exact: true }).selectOption('20');
@@ -295,7 +295,7 @@ test.describe('N-players matches', () => {
   test('Whac-A-Mole responds to card width and height while keeping content reachable', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
     await page.getByLabel('Game').selectOption('whac-a-mole');
     for (const name of ['Alice', 'Bob']) {
       await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);

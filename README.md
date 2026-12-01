@@ -6,6 +6,11 @@ iPad oder Scoring-Handy. Profile, Spielverläufe und Medien speichert der Server
 
 ## Installieren
 
+[![App-Repository zu Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Feinfall%2Fha-dartbrain)
+
+Der Button öffnet den Dialog mit vorausgefüllter Repository-Adresse. Für das private
+GitHub-Repository nutze die lokale Installation per ZIP.
+
 1. Melde dich auf GitHub an und lade den Stand von `main` als ZIP herunter.
    [Repository herunterladen](https://github.com/einfall/ha-dartbrain/archive/refs/heads/main.zip)
 2. Entpacke die ZIP und kopiere den Ordner `dartbrain` vollständig in die

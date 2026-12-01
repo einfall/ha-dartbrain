@@ -23,7 +23,7 @@ async function markerRgb(meter: Locator) {
 test.describe('Sets and legs', () => {
   test('Best of 5 requires three legs and keeps the final leg and set totals', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
     for (const name of ['Alice', 'Bob']) {
       await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
       await page.click('button:has-text("Add")');
@@ -60,7 +60,7 @@ test.describe('Sets and legs', () => {
 
   test('single-leg sets count separately from legs in the open set', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
     for (const name of ['Alice', 'Bob']) {
       await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
       await page.click('button:has-text("Add")');
@@ -88,7 +88,7 @@ test.describe('Sets and legs', () => {
 
   test('switches leg presets while keeping the default first-to-three set target', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Local Match', exact: true }).click();
+    await page.getByRole('button', { name: 'Spielen', exact: true }).click();
     await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByLabel('Game', { exact: true }).selectOption('count-up');
@@ -129,7 +129,7 @@ test.describe('Sets and legs', () => {
 test.describe('Game modes', () => {
   test('the lobby offers the modes the server has installed', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
 
     // The selector, its settings block and its contents all come from the server. Modes are offered
     // in id order, which is not the order they were installed in and not where the default sits.

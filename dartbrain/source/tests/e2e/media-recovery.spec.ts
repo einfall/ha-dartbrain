@@ -441,7 +441,7 @@ test('local shared-board recovery preserves same-peer consent and rebuilds on re
   const local = await browser.newContext();
   const player = await local.newPage();
   await player.goto('/?e2e=1');
-  await player.getByText('Local Match').click();
+  await player.getByText('Spielen').click();
   await player.getByLabel('Leg-Format', { exact: true }).selectOption('1');
   await player.getByLabel('Gewinnsätze', { exact: true }).fill('1');
   for (const name of ['Alice', 'Bob']) {

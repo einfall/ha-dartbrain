@@ -76,7 +76,7 @@ test.describe('Spectator mode', () => {
 
     await watcher.getByRole('button', { name: /^(Leave|Exit)$/ }).click();
     await expect.poll(() => new URL(watcher.url()).pathname).toBe('/');
-    await expect(watcher.getByRole('button', { name: 'Local Match' })).toBeVisible();
+    await expect(watcher.getByRole('button', { name: 'Spielen' })).toBeVisible();
 
     // A fixed wait, deliberately: what is being asserted is that nothing happens next. Watching a
     // match the tab still holds is what pulls it back, so leaving has to let go of the match as
@@ -99,7 +99,7 @@ test.describe('Spectator mode', () => {
 
     await page.goto('/spectate/no-such-room-id');
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 12_000 }).toBe('/');
-    await expect(page.getByRole('button', { name: 'Local Match' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Spielen' })).toBeVisible();
 
     await ctx.close();
   });

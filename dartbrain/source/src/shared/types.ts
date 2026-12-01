@@ -307,7 +307,7 @@ export interface Lobby {
    *
    * API-managed lobbies use personal player invitations instead of a shared code.
    * Decided when it is created and never afterwards. An ordinary lobby that says no has no admission
-   * code — what the UI offers as a "Local Match". API-managed lobbies also say no here but still
+   * code — what the UI offers as a "Spielen". API-managed lobbies also say no here but still
    * admit personal invitations. How a match is played is decided by who ended up in it, not by this.
    */
   acceptsJoins: boolean;

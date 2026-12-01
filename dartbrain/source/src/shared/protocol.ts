@@ -18,7 +18,7 @@ import type { Standings } from './matchFormat';
 
 export interface CreateLobbyMessage {
   type: 'create_lobby';
-  /** Advertise a code and admit newcomers. Absent means no, which is the "Local Match" button. */
+  /** Advertise a code and admit newcomers. Absent means no, which is the "Spielen" button. */
   acceptsJoins?: boolean;
 }
 

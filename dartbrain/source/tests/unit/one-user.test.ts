@@ -1,4 +1,4 @@
-// A match with one user holding every player — what the app calls a "Local Match".
+// A match with one user holding every player — what the app calls a "Spielen".
 //
 // Written without naming a "local" flag anywhere, on purpose: there is no longer one to name.
 // Everything here is a behaviour the old `isLocal` produced, and this file is what its collapse was

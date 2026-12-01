@@ -56,7 +56,7 @@ open the match on a second device, such as a laptop, tablet, or PC.
 4. Place the phone to either side of the board and above or below the bull, then point it at the
    dartboard. Use the zoom slider until the board fills the camera preview. Leave enough distance
    between the board and the phone to protect it from stray throws and bounce-outs.
-5. Back on the main screen, choose **Local Match** or **Online Match**, add players, select a game
+5. Back on the main screen, choose **Spielen** or **Online Match**, add players, select a game
    mode and match format, then press **Start Match**.
 6. Throw. To correct a score, select that dart in the current visit and tap its actual position on the virtual board. Correct it before removing the darts from the physical board, which submits the visit and advances play.
 

@@ -89,7 +89,7 @@ async function addPlayersAndStart(player: Page) {
 
 async function openLocalLobby(player: Page) {
   await player.goto('/');
-  await player.click('button:has-text("Local Match")');
+  await player.click('button:has-text("Spielen")');
 }
 
 test.describe('a scoring device managing its own power', () => {

@@ -71,7 +71,7 @@ test('resumes a corrected local visit after sleep and a hard restart, then perma
   await expect(resumed.getByRole('button', { name: /Lokale Partie fortsetzen/ })).toHaveCount(0);
   await dartbrainServer.restart();
   await resumed.reload();
-  await expect(resumed.getByRole('button', { name: 'Local Match', exact: true })).toBeEnabled();
+  await expect(resumed.getByRole('button', { name: 'Spielen', exact: true })).toBeEnabled();
   await expect(resumed.getByRole('button', { name: /Lokale Partie fortsetzen/ })).toHaveCount(0);
 });
 

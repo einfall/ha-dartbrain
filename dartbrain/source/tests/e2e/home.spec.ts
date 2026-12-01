@@ -10,7 +10,7 @@ test.describe('Home screen', () => {
     await expect(page.locator('h1')).toHaveText('DartBrain');
     // Exact role names, not `text=`: that is substring matching, and "Online Match" is a substring
     // of "Join Online Match".
-    for (const name of ['Local Match', 'Online Match', 'Join Online Match']) {
+    for (const name of ['Spielen', 'Online Match', 'Join Online Match']) {
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     }
   });
@@ -40,7 +40,7 @@ test.describe('Home screen', () => {
     await page.goto('/');
 
     const actions = page.locator('[data-grid-item="actions"] button');
-    await expect(actions.first()).toHaveText(/Local Match/);
+    await expect(actions.first()).toHaveText(/Spielen/);
     await expect(page.getByRole('button', { name: 'Pair a Scoring Device' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Cameras' }).first()).not.toHaveClass(/button-hint/);
   });
@@ -70,7 +70,7 @@ test.describe('Home screen', () => {
     await page.click('text=Join Online Match');
     await expect(page.getByRole('textbox', { name: 'Invite code', exact: true })).toBeVisible();
     await page.click('text=Back');
-    await expect(page.locator('text=Local Match')).toBeVisible();
+    await expect(page.locator('text=Spielen')).toBeVisible();
   });
 
   test('invalid invite code redirects to home', async ({ page }) => {
@@ -173,7 +173,7 @@ test.describe('Home screen', () => {
 
   test('creator can reorder players', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
 
     // Add two players
     await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
@@ -198,7 +198,7 @@ test.describe('Home screen', () => {
   });
   test('local lobby survives page reload', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
+    await page.click('text=Spielen');
 
     // Add a player
     await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
@@ -215,21 +215,21 @@ test.describe('Home screen', () => {
     await page.waitForTimeout(3000);
 
     // Should still be in the lobby with Alice visible
-    await expect(page.locator('h2')).toContainText('Local Match', { timeout: 10000 });
+    await expect(page.locator('h2')).toContainText('Spielen', { timeout: 10000 });
     await expect(page.locator('text=Alice')).toBeVisible({ timeout: 5000 });
   });
 
   test('local lobby without players survives page reload', async ({ page }) => {
     await page.goto('/');
-    await page.click('text=Local Match');
-    await expect(page.locator('h2')).toContainText('Local Match');
+    await page.click('text=Spielen');
+    await expect(page.locator('h2')).toContainText('Spielen');
 
     // Reload without adding any players
     await page.reload();
     await page.waitForTimeout(3000);
 
     // Should still be in the empty lobby
-    await expect(page.locator('h2')).toContainText('Local Match', { timeout: 10000 });
+    await expect(page.locator('h2')).toContainText('Spielen', { timeout: 10000 });
     // Should be able to add a player after reload
     await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page.click('button:has-text("Add")');

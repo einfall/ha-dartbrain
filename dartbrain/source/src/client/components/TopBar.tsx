@@ -19,7 +19,8 @@ import { textOf, type ViewText } from '../../shared/types';
 import type { IpadCameraAction } from './IpadCameraPanel';
 import { DartBrainSettings } from './dartbrain/DartBrainSettings';
 import { FullscreenButton } from './FullscreenButton';
-import { CameraIcon, DartboardIcon, ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
+import { CameraIcon, ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
+import { Mark } from './Wordmark';
 import { AutoFitText } from './AutoFitText';
 import { modeTextProps } from './modeText';
 import { SOURCE_CODE_URL } from '../lib/links';
@@ -181,7 +182,7 @@ export function TopBar({
     <>
       <AppShell.Header bg="var(--dartbrain-header-bg)" withBorder>
         <div className={`top-bar${matchHeader ? ' top-bar--match' : ''}`}>
-          <div className="top-bar__brand" aria-label="DartBrain"><DartboardIcon /><span className="top-bar__brand-name">DartBrain</span></div>
+          <div className="top-bar__brand" aria-label="DartBrain"><Mark /><span className="top-bar__brand-name">DartBrain</span></div>
           {matchHeader && <div className="top-bar__match">
             <AutoFitText component="h2" fitHeight={false} color={headlineStyle.c} fontWeight={headlineStyle.fw}
               fontFamily="var(--mantine-font-family-headings)" maximumFontSize={26} text={textOf(matchHeader.headline)} />

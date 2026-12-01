@@ -119,7 +119,7 @@ test.describe('Re-match', () => {
     expect(created.ok()).toBe(true);
     const profile = await created.json();
     await host.goto('/');
-    await host.getByRole('button', { name: 'Local Match', exact: true }).click();
+    await host.getByRole('button', { name: 'Spielen', exact: true }).click();
     await host.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Marina' }).click();
     await host.getByRole('button', { name: 'Start Match', exact: true }).click();
     await host.waitForURL('**/match/**');

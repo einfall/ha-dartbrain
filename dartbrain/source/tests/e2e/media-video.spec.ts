@@ -961,7 +961,7 @@ test.describe('board video', () => {
     const local = await browser.newContext();
     const player = await local.newPage();
     await player.goto('/?e2e=1');
-    await player.click('text=Local Match');
+    await player.click('text=Spielen');
     await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await player.click('button:has-text("Add")');
     await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');

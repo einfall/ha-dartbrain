@@ -32,7 +32,7 @@ test('briefly draws the confirmed rings over the live board and only after a val
   }, { maxWidth: 960, maxHeight: 720 });
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } })).ok()).toBe(true);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Local Match', exact: true }).tap();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
   await page.getByRole('button', { name: 'Start Match', exact: true }).tap();
   await page.waitForURL('**/match/**');
@@ -100,7 +100,7 @@ test('selects a USB camera, plays and corrects a camera dart on the same tablet,
   await expect.poll(() => internal.evaluate(track => track.readyState)).toBe('ended');
   const usb = await preview.evaluateHandle((v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0]);
 
-  await page.getByRole('button', { name: 'Local Match', exact: true }).tap();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
   await page.getByLabel('Starting Score').selectOption('301');
   await page.getByRole('button', { name: 'Start Match', exact: true }).tap();
@@ -190,7 +190,7 @@ test('restores the local match and camera, then checks and calibrates the select
   }, { devices: [{ deviceId: 'board-usb', label: 'USB board camera' }] });
   await page.goto('/');
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } })).ok()).toBe(true);
-  await page.getByRole('button', { name: 'Local Match', exact: true }).tap();
+  await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
   await page.getByLabel('Starting Score').selectOption('501');
   await page.getByRole('button', { name: 'Start Match', exact: true }).tap();

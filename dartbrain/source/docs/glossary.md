@@ -60,7 +60,7 @@ whether or not it does.
 ### Accepting joins
 
 `Lobby.acceptsJoins` determines whether a lobby admits new users **by its shared invite code**. The
-home screen calls a lobby without joins a **Local Match** and one with joins an **Online Match**.
+home screen calls a lobby without joins a **Spielen** and one with joins an **Online Match**.
 The choice is fixed when the lobby is created and does not become a match setting.
 
 An API-managed lobby says no here, because it has no shared code: it admits people by

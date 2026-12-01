@@ -45,7 +45,7 @@ die Diagnose wieder ab.
 
 ## Ein lokales 301 mit Legs spielen
 
-Öffne **Local Match**. Wähle **x01** und bei **Starting Score** die **301**. Tippe unter
+Öffne **Spielen**. Wähle **x01** und bei **Starting Score** die **301**. Tippe unter
 **Spieler auswählen** auf die Profilbilder. Ein grünes Häkchen markiert die Mitspieler.
 Ein zweiter Tipp nimmt die Person aus der Partie. In der Spielerliste kannst du die
 Wurfreihenfolge ändern. Tippe anschließend auf **Start Match**.
@@ -75,10 +75,10 @@ gelben Punkte des entscheidenden Satzes.
 Der Server speichert die lokale Partie nach jeder gewerteten Eingabe, auch mitten in einer
 Aufnahme und nach einer Korrektur. Fällt das WLAN aus, warte auf die Wiederverbindung.
 Nach einem Serverneustart verwende dieselbe Serveradresse und denselben Browser mit seinen
-gespeicherten Website-Daten. Falls du auf der Startseite landest, öffne **Local Match** und
+gespeicherten Website-Daten. Falls du auf der Startseite landest, öffne **Spielen** und
 wähle **Lokale Partie fortsetzen**. Die Frist für eine offene lokale Partie beträgt 30 Tage und beginnt nach
 einer Spieleingabe oder der Wiederaufnahme erneut. Öffnest du im selben Browser einen
-Zuschauer- oder Einladungslink, kannst du deine lokale Partie später unter **Local Match** wieder aufnehmen.
+Zuschauer- oder Einladungslink, kannst du deine lokale Partie später unter **Spielen** wieder aufnehmen.
 
 Wenn du einen Kamerabesuch von Hand abschließt, ziehe alle verbliebenen Darts heraus.
 Die Kamera wartet auf eine leere Scheibe, bevor sie für den nächsten Spieler zählt. Hat
