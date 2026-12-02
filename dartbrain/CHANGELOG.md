@@ -1,3 +1,9 @@
+## 1.4.1
+
+- Breites Desktop-Hauptmenü mit Menükarten und System-/Begegnungsübersicht nebeneinander; Handy und Tablet behalten die kompakte Ansicht.
+- Größere Desktop-Einstellungen mit mehr Platz für Navigation und Inhalte.
+- Importierte GIPHY-Effekte zeigen Vorschau und Animation auch ohne eingerichteten GIPHY-App-Schlüssel über ihre öffentliche GIPHY-Bildadresse; Sound bleibt separat erhalten.
+
 ## 1.4.0
 
 - Kamera-Symbol an der Boardansicht zur Auswahl von Grafik, iPad-/USB-Kamera und gekoppelten Handy-Kameras.

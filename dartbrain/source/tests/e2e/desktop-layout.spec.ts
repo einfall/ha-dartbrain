@@ -1,0 +1,51 @@
+import { expect } from '@playwright/test';
+import { test } from './dartbrain-fixtures';
+
+test('uses desktop width for the menu and settings while retaining the compact tablet and phone layout', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/');
+  const menu = page.getByRole('navigation', { name: 'Hauptmenü' });
+  const play = menu.getByRole('button', { name: 'Spielen', exact: true });
+  const profiles = menu.getByRole('button', { name: 'Spielerprofile', exact: true });
+  const stats = menu.getByRole('button', { name: 'Statistiken', exact: true });
+  const status = page.getByRole('region', { name: 'Systemstatus' });
+  await expect(play).toBeEnabled();
+  const playBox = (await play.boundingBox())!;
+  const profilesBox = (await profiles.boundingBox())!;
+  const statsBox = (await stats.boundingBox())!;
+  expect(playBox.width).toBeGreaterThan(650);
+  expect(statsBox.x).toBeGreaterThan(profilesBox.x + profilesBox.width);
+  expect(statsBox.y).toBeCloseTo(profilesBox.y, 0);
+  expect((await status.boundingBox())!.x).toBeGreaterThan(playBox.x + playBox.width);
+  await page.screenshot({ path: testInfo.outputPath('desktop-home.png'), fullPage: true });
+
+  await menu.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  const tabs = dialog.getByRole('tablist', { name: 'Einstellungsbereiche' });
+  const desktopBox = (await dialog.boundingBox())!;
+  expect(desktopBox.width).toBeGreaterThan(1100);
+  expect(desktopBox.height).toBeGreaterThan(900);
+  await tabs.getByRole('tab', { name: 'Home Assistant' }).click();
+  await expect(dialog.getByLabel('MQTT-Broker-URL')).toBeVisible();
+  expect(await dialog.boundingBox()).toEqual(desktopBox);
+  expect(await tabs.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('desktop-settings.png'), fullPage: true });
+
+  for (const viewport of [{ width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(await tabs.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await dialog.getByRole('button', { name: 'Einstellungen schließen' }).click();
+    const tabletPlay = (await play.boundingBox())!;
+    const tabletProfiles = (await profiles.boundingBox())!;
+    const tabletStats = (await stats.boundingBox())!;
+    expect(tabletPlay.height).toBeLessThan(110);
+    expect(tabletStats.x).toBeCloseTo(tabletProfiles.x, 0);
+    expect(tabletStats.y).toBeGreaterThan(tabletProfiles.y + tabletProfiles.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await menu.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+  }
+});

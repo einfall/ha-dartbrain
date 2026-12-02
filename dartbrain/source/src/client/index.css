@@ -619,6 +619,19 @@ html[data-app="scorer"] #root {
   border-radius: var(--mantine-radius-lg);
   background: var(--dartbrain-surface);
 }
+@media (min-width: 1200px) {
+  .dartbrain-settings__dialog {
+    --modal-size: min(80rem, calc(100vw - 4rem));
+    height: min(64rem, calc(100dvh - var(--modal-y-offset) * 2));
+  }
+  .dartbrain-settings__header { padding: 20px 24px; }
+  .dartbrain-settings__header h2 { font-size: 1.25rem; font-weight: 650; }
+  .dartbrain-settings__body { padding-inline: 24px; }
+  .dartbrain-settings__tabs { padding: 7px; gap: 6px; margin-bottom: 20px; }
+  .dartbrain-settings__tabs button { min-height: 3rem; padding: 8px 12px; font-size: .9375rem; }
+  .dartbrain-settings__panel { padding-inline-end: 10px; }
+  .dartbrain-settings__section { gap: 24px; padding: 24px; }
+}
 .theme-option {
   display: flex;
   align-items: center;
@@ -654,7 +667,13 @@ html[data-app="scorer"] #root {
 }
 .theme-option[aria-pressed='true'] .theme-option__check { visibility: visible; }
 .dartbrain-settings__switch .mantine-Switch-body { justify-content: space-between; gap: var(--mantine-spacing-md); }
-.effects-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
+.effects-editor { min-width: 0; margin: 0; padding: 0; border: 0; container-type: inline-size; }
+@media (min-width: 1200px) {
+  @container (min-width: 54rem) {
+    .effects-editor__content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .effects-editor__content > :not(.effect-rule), .effects-editor__content > .effect-rule[data-editing] { grid-column: 1 / -1; }
+  }
+}
 .effects-editor__footer {
   position: sticky;
   bottom: 0;
@@ -669,7 +688,7 @@ html[data-app="scorer"] #root {
 .effect-rule__preview { position: relative; overflow: hidden; border-radius: var(--mantine-radius-md); }
 .effect-thumb { display: grid; place-content: center; justify-items: center; gap: 5px; min-height: 8rem; background: var(--dartbrain-surface-sunken); margin: 0; padding: 8px; }
 .effect-thumb img, .effect-thumb video { max-width: 100%; max-height: 100px; object-fit: contain; }
-.effect-thumb__caption { color: var(--dartbrain-tone-muted-fg); font-size: .75rem; text-align: center; }
+.effect-thumb__caption { position: relative; z-index: 1; background: var(--dartbrain-surface-sunken); padding-inline: 4px; color: var(--dartbrain-tone-muted-fg); font-size: .75rem; text-align: center; }
 .effect-gif-viewport {
   display: flex;
   overflow: auto hidden;
@@ -688,6 +707,7 @@ html[data-app="scorer"] #root {
 .effect-gif-slide .effect-thumb { width: 100%; height: 100%; }
 .effect-gif-slide .effect-thumb:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: -2px; }
 .effect-thumb__play {
+  z-index: 1;
   position: absolute;
   inset-inline-end: 8px;
   inset-block-end: 8px;

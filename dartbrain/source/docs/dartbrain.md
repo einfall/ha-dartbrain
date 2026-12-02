@@ -364,11 +364,21 @@ speichere die Regel. Aktiviere den Ton durch Antippen auf der Spielanzeige. Beim
 erscheint das Bild einmal bildschirmfüllend. Nach dem letzten Bild ist der Spielstand
 wieder sichtbar, während ein längerer Sound zu Ende spielt.
 
-Für die optionale **GIPHY-Suche** setzt du beim Serverstart `DARTBRAIN_GIPHY_API_KEY` auf
-deinen GIPHY-Web-App-Schlüssel. Der Browser verwendet ihn für seine direkten GIPHY-Aufrufe.
+Für die optionale **GIPHY-Suche** hinterlegst du unter **Treffer-Effekte →
+GIPHY-App-Schlüssel (optional)** deinen GIPHY-Web-App-Schlüssel und speicherst.
+Alternativ setzt du beim Serverstart `DARTBRAIN_GIPHY_API_KEY`; diese Servervorgabe
+hat Vorrang vor dem gespeicherten Wert. Der Browser verwendet ihn für seine direkten GIPHY-Aufrufe.
 Suche nach einem Begriff, tippe auf eine animierte Vorschau und übernimm das GIF in
 die Regel. DartBrain speichert die GIF-ID. Für diese Bilder benötigt die Spielanzeige
-Internetzugang. Hochgeladene Medien werden lokal vom DartBrain-Server ausgeliefert.
+Internetzugang. Sicherungen enthalten die GIF-IDs, aber keinen App-Schlüssel.
+Gespeicherte und importierte GIF-IDs bleiben ohne App-Schlüssel nutzbar. DartBrain löst
+über GIPHYs öffentlichen oEmbed-Endpunkt nur die GIF-Metadaten auf. Vorschaubild und
+Animation werden direkt von der zurückgegebenen GIPHY-Adresse im Browser geladen;
+DartBrain speichert und transportiert diese GIPHY-Bilder nicht. Auch eine fehlgeschlagene
+API-Abfrage mit vorhandenem Schlüssel verwendet diese Auflösung. Der App-Schlüssel
+bleibt für die GIF-Suche erforderlich. Die Browserisolation für die Kameraerkennung
+bleibt unverändert; es wird kein Fremd-Iframe eingebettet.
+Hochgeladene Medien werden lokal vom DartBrain-Server ausgeliefert.
 [GIPHY-App-Schlüssel einrichten](https://developers.giphy.com/docs/api/quick-start-guide/)
 
 Unter **Quelle für Sound → Myinstants durchsuchen** kannst du Sounds direkt in DartBrain

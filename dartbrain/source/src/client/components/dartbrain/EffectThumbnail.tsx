@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { ActionIcon, Stack, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Stack, Text, UnstyledButton } from '@mantine/core';
 import { giphyIds, type EffectVisual } from '../../../shared/dartEffects';
-import { readGiphyGifs, type GiphyGif } from '../../effects/playback';
+import { readGiphyGif, type GiphyGif } from '../../effects/playback';
 import { PageDots } from '../PageDots';
 
 interface PreviewProps {
+  active: boolean;
   apiKey: string;
   previewRef: Ref<HTMLDivElement>;
   onRemoveGif?: (id: string) => void;
@@ -12,23 +13,35 @@ interface PreviewProps {
   onPageChange: () => void;
 }
 
-function GiphyThumbnails({ ids, apiKey, previewRef, onRemoveGif, onPreviewGif, onPageChange }: PreviewProps & {
+function GiphyThumbnails({ ids, apiKey, active: visible, previewRef, onRemoveGif, onPreviewGif, onPageChange }: PreviewProps & {
   ids: readonly string[];
 }) {
   const lookup = ids.join(',');
-  const [gifs, setGifs] = useState<GiphyGif[]>([]);
+  const [gif, setGif] = useState<GiphyGif | null>(null);
+  const [reload, setReload] = useState(0);
+  const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [lookupError, setLookupError] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
   const active = Math.min(page, ids.length - 1);
 
   useEffect(() => {
-    if (!apiKey || !lookup) return;
+    setGif(null);
+    setFailedImages(new Set());
+    setLookupError(false);
+    setLoading(visible);
+    if (!visible || !ids[active]) return;
     const request = new AbortController();
-    void readGiphyGifs(lookup.split(','), apiKey, request.signal).then(result => {
-      if (!request.signal.aborted && Array.isArray(result)) setGifs(result);
-    }).catch(() => {});
+    void readGiphyGif(ids[active], apiKey, AbortSignal.any([request.signal, AbortSignal.timeout(7000)])).then(result => {
+      if (!request.signal.aborted) setGif(result);
+    }).catch(() => {
+      if (!request.signal.aborted) setLookupError(true);
+    }).finally(() => {
+      if (!request.signal.aborted) setLoading(false);
+    });
     return () => request.abort();
-  }, [apiKey, lookup]);
+  }, [apiKey, lookup, active, visible, reload]);
 
   return (
     <Stack gap={4}>
@@ -43,14 +56,17 @@ function GiphyThumbnails({ ids, apiKey, previewRef, onRemoveGif, onPreviewGif, o
           }
         }}>
           {ids.map((id, index) => {
-            const gif = gifs.find(item => item?.id === id);
-            const url = gif?.images?.fixed_height_small_still?.url ?? gif?.images?.original_still?.url;
-            const name = gif?.title || 'GIPHY-GIF ' + id;
+            const item = gif?.id === id ? gif : null;
+            const url = item?.images?.fixed_height_small_still?.url || item?.images?.original_still?.url ||
+              item?.images?.fixed_width?.url || item?.images?.fixed_height?.url || item?.images?.original?.url;
+            const name = item?.title || 'GIPHY-GIF ' + id;
             return (
               <div key={id} className="effect-gif-slide" inert={index !== active}>
                 <UnstyledButton type="button" className="effect-thumb"
                   aria-label={name + ' abspielen'} title="GIF abspielen" onClick={() => onPreviewGif(id)}>
-                  {url && <img src={url} crossOrigin="anonymous" alt="" loading="lazy" draggable={false} />}
+                  {url && !failedImages.has(id) && <img src={url} crossOrigin="anonymous" alt="" loading="lazy" draggable={false}
+                    onError={() => setFailedImages(current => new Set(current).add(id))} />}
+                  {loading && !url && <Text size="xs" c="dimmed">GIF wird geladen …</Text>}
                   <span className="effect-thumb__caption">{name} · GIPHY</span>
                   <span className="effect-thumb__play" aria-hidden="true">▶</span>
                 </UnstyledButton>
@@ -63,6 +79,11 @@ function GiphyThumbnails({ ids, apiKey, previewRef, onRemoveGif, onPreviewGif, o
           })}
         </div>
       </div>
+      {(lookupError || failedImages.has(ids[active])) && <Text size="xs" c="dimmed" role="status">
+        Das GIPHY-Vorschaubild ist gerade nicht verfügbar. <Anchor href={'https://giphy.com/gifs/' + ids[active]}
+          target="_blank" rel="noopener noreferrer" size="xs">GIF bei GIPHY öffnen</Anchor>
+        <Button size="compact-xs" variant="subtle" onClick={() => setReload(value => value + 1)}>Erneut versuchen</Button>
+      </Text>}
       <PageDots count={ids.length} active={active} viewport={viewport} label="GIF-Auswahl" unit="GIF" />
       {ids.length > 1 && <Text size="xs" c="dimmed" ta="center">{ids.length} GIFs · Zufallsauswahl</Text>}
     </Stack>

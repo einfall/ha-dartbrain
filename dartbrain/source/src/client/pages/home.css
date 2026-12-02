@@ -1,3 +1,7 @@
+.home-page { max-width: 760px; }
+.home-dashboard { display: grid; gap: var(--mantine-spacing-lg); }
+.home-dashboard > * { min-width: 0; }
+
 .home-actions {
   width: 100%;
   max-width: 32rem;
@@ -44,3 +48,33 @@
 .home-recent__score { grid-area: 1 / 2; text-align: center; font-variant-numeric: tabular-nums; }
 .home-recent__players { display: flex; flex-wrap: wrap; justify-content: space-around; gap: var(--mantine-spacing-md); }
 .home-recent__rematch { border-top: 1px solid var(--dartbrain-border); border-radius: 0; }
+
+
+/* A desktop dashboard keeps the main actions beside the useful match/device summary.
+   Tablet and phone keep the established compact, single-column flow. */
+@media (min-width: 1200px) {
+  .home-page { max-width: 1240px; }
+  .home-dashboard {
+    grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr);
+    align-items: start;
+    column-gap: 28px;
+  }
+  .home-navigation { grid-column: 1; grid-row: 1 / span 2; }
+  .home-recent { grid-column: 2; grid-row: 1; }
+  .home-system { grid-column: 2; grid-row: 2; }
+  .home-page .home-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: none;
+    gap: 14px;
+  }
+  .home-actions .home-action {
+    grid-template-columns: 44px minmax(0, 1fr);
+    min-height: 104px;
+    padding: 20px;
+    column-gap: 16px;
+  }
+  .home-actions .home-action:first-child { grid-column: 1 / -1; }
+  .home-actions .home-action > span:nth-child(2) { font-size: 1.0625rem; }
+  .home-actions .home-action__icon svg { width: 34px; height: 34px; }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Modal, NativeSelect, NumberInput, Pill, Radio, SegmentedControl, Slider, Stack, Switch, Text,
+  ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Modal, NativeSelect, NumberInput, PasswordInput, Pill, Radio, SegmentedControl, Slider, Stack, Switch, Text,
 } from '@mantine/core';
 import type { EffectRule, EffectSettings } from '../../../shared/dartEffects';
 import { effectTriggerKeys, exactEffectFields, gameEffectTypes, giphyIds, giphySelection } from '../../../shared/dartEffects';
@@ -122,6 +122,7 @@ function SoundDetails({ sound, editing }: { sound: EffectRule['sound']; editing:
 export function EffectsEditor({ active }: { active: boolean }) {
   const [rules, setRules] = useState<DraftRule[] | null>(null);
   const [apiKey, setApiKey] = useState('');
+  const [keyDraft, setKeyDraft] = useState('');
   const [etag, setEtag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploads, setUploads] = useState(0);
@@ -145,6 +146,7 @@ export function EffectsEditor({ active }: { active: boolean }) {
       if (controller.signal.aborted) return;
       setEtag(result.etag);
       setApiKey(result.data.giphyApiKey);
+      setKeyDraft(result.data.giphyApiKey);
       setRules(result.data.rules.map((rule) => ({ ...rule, useSound: !!rule.sound, useVisual: !!rule.visual })));
     }).catch((e) => { if (!controller.signal.aborted) setError(errorText(e)); });
     return () => controller.abort();
@@ -218,16 +220,14 @@ export function EffectsEditor({ active }: { active: boolean }) {
         }
         used.add(key);
       }
-      if (rule.useVisual && rule.visual?.kind === 'giphy' && !apiKey.trim()) {
-        setError('Für die gewählten GIPHY-Effekte fehlt die GIPHY-Konfiguration am Server.');
-        return;
-      }
     }
     setSaving(true);
     try {
       const result = await settingsRequest<EffectSettings>('/effects',
-        jsonOptions('PUT', { rules: rules.map(toRule) }, etag));
+        jsonOptions('PUT', { rules: rules.map(toRule), giphyApiKey: keyDraft.trim() }, etag));
       setEtag(result.etag);
+      setApiKey(result.data.giphyApiKey);
+      setKeyDraft(result.data.giphyApiKey);
       setNotice('Treffer-Effekte gespeichert.');
       refreshEffectSettings();
     } catch (e) {
@@ -244,10 +244,17 @@ export function EffectsEditor({ active }: { active: boolean }) {
 
   return (
     <fieldset disabled={saving} className="effects-editor">
-      <Stack>
+      <Stack className="effects-editor__content">
         <SegmentedControl aria-label="Effektart" value={category} onChange={setCategory}
           data={[{ value: 'points', label: 'Punkte' }, { value: 'game', label: 'Spiel' }]} />
         <section className="dartbrain-settings__section">
+          <PasswordInput label="GIPHY-App-Schlüssel (optional)" value={keyDraft} maxLength={256}
+            autoComplete="off" onChange={event => setKeyDraft(event.currentTarget.value)}
+            description="Für die GIPHY-Suche und direkte GIF-Wiedergabe. Nach einer Änderung speichern. Ein am Server gesetzter Schlüssel hat Vorrang." />
+          {!apiKey && <Text size="sm" c="dimmed" role="status">
+            Gespeicherte und importierte GIFs werden direkt von GIPHY geladen.
+            Nur die GIF-Suche benötigt einen eigenen App-Schlüssel. Schlüssel werden nicht exportiert.
+          </Text>}
           <Switch label="Treffer-Effekte auf diesem Gerät" checked={masterEnabled} onChange={event => savePlayPreference('effects', event.currentTarget.checked)} />
           <Group justify="space-between" gap="xs">
             <Text fw={600} size="sm">GIF-Anzeige im Spiel</Text>
@@ -264,7 +271,7 @@ export function EffectsEditor({ active }: { active: boolean }) {
           </div>
         </section>
         {rules.filter(rule => (rule.match.kind === 'game') === (category === 'game')).map((rule, index) => (
-          <Card key={rule.id} withBorder padding="sm" className="effect-rule" aria-label={'Regel ' + (index + 1)}>
+          <Card key={rule.id} withBorder padding="sm" className="effect-rule" data-editing={editing === rule.id || undefined} aria-label={'Regel ' + (index + 1)}>
             <Stack gap="sm">
               <Group justify="space-between">
                 <Text fw={700} title={rule.match.kind === 'fields' ? rule.match.value.join(', ') : undefined}>
@@ -273,7 +280,7 @@ export function EffectsEditor({ active }: { active: boolean }) {
                 <Switch aria-label={'Effekt ' + (index + 1) + ' aktivieren'} checked={rule.enabled !== false}
                   onChange={event => update(rule.id, { enabled: event.currentTarget.checked })} />
               </Group>
-              <EffectThumbnail visual={rule.useVisual ? rule.visual : null} apiKey={apiKey}
+              <EffectThumbnail active={active} visual={rule.useVisual ? rule.visual : null} apiKey={apiKey}
                 previewRef={node => { if (node) previewHosts.current.set(rule.id, node); else previewHosts.current.delete(rule.id); }}
                 onPreviewGif={id => void togglePreview(rule, id)} onPageChange={() => stopRulePreview(rule.id)}
                 onRemoveGif={editing === rule.id && uploads === 0 ? id => update(rule.id, {

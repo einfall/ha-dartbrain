@@ -21,6 +21,7 @@ import { importEffectAsset, readLimited } from './effectImport';
 import { myinstantsAudioUrl, searchMyinstants } from './myinstants';
 import { previewOnlineSound } from './onlineSoundPreview';
 import { searchVoicy, voicyAudioUrl } from './voicy';
+import { readGiphyEmbed } from './giphyEmbed';
 import { cleanUnusedEffects, readEffects, saveEffects } from './effectSettings';
 import { initializeMqtt, mqttBoardKey, mqttSettingsRevision, readMqttSettings, saveMqttSettings, testMqttSettings } from './mqtt';
 import { allClients, send } from './connections';
@@ -160,6 +161,11 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
         json(res, 200, { deleted: true });
       }
       else throw new InputError('Methode für Spielerprofile nicht unterstützt.', 405);
+      return true;
+    }
+    if (path.startsWith('/giphy/') && req.method === 'GET') {
+      if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
+      json(res, 200, await readGiphyEmbed(path.slice('/giphy/'.length)));
       return true;
     }
     if (path === '/effects' && req.method === 'GET') {

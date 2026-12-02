@@ -60,36 +60,38 @@ export function HomePage({
   if (activeMatch) resumable.unshift(activeMatch);
 
   return (
-    <Container size={760} py={{ base: 'lg', sm: 'xl' }}>
+    <Container size={1240} className="home-page" py={{ base: 'lg', sm: 'xl' }}>
       <Stack gap="lg">
         {notice && <Alert color="yellow" role="status">{notice}</Alert>}
         {error && !notice && <Alert color="red" role="alert">{error}</Alert>}
-        <Stack gap="sm" component="nav" aria-label="Hauptmenü">
-          {resumable.map(game => <Button key={game.id} size="lg" variant="light" onClick={game.resume} disabled={!connected}>
-            Spiel fortsetzen{resumable.length > 1 ? ' · ' + game.players : ''}
-          </Button>)}
-          <SimpleGrid cols={1} spacing="xs" className="home-actions">
-            <HomeAction label="Spielen" description="Lokales Match" icon={<DartboardIcon />}
-              disabled={!connected} onClick={onCreateLocalMatch} />
-            <HomeAction label="Spielerprofile" description="Spieler verwalten" icon={<PlayersIcon />} onClick={onOpenProfiles} />
-            <HomeAction label="Statistiken" description="Leistung verfolgen" icon={<StatisticsIcon />} onClick={onOpenStatistics} />
-            <HomeAction label="Gerät verbinden" description="Handy als Kamera hinzufügen" icon={<CameraIcon />}
-              disabled={!connected} onClick={onConnectDevice} />
-            <HomeAction label="Einstellungen" description="Spiel und Kamera einrichten" icon={<SettingsIcon />}
-              onClick={() => setSettingsOpen(true)} />
-          </SimpleGrid>
-        </Stack>
-        <Stack component="section" gap="xs" aria-label="Letzte Begegnung">
-          <Title order={2} size="h4">Letzte Begegnung</Title>
-          <Paper withBorder p="md" radius="lg" bg="var(--dartbrain-surface)">
-            {recent && <RecentMatch match={recent} connected={connected} onRematch={onRematch} />}
-            {!recent && <Text size="sm" c="dimmed">{recentError ? 'Begegnung konnte nicht geladen werden.'
-              : !connected ? 'Warte auf die Serververbindung …'
-              : recent === undefined ? 'Begegnung wird geladen …' : 'Noch keine abgeschlossene Begegnung gespeichert.'}</Text>}
-          </Paper>
-        </Stack>
-        <SystemStatus connected={connected} cameraConnected={cameraConnected} remoteCameraConnected={remoteCameraConnected}
-          cameraStatus={cameraStatus} />
+        <div className="home-dashboard">
+          <Stack className="home-navigation" gap="sm" component="nav" aria-label="Hauptmenü">
+            {resumable.map(game => <Button key={game.id} size="lg" variant="light" onClick={game.resume} disabled={!connected}>
+              Spiel fortsetzen{resumable.length > 1 ? ' · ' + game.players : ''}
+            </Button>)}
+            <SimpleGrid cols={1} spacing="xs" className="home-actions">
+              <HomeAction label="Spielen" description="Lokales Match" icon={<DartboardIcon />}
+                disabled={!connected} onClick={onCreateLocalMatch} />
+              <HomeAction label="Spielerprofile" description="Spieler verwalten" icon={<PlayersIcon />} onClick={onOpenProfiles} />
+              <HomeAction label="Statistiken" description="Leistung verfolgen" icon={<StatisticsIcon />} onClick={onOpenStatistics} />
+              <HomeAction label="Gerät verbinden" description="Handy als Kamera hinzufügen" icon={<CameraIcon />}
+                disabled={!connected} onClick={onConnectDevice} />
+              <HomeAction label="Einstellungen" description="Spiel und Kamera einrichten" icon={<SettingsIcon />}
+                onClick={() => setSettingsOpen(true)} />
+            </SimpleGrid>
+          </Stack>
+          <Stack className="home-recent" component="section" gap="xs" aria-label="Letzte Begegnung">
+            <Title order={2} size="h4">Letzte Begegnung</Title>
+            <Paper withBorder p="md" radius="lg" bg="var(--dartbrain-surface)">
+              {recent && <RecentMatch match={recent} connected={connected} onRematch={onRematch} />}
+              {!recent && <Text size="sm" c="dimmed">{recentError ? 'Begegnung konnte nicht geladen werden.'
+                : !connected ? 'Warte auf die Serververbindung …'
+                : recent === undefined ? 'Begegnung wird geladen …' : 'Noch keine abgeschlossene Begegnung gespeichert.'}</Text>}
+            </Paper>
+          </Stack>
+          <SystemStatus connected={connected} cameraConnected={cameraConnected} remoteCameraConnected={remoteCameraConnected}
+            cameraStatus={cameraStatus} />
+        </div>
       </Stack>
       {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
     </Container>
@@ -152,7 +154,7 @@ function SystemStatus({ connected, cameraConnected, remoteCameraConnected, camer
     { ok: ready, label: ready ? 'Automatische Treffererkennung bereit' : cameraStatus === 'error'
       ? 'Fehler bei der Kameraerkennung' : remoteCameraConnected ? 'Erkennungsstatus am Kameragerät prüfen' : 'Erkennung wartet auf eine erkannte Scheibe' },
   ];
-  return <Stack component="section" gap="xs" aria-label="Systemstatus">
+  return <Stack className="home-system" component="section" gap="xs" aria-label="Systemstatus">
     <Title order={2} size="h4">Systemstatus</Title>
     <Paper withBorder p="md" radius="lg" bg="var(--dartbrain-surface)">
       <Stack component="ul" gap="xs" m={0} p={0}>

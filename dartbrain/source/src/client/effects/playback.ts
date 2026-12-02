@@ -126,6 +126,15 @@ export interface GiphyGif {
   images?: Partial<Record<'original' | 'downsized_small' | 'fixed_height' | 'fixed_width' | 'fixed_height_small_still' | 'original_still', GiphyRendition>>;
 }
 
+async function readSavedGiphyGif(id: string, signal: AbortSignal): Promise<GiphyGif> {
+  if (!/^[a-z0-9]{1,100}$/i.test(id)) throw new Error('Ungültige GIPHY-ID.');
+  const response = await fetch('/api/dartbrain/giphy/' + id, { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Das GIPHY-GIF ist gerade nicht verfügbar. Bitte später erneut versuchen.');
+  const metadata = await response.json() as { title: string; credit: string; url: string };
+  return { id, title: metadata.title, username: metadata.credit,
+    images: { original: { url: metadata.url }, original_still: { url: metadata.url } } };
+}
+
 async function readGiphy<T>(endpoint: URL, key: string, signal: AbortSignal): Promise<T> {
   if (!key) throw new Error('GIPHY key missing');
   endpoint.searchParams.set('api_key', key);
@@ -134,16 +143,16 @@ async function readGiphy<T>(endpoint: URL, key: string, signal: AbortSignal): Pr
   return (await response.json()).data;
 }
 
-export function readGiphyGif(id: string, key: string, signal: AbortSignal): Promise<GiphyGif> {
-  return readGiphy(new URL('https://api.giphy.com/v1/gifs/' + encodeURIComponent(id)), key, signal);
+export async function readGiphyGif(id: string, key: string, signal: AbortSignal): Promise<GiphyGif> {
+  if (key) {
+    try {
+      return await readGiphy(new URL('https://api.giphy.com/v1/gifs/' + encodeURIComponent(id)), key,
+        AbortSignal.any([signal, AbortSignal.timeout(1500)]));
+    } catch { signal.throwIfAborted(); }
+  }
+  return readSavedGiphyGif(id, signal);
 }
 
-export async function readGiphyGifs(ids: readonly string[], key: string, signal: AbortSignal): Promise<GiphyGif[]> {
-  if (ids.length === 1) return [await readGiphyGif(ids[0], key, signal)];
-  const endpoint = new URL('https://api.giphy.com/v1/gifs');
-  endpoint.searchParams.set('ids', ids.join(','));
-  return readGiphy(endpoint, key, signal);
-}
 
 async function prepareVisual(asset: EffectAsset | GiphyAsset, key: string, signal: AbortSignal): Promise<Visual> {
   if (asset.kind === 'asset') {
@@ -161,8 +170,7 @@ async function prepareVisual(asset: EffectAsset | GiphyAsset, key: string, signa
   if (mp4) return { url: mp4, giphy: true, credit };
   const url = variants?.original?.url;
   if (!url) throw new Error('GIF unavailable');
-  // Some transparent GIFs have no MP4 rendition. Read timing transiently; display the unmodified
-  // GIPHY URL directly rather than storing, converting or proxying the provider's media.
+  // Read timing transiently. Both API mode and public oEmbed keep the media on GIPHY.
   const { durationMs } = inspectGif(new Uint8Array(await fetchBytes(url, signal)));
   return { url, durationMs, giphy: true, credit };
 }
