@@ -117,6 +117,7 @@ export function App() {
     setDartSlot,
     dismissError,
     undoDart,
+    deleteDart,
   } = useMatch((msg) => {
     if (msg.type === 'seat_taken_over' || msg.type === 'match_closed' || msg.type === 'lobby_abandoned') stopIpadCamera();
     if(msg.type==='camera_control_state')cameraControlHandler.current?.(msg);
@@ -576,6 +577,7 @@ export function App() {
             visitHistoryOpen={Boolean(showVisitHistory && visitHistoryMatchId === visibleMatch?.id)}
             onCloseVisitHistory={() => setVisitHistoryMatchId(null)}
             dismissError={dismissError}
+            deleteDart={deleteDart}
             undoDart={undoDart}
             submitVisit={view?.checkout ? () => setReviewedCheckout(null) : submitVisit}
             submitPending={submitPending}
@@ -740,6 +742,7 @@ interface MatchWrapperProps {
   visitHistoryOpen: boolean;
   onCloseVisitHistory: () => void;
   dismissError: () => void;
+  deleteDart: (visitId: string, dartId: string, expected: string) => void;
   undoDart: () => void;
   submitVisit: () => void;
   submitPending: boolean;
@@ -755,7 +758,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -777,6 +780,7 @@ function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, sta
           ownPlayerIds={ownPlayerIds}
           isSpectator={isSpectator}
           onAddDart={addDart}
+          onDeleteDart={deleteDart}
           onCorrectDart={correctDart}
           onSetDartSlot={setDartSlot}
           visitHistoryOpen={visitHistoryOpen}

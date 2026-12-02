@@ -8,7 +8,7 @@ import type { GameEvent } from '../../shared/gameEvents';
 import { effectDisplay, playPreference, usePlayPreference } from '../lib/playPreferences';
 import type { ServerMessage } from '../../shared/protocol';
 import {
-  effectAudioState, effectEvents, effectRefresh, effectSoundEnabled,
+  effectAudioState, effectEvents, effectRefresh, effectSoundEnabled, effectVolume, saveEffectVolume, playBoardReadySound,
   gameEffect, matchEffect, playEffect, refreshEffectSettings, unlockEffectSound,
 } from './playback';
 
@@ -39,6 +39,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
   const pendingSettings = useRef<Promise<void> | null>(null);
   const [rules, setRules] = useState(config.current.rules);
   const [enabledSound, setEnabledSound] = useState(effectSoundEnabled);
+  const [volume, setVolume] = useState(effectVolume);
   const [unlockFailed, setUnlockFailed] = useState(false);
   const masterEnabled = usePlayPreference('effects');
   const celebrated = useRef(new Set<string>());
@@ -140,7 +141,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
         await playEffect(inBoard ? boardHost : host.current, rule, giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
       }).catch(() => {});
     };
-    const audioState = () => setEnabledSound(effectSoundEnabled());
+    const audioState = () => { setEnabledSound(effectSoundEnabled()); setVolume(effectVolume()); };
     effectEvents.addEventListener(hitEvent, live);
     effectEvents.addEventListener(effectAudioState, audioState);
     return () => {
@@ -152,12 +153,14 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
 
   return createPortal(<>
     <div ref={host} />
-    {masterEnabled && matchId && ownPlayerIds.length > 0 && !enabledSound && rules.some(rule => rule.enabled !== false && rule.sound) &&
+    {masterEnabled && matchId && ownPlayerIds.length > 0 && rules.some(rule => rule.enabled !== false && rule.sound) &&
       <Button className="dart-effect-enable" size="xs" onClick={() => {
+        if (effectVolume() === 0) saveEffectVolume(100);
         void unlockEffectSound().then(ok => {
+          if (ok) playBoardReadySound();
           setEnabledSound(ok);
           setUnlockFailed(!ok);
         });
-      }}>{unlockFailed ? 'Ton erneut aktivieren' : 'Ton aktivieren'}</Button>}
+      }}>{volume === 0 ? 'Ton einschalten' : unlockFailed ? 'Ton erneut aktivieren' : enabledSound ? 'Ton testen' : 'Ton aktivieren'}</Button>}
   </>, document.body);
 }

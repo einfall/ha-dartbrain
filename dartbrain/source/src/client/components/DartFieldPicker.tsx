@@ -14,9 +14,10 @@ interface Props {
   selected: readonly number[];
   onMultiplierChange: (value: DartMultiplier) => void;
   onSelect: (field: number) => void;
+  onDelete?: () => void;
 }
 
-export function DartFieldPicker({ multiplier, selected, onMultiplierChange, onSelect }: Props) {
+export function DartFieldPicker({ multiplier, selected, onMultiplierChange, onSelect, onDelete }: Props) {
   const button = (number: number, label = String(number)) => {
     const pressed = selected.includes(number);
     return (
@@ -29,7 +30,7 @@ export function DartFieldPicker({ multiplier, selected, onMultiplierChange, onSe
       <SegmentedControl<DartMultiplier> fullWidth aria-label="Multiplikator" data={[...multipliers]}
         value={multiplier} onChange={onMultiplierChange} />
       <SimpleGrid cols={5} spacing={6}>{fields.map(number => button(number))}</SimpleGrid>
-      <Group grow gap={6}>{button(0, 'Miss')}{button(25)}{button(50, 'Bull')}</Group>
+      <Group grow gap={6}>{button(0, 'Miss')}{button(25)}{button(50, 'Bull')}{onDelete && <Button color="red" variant="outline" px="xs" styles={{label:{whiteSpace:'normal',lineHeight:1.1}}} onClick={onDelete}>Wurf löschen</Button>}</Group>
     </Stack>
   );
 }

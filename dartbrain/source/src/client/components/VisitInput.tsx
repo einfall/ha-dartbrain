@@ -4,6 +4,8 @@ import type { DartThrow, ViewText } from '../../shared/types';
 import { textOf, toneOf } from '../../shared/types';
 import { distanceToWireMm, WIRE_REVIEW_MM } from '../../shared/wireDistance';
 import { DartReview } from './DartReview';
+import { useTrainingEvidence } from '../hooks/useTrainingEvidence';
+import { useCollectionStatus } from './dartbrain/collectionApi';
 import { DartScorePicker } from './DartScorePicker';
 import { dartSlotVersion } from '../../shared/visitEdits';
 import { DartEvidence } from './DartEvidence';
@@ -24,6 +26,7 @@ interface VisitInputProps {
   onSetSlot?: (slot: number, expected: string, dart: DartThrow) => void;
   playerName?: string;
   navigation?: { back?: () => void; forward?: () => void };
+  onDeleteDart?: (visitId: string, dartId: string, expected: string) => void;
   onUndoDart: () => void;
   onSubmit: () => void;
   readOnly?: boolean;
@@ -51,6 +54,7 @@ export function VisitInput({
   onSetSlot,
   playerName,
   navigation,
+  onDeleteDart,
   onUndoDart,
   onSubmit,
   readOnly,
@@ -64,6 +68,8 @@ export function VisitInput({
   averages,
   autoAdvance,
 }: VisitInputProps) {
+  const {status: collection} = useCollectionStatus();
+  const savedImages = useTrainingEvidence(darts, !readOnly && Boolean(collection?.images || collection?.recording));
   const filled: ViewText[] = slots ?? darts.map((dart) => `${dart.score.label} (${dart.score.points})`);
   const gestureTurn = useRef<string | undefined>(undefined);
   const [doubleTapGuard, setDoubleTapGuard] = useState(false);
@@ -86,6 +92,9 @@ export function VisitInput({
     else onSetSlot?.(editIndex, editing.expected, dart);
     setEditing(null);
   };
+  const deleteEdit = onDeleteDart && visitId && editingDart?.id && !readOnly && !navigation?.forward ? () => {
+    onDeleteDart(visitId, editingDart.id!, editing!.expected); setEditing(null);
+  } : undefined;
   const visitTotalVisible = textOf(visitTotal) !== '';
   const footerVisible = visitTotalVisible || !hideActions;
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -208,7 +217,7 @@ export function VisitInput({
               </Paper>
               <Box className="visit-input__evidence-space" data-testid="visit-evidence-space">
                 <DartEvidence
-                  image={evidence?.[index]}
+                  image={savedImages[darts[index]?.id ?? ''] ?? evidence?.[index]}
                   dart={darts[index]}
                   index={index}
                   unavailable={evidence === null || Boolean(darts[index])}
@@ -276,7 +285,7 @@ export function VisitInput({
       >
         {editIndex >= 0 && editing && (
           <Stack>
-            {editing.mode === 'points' ? <DartScorePicker key={editIndex} dart={editingDart} onAccept={acceptEdit} />
+            {editing.mode === 'points' ? <DartScorePicker key={editIndex} dart={editingDart} onAccept={acceptEdit} onDelete={deleteEdit} />
               : editing.mode === 'photo' && editingDart?.id ? (
               <DartReview key={editingDart.id} dartId={editingDart.id} dart={editingDart}
                 evidence={evidence?.[editIndex]} evidenceTip={evidenceTips?.[editIndex]}
@@ -295,6 +304,7 @@ export function VisitInput({
             {onSetSlot && <Button variant="light" onClick={() => setEditing({ ...editing, mode: editing.mode === 'points' ? 'board' : 'points' })}>
               {editing.mode === 'points' ? 'Auf der Scheibe setzen' : 'Punkte eingeben'}
             </Button>}
+            {editing.mode !== 'points' && deleteEdit && <Button color="red" variant="outline" onClick={deleteEdit}>Wurf löschen</Button>}
             <Button variant="default" onClick={() => setEditing(null)}>Abbrechen</Button>
           </Stack>
         )}

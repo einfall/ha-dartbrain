@@ -43,6 +43,7 @@ interface MatchScreenProps {
   onSetDartSlot?: (target: DartSlotTarget, dart: DartThrow) => void;
   visitHistoryOpen?: boolean;
   onCloseVisitHistory?: () => void;
+  onDeleteDart?: (visitId: string, dartId: string, expected: string) => void;
   onUndoDart: () => void;
   onSubmitVisit: () => void;
   submitPending?: boolean;
@@ -74,6 +75,7 @@ export function MatchScreen({
   onSetDartSlot,
   visitHistoryOpen,
   onCloseVisitHistory,
+  onDeleteDart,
   onUndoDart,
   onSubmitVisit,
   submitPending,
@@ -319,6 +321,7 @@ export function MatchScreen({
             navigation={navigation}
             visitId={reviewed ? undefined : match.currentVisit?.id}
             countedDarts={reviewed ? undefined : match.currentVisit?.countedDarts}
+            onDeleteDart={!reviewed && isMyTurn ? onDeleteDart : undefined}
             onCorrectDart={!reviewed && isMyTurn ? onCorrectDart : undefined}
             onSetSlot={editSlot}
             onUndoDart={isSpectator ? () => {} : onUndoDart}

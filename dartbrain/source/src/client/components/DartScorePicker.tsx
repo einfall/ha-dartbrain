@@ -18,14 +18,14 @@ function dartForField(field: number, multiplier: DartMultiplier): DartThrow {
   return { x, y, score: scoreFromBoardCoords(x, y) };
 }
 
-export function DartScorePicker({ dart, onAccept }: { dart?: DartThrow; onAccept: (value: DartThrow) => void }) {
+export function DartScorePicker({ dart, onAccept, onDelete }: { dart?: DartThrow; onAccept: (value: DartThrow) => void; onDelete?: () => void }) {
   const [multiplier, setMultiplier] = useState<DartMultiplier>(dart?.score.mult === 2 ? 'D' : dart?.score.mult === 3 ? 'T' : 'S');
   const [field, setField] = useState<number | null>(null);
   const value = field === null ? null : dartForField(field, multiplier);
   return (
     <Stack gap="sm">
       <DartFieldPicker multiplier={multiplier} selected={field === null ? [] : [field]}
-        onMultiplierChange={setMultiplier} onSelect={setField} />
+        onMultiplierChange={setMultiplier} onSelect={setField} onDelete={onDelete} />
       <Button disabled={!value} onClick={() => { if (value) onAccept(value); }}>
         {field === 0 ? 'Miss bestätigen' : value ? `${value.score.points} Punkte bestätigen` : 'Bestätigen'}
       </Button>

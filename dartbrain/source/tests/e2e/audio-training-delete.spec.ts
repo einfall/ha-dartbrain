@@ -1,0 +1,86 @@
+import {expect} from '@playwright/test';
+import {fileURLToPath} from 'node:url';
+import {test,operatorKey} from './dartbrain-fixtures';
+import {installFakeCamera,showScene} from './fakeCamera';
+import {clickT20,clickS20,clickD20,setupLocalMatch} from './appHelpers';
+
+function wav(){const a=Buffer.alloc(44+16000);a.write('RIFF');a.writeUInt32LE(a.length-8,4);a.write('WAVEfmt ',8);a.writeUInt32LE(16,16);a.writeUInt16LE(1,20);a.writeUInt16LE(1,22);a.writeUInt32LE(8000,24);a.writeUInt32LE(16000,28);a.writeUInt16LE(2,32);a.writeUInt16LE(16,34);a.write('data',36);a.writeUInt32LE(16000,40);for(let n=0;n<8000;n++)a.writeInt16LE(Math.round(Math.sin(n*2*Math.PI*440/8000)*8000),44+n*2);return a;}
+
+test('activates zero-volume audio explicitly, decodes a real sound and recovers after suspension',async({page},info)=>{
+ await page.addInitScript(()=>{
+  localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.effectVolume','0');
+  const state=window as unknown as {__audio?:AudioContext;__sounds:number;__audioSession:{type:string}};state.__sounds=0;state.__audioSession={type:'auto'};
+  Object.defineProperty(navigator,'audioSession',{value:state.__audioSession,configurable:true});
+  const Base=window.AudioContext;window.AudioContext=class extends Base {constructor(){super();state.__audio=this;}
+    createBufferSource(){const node=super.createBufferSource(),start=node.start.bind(node);node.start=((...args:Parameters<AudioBufferSourceNode['start']>)=>{if((node.buffer?.length??0)>100)state.__sounds++;start(...args);}) as typeof node.start;return node;}};
+ });
+ const headers={Authorization:'Bearer '+operatorKey};
+ const sound=await (await page.request.post('/api/dartbrain/assets?kind=sound',{headers:{...headers,'Content-Type':'audio/wav'},data:wav()})).json();
+ const current=await page.request.get('/api/dartbrain/effects');
+ expect((await page.request.put('/api/dartbrain/effects',{headers:{...headers,'If-Match':current.headers().etag},data:{giphyApiKey:'',rules:[{id:'audio',match:{kind:'ring',value:'T'},sound,visual:null}]}})).ok()).toBe(true);
+ await setupLocalMatch(page,['Ben'],501);
+ await page.getByRole('button',{name:'Ton einschalten',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Ton testen',exact:true})).toBeVisible();
+ await clickT20(page);
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__sounds:number}).__sounds)).toBe(1);
+ expect(await page.evaluate(()=>localStorage.getItem('dartbrain.effectVolume'))).toBe('100');
+ expect(await page.evaluate(()=>(window as unknown as {__audioSession:{type:string}}).__audioSession.type)).toBe('playback');
+ await page.evaluate(()=>(window as unknown as {__audio:AudioContext}).__audio.suspend());
+ await expect(page.getByRole('button',{name:'Ton aktivieren',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Ton aktivieren',exact:true}).click();await clickT20(page);
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__sounds:number}).__sounds)).toBe(2);
+ await page.screenshot({path:info.outputPath('audio-control.png')});
+});
+
+test('deletes a chosen middle dart through the points picker, preserves other throws, and persists after reload',async({page},info)=>{
+ await page.addInitScript(()=>localStorage.setItem('dartbrain.play.advance','off'));
+ await setupLocalMatch(page,['Ben'],501);await clickS20(page);await clickT20(page);await clickD20(page);
+ await page.getByRole('button',{name:'Wurf 2 korrigieren: T20',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Wurf 2 korrigieren',exact:true});
+ await dialog.getByRole('button',{name:'Punkte eingeben',exact:true}).click();
+ await expect(dialog.getByRole('button',{name:'Miss',exact:true})).toBeVisible();
+ await dialog.screenshot({path:info.outputPath('delete-next-to-miss.png')});
+ await dialog.getByRole('button',{name:'Wurf löschen',exact:true}).click();
+ await expect(page.locator('[data-visit-slot]').nth(0)).toContainText('S20');
+ await expect(page.locator('[data-visit-slot]').nth(1)).toContainText('D20');
+ await expect(page.locator('[data-visit-slot]').nth(2)).toContainText('—');
+ await page.reload();await expect(page.locator('[data-visit-slot]').nth(1)).toContainText('D20');
+ await expect(page.locator('[data-player="Ben"]')).toContainText('441');
+});
+
+test.use({mediaEnabled:true});
+test('shows durable training images without live evidence, preserves them after reload, and excludes only a deleted dart label',async({page,context},info)=>{
+ test.setTimeout(120000);
+ await context.grantPermissions(['camera']);
+ await page.addInitScript(()=>{localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.play.autoCamera','off');sessionStorage.setItem('dartbrain_e2e','1');});
+ await installFakeCamera(page,{empty:fileURLToPath(new URL('../media/board-empty.jpg',import.meta.url)),darts:fileURLToPath(new URL('../media/board-three-darts.jpg',import.meta.url))},{devices:[{deviceId:'usb',label:'USB Training'}]});
+ await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}});
+ await page.goto('/');await page.getByRole('button',{name:'Einstellungen',exact:true}).click();await page.getByRole('tab',{name:'Kamera',exact:true}).click();
+ await page.getByRole('button',{name:'USB-Kamera auf diesem iPad verwenden',exact:true}).click();
+ await page.getByLabel('Kamera auswählen',{exact:true}).selectOption({label:'USB Training'});
+ await expect(page.getByTestId('ipad-camera-preview')).toBeVisible();
+ await page.getByRole('button',{name:'Spielen',exact:true}).click();await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();await page.getByRole('button',{name:'Start Match',exact:true}).click();await page.waitForURL('**/match/**');
+ await page.getByRole('button',{name:/Bildsammlung/}).click();
+ await page.getByRole('button',{name:'Neue Session',exact:true}).click();const create=page.getByRole('dialog',{name:'Neue Sammelsession',exact:true});
+ await create.getByLabel('Sessionname',{exact:true}).fill('Training-Bilder');await create.getByRole('button',{name:'Session erstellen',exact:true}).click();
+ await expect(create).toHaveCount(0);
+ await page.getByRole('dialog',{name:'Bildsammlung und Modelltraining',exact:true}).getByRole('banner').getByRole('button').click();
+ // Deliberately unavailable transient JPEG evidence. Original training capture remains real.
+ await page.evaluate(()=>{(window as unknown as {__scorer:{captureStill:()=>Promise<null>}}).__scorer.captureStill=async()=>null;});
+ await showScene(page,'darts');await expect(page.getByRole('button',{name:/Wurf 3 korrigieren:/})).toBeVisible({timeout:30000});
+ const images=page.locator('[data-testid="dart-evidence"] img');await expect(images).toHaveCount(3,{timeout:20000});
+ await expect.poll(()=>images.evaluateAll(list=>list.every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth===960))).toBe(true);
+ const urls=await images.evaluateAll(list=>list.map(i=>(i as HTMLImageElement).src));expect(urls.every(u=>u.includes('/training/samples/'))).toBe(true);
+ const sample=await (await page.request.get(urls[0].replace(/\/image$/,''))).json();
+ const original=await (await page.request.get(urls[0])).body();
+ await page.screenshot({path:info.outputPath('saved-training-thumbnails.png')});
+ await page.reload();await expect(page.locator('[data-testid="dart-evidence"] img')).toHaveCount(3,{timeout:20000});
+ await page.getByRole('button',{name:/Wurf 1 korrigieren:/}).click();const review=page.getByRole('dialog',{name:'Wurf 1 korrigieren',exact:true});
+ await review.getByRole('button',{name:'Wurf löschen',exact:true}).click();
+ const headers={Authorization:'Bearer '+operatorKey};
+ const image=await (await page.request.get('/api/dartbrain/training/images/'+sample.imageId,{headers})).json();
+ const withdrawn=image.labels.filter((l:{dartId?:string})=>l.dartId===sample.dartId);expect(withdrawn.length).toBeGreaterThan(0);
+ expect(withdrawn.every((l:{excluded:boolean})=>l.excluded)).toBe(true);
+ expect((await (await page.request.get(urls[0])).body()).equals(original)).toBe(true);
+ expect((await page.request.get(urls[0])).ok()).toBe(true);
+});

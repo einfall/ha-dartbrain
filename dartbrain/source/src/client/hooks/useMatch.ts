@@ -217,6 +217,10 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
     send({ type: 'set_dart_slot', target, dart });
   }, [send]);
 
+  const deleteDart = useCallback((visitId: string, dartId: string, expected: string) => {
+    setError(null); send({ type: 'delete_dart', visitId, dartId, expected });
+  }, [send]);
+
   const undoDart = useCallback(() => {
     send({ type: 'undo_dart' });
   }, [send]);
@@ -289,6 +293,7 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
     setDartSlot,
     dismissError: () => setError(null),
     undoDart,
+    deleteDart,
     submitVisit,
     submitPending,
     leaveMatch,

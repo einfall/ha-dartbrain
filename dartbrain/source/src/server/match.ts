@@ -193,6 +193,19 @@ export function correctDartInMatch(
   return { success: true, match: rejudgeVisit(mode, match, visit, darts) };
 }
 
+/** Delete one false detection from the open visit. Remaining throws keep their identities and order. */
+export function deleteDartFromMatch(match: MatchState, visitId: string, dartId: string, expected: string): { success: true; match: MatchState; removed: DartThrow } | Failure {
+  if (typeof visitId !== 'string' || !visitId || typeof dartId !== 'string' || !dartId || typeof expected !== 'string') return { success: false, error: 'Ungültiger Wurf.' };
+  const mode = activeMode(match); if (isFailure(mode)) return mode;
+  const visit = match.currentVisit;
+  const index = visit?.darts.findIndex(d => d.id === dartId) ?? -1;
+  if (!visit || visit.id !== visitId || index < 0 || dartSlotVersion(visit.darts[index]) !== expected) return { success: false, error: 'Dieser Wurf hat sich geändert. Öffne ihn erneut.' };
+  const removed = visit.darts[index];
+  const darts = visit.darts.filter((_, i) => i !== index);
+  while (darts.at(-1)?.unfilled) darts.pop();
+  return { success: true, removed, match: darts.length ? rejudgeVisit(mode, match, visit, darts) : { ...match, currentVisit: undefined } };
+}
+
 /** Remove the last dart of the visit in progress (LIFO). Universal — the mode only re-judges the result. */
 export function undoDartFromMatch(
   match: MatchState,

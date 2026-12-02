@@ -529,3 +529,17 @@ describe('validateTips', () => {
     expect(visitLabels(match())).toHaveLength(3);
   });
 });
+
+
+it('only the current playing owner can delete a selected dart and cameras do not recount it', () => {
+  const {frontend,opponent,scorer,match}=setup({oneBoard:false});
+  tips(scorer,T20,DB);
+  const visit=match().currentVisit!, dart=visit.darts[0];
+  const command={type:'delete_dart',visitId:visit.id,dartId:dart.id,expected:`${dart.id}/${dart.x}/${dart.y}/${dart.score.label}`};
+  opponent!.send(command);expect(match().currentVisit!.darts).toHaveLength(2);
+  const observer=connect();observer.send({type:'spectate',matchId:match().id});observer.send(command);
+  expect(match().currentVisit!.darts).toHaveLength(2);
+  frontend.send(command);expect(visitLabels(match())).toEqual(['DB']);
+  tips(scorer,T20,DB);expect(visitLabels(match())).toEqual(['DB']);
+  frontend.send(command);expect(visitLabels(match())).toEqual(['DB']);
+});

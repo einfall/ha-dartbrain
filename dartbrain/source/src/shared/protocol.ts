@@ -85,6 +85,8 @@ export interface SetDartSlotMessage {
   dart: DartThrow;
 }
 
+export interface DeleteDartMessage { type: 'delete_dart'; visitId: string; dartId: string; expected: string; }
+
 export interface UndoDartMessage {
   type: 'undo_dart';
 }
@@ -338,6 +340,7 @@ export type ClientMessage =
   | CorrectDartMessage
   | SetDartSlotMessage
   | UndoDartMessage
+  | DeleteDartMessage
   | SubmitVisitMessage
   | StartMatchMessage
   | LeaveMatchMessage

@@ -512,3 +512,33 @@ fordert ein frisches Bild an. Wenn die Kamera keines liefert, wird das gemeldet;
 alte Koordinaten werden nicht als neue Messung ausgegeben. Kamera/USB-Verbindung
 prüfen und gegebenenfalls Kamera beenden/starten, falls der Browser die Wiedergabe
 nicht wieder aufnimmt. Nach dem Update DartBrain auf dem iPad neu laden.
+
+
+## Ton, Trainingsvorschauen und Wurf löschen (ab 1.6.2)
+
+Bei aktivierten Treffer-Effekten mit Soundregel bietet die laufende Partie
+**Ton aktivieren** beziehungsweise **Ton testen**. Bei 0 % heißt der Knopf
+**Ton einschalten** und setzt nach ausdrücklich gewähltem Einschalten auf 100 %.
+Die übrigen Lautstärkeeinstellungen bleiben erhalten. Nach Browser-Unterbrechungen
+wird die Audiofreigabe erneut versucht. Unterstützt der Browser die Audio Session
+API, wird beim Aktivieren Wiedergabe angefordert. Ton bleibt abhängig von
+Gerätelautstärke, Ausgabeziel und Browserfreigabe; GIFs selbst können stumm sein.
+Nur passende Soundregeln spielen einen Ton, nicht automatisch jeder Single-Treffer.
+Die Spiel-Logs erfassen bei verbundener Kamera Audiozustand, Lautstärke und
+Lade-/Dekodierfehler; Medienadressen und Zugangsdaten werden nicht protokolliert.
+
+Die Dartvorschauen können die gespeicherten Trainings-Originale laden. Dafür muss
+das betreffende Bild bereits in der eigenen Sammlung gesichert sein; neue Uploads
+werden kurz abgewartet. Die Anzeige benötigt dafür keine öffentliche Live-Medien-
+Freigabe und bleibt nach dem Neuladen verfügbar. Bilder anderer Anzeigen bleiben
+durch deren private Anzeige-Identität geschützt. Ohne Trainingsbild bleibt die
+vorhandene flüchtige Treffer-Vorschau beziehungsweise die manuelle Korrektur nutzbar.
+
+**Wurf löschen** ist bei einem vorhandenen eigenen Wurf in der **offenen Aufnahme**
+neben Miss sowie in Foto-/Scheibenkorrektur verfügbar. Die Aktion entfernt genau
+diesen Wurf und berechnet die Aufnahme neu; nachfolgende Würfe rücken auf, behalten
+aber ihre Identität. Löschen ist kein Miss mit null Punkten. Abgeschlossene
+Aufnahmen werden dadurch nicht verändert. Die zugehörige Trainingsmarkierung wird
+als ausgeschlossen gespeichert; Originalbilder, Vorhersagen und bereits gesicherte
+Datensatzversionen werden nicht gelöscht. Veraltete oder fremde Löschanfragen werden
+abgewiesen; eine wiederholte Anfrage kann keinen weiteren Wurf entfernen.

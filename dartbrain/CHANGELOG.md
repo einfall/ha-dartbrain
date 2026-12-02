@@ -1,3 +1,9 @@
+## 1.6.2
+
+- Sichtbare Tonaktivierung/Testton, ausdrückliches Einschalten bei 0 % Lautstärke und Wiederaufnahme nach Audio-Unterbrechungen. Unterstützte iPad-Browser nutzen eine Wiedergabe-Audiosession. Begrenzte Logs zeigen Browserzustand, Lautstärke und Lade-/Dekodierfehler ohne Medienadressen.
+- Unter den Dartfeldern werden gespeicherte Original-Trainingsbilder unabhängig von der flüchtigen Live-Vorschau geladen, auch nach einem Neuladen und bei pausierter Sammlung.
+- Wurf löschen neben Miss und im Foto-/Scheiben-Korrekturdialog entfernt den gewählten Wurf aus der offenen Aufnahme. Andere Würfe bleiben erhalten; die ausgeschlossene Trainingsmarkierung und Originalbilder bleiben nachvollziehbar gespeichert.
+
 ## 1.6.1
 
 - iPad-Browser behalten beim Vollbildknopf die gesamte Spieloberfläche inline; kein Wechsel in den schwarzen nativen Videoplayer. Bei nicht verfügbarem/abgelehntem Desktop-Vollbild bleibt eine fensterfüllende Ansicht bedienbar.

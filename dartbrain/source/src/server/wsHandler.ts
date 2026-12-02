@@ -24,7 +24,7 @@ import { findProfile, recentLocalMatch } from './profiles';
 import { cameraScoringDiagnostic } from './cameraDiagnostics';
 import { boardPointForAnnotation, recordTrainingCorrection, withdrawTrainingSample } from './trainingStore';
 import { generatePlayerId } from './player';
-import { addDartToMatch, correctDartInMatch, setX01DartSlot, undoDartFromMatch, submitVisitToMatch, nextActiveIndex, visitAt } from './match';
+import { addDartToMatch, correctDartInMatch, deleteDartFromMatch, setX01DartSlot, undoDartFromMatch, submitVisitToMatch, nextActiveIndex, visitAt } from './match';
 import { generateInviteCode, findPersonalInvite } from './invite';
 import { apiWaitingLobby, archiveApiLobby, archiveApiMatch, reservedMatchId, setApiRoomHandlers } from './apiMatches';
 import { nameIsTaken, sanitizeName, validateSettings, validateDartThrow } from './validation';
@@ -359,6 +359,9 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
     case 'set_dart_slot':
       handleSetDartSlot(ws, msg);
       break;
+    case 'delete_dart':
+      handleDeleteDart(ws, msg);
+      break;
     case 'undo_dart':
       handleUndoDart(ws);
       break;
@@ -525,7 +528,7 @@ const MANAGED_LOCKED_TYPES = new Set([
 const INPUT_TYPES = new Set([
   'create_lobby', 'join_lobby', 'add_local_player', 'remove_player', 'set_player_name',
   'update_settings', 'reorder_player', 'start_match',
-  'add_dart', 'correct_dart', 'set_dart_slot', 'undo_dart', 'submit_visit', 'rematch_vote',
+  'add_dart', 'correct_dart', 'set_dart_slot', 'delete_dart', 'undo_dart', 'submit_visit', 'rematch_vote',
 ]);
 
 /**
@@ -1076,6 +1079,18 @@ function handleSetDartSlot(ws: WebSocket, { target, dart: input }: SetDartSlotMe
   catch { reject('Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.'); }
   if (target.kind === 'current') commitScoredMatch(result.match);
   else commitScoredMatch(result.match, 'correction', playerId);
+}
+
+function handleDeleteDart(ws: WebSocket, msg: { visitId: string; dartId: string; expected: string }): void {
+  const req = requireMatch(ws); if (!req) return;
+  const {client, match} = req;
+  if (!match.currentVisit || !holdsPlayer(client, match.currentVisit.playerId)) { send(ws, {type:'error',message:'Du kannst nur eigene offene Würfe löschen.'}); return; }
+  const result = deleteDartFromMatch(match, msg.visitId, msg.dartId, msg.expected);
+  if (!result.success) { send(ws, {type:'error',message:result.error}); return; }
+  try { withdrawTrainingSample(result.removed.id, client.boardKey); }
+  catch { send(ws, {type:'error',message:'Der Wurf wurde nicht gelöscht, weil seine Trainingsmarkierung nicht gesichert werden konnte.'}); return; }
+  logSessionEvent(match.id,'dart.deleted','game',{dartId:result.removed.id,visitId:msg.visitId,label:result.removed.score.label,points:result.removed.score.points});
+  commitScoredMatch(result.match,'undo');
 }
 
 function handleUndoDart(ws: WebSocket): void {
