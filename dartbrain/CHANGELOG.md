@@ -1,3 +1,7 @@
+## 1.5.1
+
+- Restpunkte bleiben auch in kompakten Spielerkarten mit Avatar und Checkout-Hinweis sichtbar, einschließlich der Zuschaueransicht.
+
 ## 1.5.0
 
 - Spiel beobachten neben Spiel fortsetzen und für laufende Partien anderer Anzeigen: eigener Zuschauertab mit Live-Spielstand, Board und freigegebenen Kamerabildern, ohne Übernahme des Spielersitzes.

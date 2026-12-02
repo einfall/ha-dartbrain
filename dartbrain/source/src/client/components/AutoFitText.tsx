@@ -30,6 +30,8 @@ interface AutoFitTextProps {
   lineHeight?: number;
   maximumFontSize?: number;
   minimumFontSize?: number;
+  /** Keep essential text readable when a compact column exhausts its flexible space. */
+  minimumHeight?: CSSProperties['minHeight'];
   style?: CSSProperties;
 }
 
@@ -49,6 +51,7 @@ export function AutoFitText({
   lineHeight = 1.2,
   maximumFontSize,
   minimumFontSize = 8,
+  minimumHeight,
   style,
 }: AutoFitTextProps) {
   const hostRef = useRef<HTMLElement>(null);
@@ -114,7 +117,7 @@ export function AutoFitText({
         flex: grow ? '1 1 0' : '0 0 auto',
         justifyItems: horizontalAlign,
         margin: 0,
-        minHeight: grow ? 0 : undefined,
+        minHeight: minimumHeight ?? (grow ? 0 : undefined),
         minWidth: 0,
         overflow: 'hidden',
         width: '100%',

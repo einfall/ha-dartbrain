@@ -556,6 +556,7 @@ function PlayerCards({ match, players = match.players, standings, scores, curren
               <>
                 <AutoFitText
                   text={textOf(score)}
+                  minimumHeight="2rem"
                   color={scoreColor}
                   fontFamily="var(--mantine-font-family-headings)"
                   fontWeight={800}
