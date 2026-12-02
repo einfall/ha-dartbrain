@@ -3,6 +3,7 @@ import type { MatchState, ScoreResult } from './types';
 /** One accepted throw. This envelope is shared by the live match display and MQTT. */
 export interface DartHitEvent extends ScoreResult {
   event_type: 'dart_hit';
+  checkout?: true;
   match_id: string;
   player_id: string;
   dart_id: string;

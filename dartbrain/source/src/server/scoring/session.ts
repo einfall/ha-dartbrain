@@ -5,7 +5,7 @@ import { logSessionEvent, sessionLoggingEnabled } from '../sessionLog';
 
 import { turnKeyOf } from '../../shared/matchFormat';
 import type { DartThrow, MatchState } from '../../shared/types';
-import { addDartToMatch, submitVisitToMatch } from '../match';
+import { addDartToMatch, pendingCheckout, submitVisitToMatch } from '../match';
 import { cameraDiagnosticsEnabled, cameraScoringDiagnostic } from '../cameraDiagnostics';
 import type { BoardTip, TipFrameRef } from '../../shared/vision/types';
 import { DartTracker } from './tracker';
@@ -109,7 +109,7 @@ export class ScoringSession {
   /** Drop any partly collected report from the old turn before passing the board on. */
   afterManualSubmit(previous: MatchState, next: MatchState): MatchState {
     const alreadyEmpty = !this.windows.pending && this.allEmpty()
-      && (!previous.currentVisit || previous.currentVisit.confirmCameraMisses);
+      && (!previous.currentVisit || previous.currentVisit.confirmCameraMisses || Boolean(pendingCheckout(previous)));
     this.windows.stop();
     if (alreadyEmpty) return next;
     const board = this.opts.ownerPlayerIds[0];
@@ -260,6 +260,7 @@ export class ScoringSession {
       return;
     }
 
+    if (pendingCheckout(match)) { log('score.takeout-awaiting-round-start', { reason: 'checkout' }); return; }
     const requiredDarts = this.armThreshold(match);
     if (filled < requiredDarts) {
       log('score.takeout-awaiting-confirmation', { darts: filled, requiredDarts });

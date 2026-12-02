@@ -170,9 +170,9 @@ describe('camera darts', () => {
     expect(match().currentPlayerIndex).toBe(1);
   });
 
-  it('starts a fresh leg on camera takeout and ends a local match at three set wins', () => {
+  it('waits for explicit checkout confirmation after camera takeout and ends at three set wins', () => {
     // 110: T20 then bull, which is a legal double-out finish.
-    const { scorer, match } = setup({ startScore: 110 });
+    const { frontend, scorer, match } = setup({ startScore: 110 });
     const [alice, bob] = match().players;
     tips(scorer, T20, DB);
     expect(match().currentVisit!.locked).toBe(true);
@@ -180,6 +180,9 @@ describe('camera darts', () => {
     tips(scorer);
     tips(scorer);
     expect(match().status).toBe('in_progress');
+    expect(match().legs).toHaveLength(0);
+    expect(frontend.last('match_state')!.view.checkout?.winnerId).toBe(alice.id);
+    frontend.send({ type: 'submit_visit' });
     expect(match().legs.map(leg => leg.winnerId)).toEqual([alice.id]);
     expect(match().visits).toEqual([]);
     expect(match().currentVisit).toBeUndefined();
@@ -193,6 +196,7 @@ describe('camera darts', () => {
     tips(scorer, T20, DB);
     expect(match().currentVisit!.locked).toBe(true);
     tips(scorer);
+    frontend.send({ type: 'submit_visit' });
     expect(match().legs.map(leg => leg.winnerId)).toEqual([alice.id, alice.id]);
     for (let leg = 3; leg <= 6; leg++) {
       expect(match().status).toBe('in_progress');
@@ -202,6 +206,7 @@ describe('camera darts', () => {
       }
       tips(scorer, T20, DB);
       tips(scorer);
+      frontend.send({ type: 'submit_visit' });
       expect(match().legs).toHaveLength(leg);
     }
     expect(match().status).toBe('finished');

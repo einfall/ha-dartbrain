@@ -193,7 +193,20 @@ export function toneOf(value: ViewText | undefined): TextTone | undefined {
  *
  * See docs/game-modes.md for which screen element each field feeds.
  */
+export interface PendingCheckout {
+  key: string;
+  leg: number;
+  winnerId: string;
+  winningDartId?: string;
+  label: string;
+  points: number;
+  matchFinished: boolean;
+  setFinished: boolean;
+  visit: Visit;
+}
+
 export interface ModeView {
+  checkout?: PendingCheckout;
   /** Headline text. x01: "501 — Double Out". */
   headline: ViewText;
   /** Optional visit-header notice. x01 uses it for the double-in prompt. */

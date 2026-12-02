@@ -11,11 +11,19 @@ export function refreshEffectSettings(): void {
   effectEvents.dispatchEvent(new Event(effectRefresh));
 }
 
-export function matchEffect(rules: readonly EffectRule[], label: string, points: number): EffectRule | undefined {
+export function matchEffect(rules: readonly EffectRule[], label: string, points: number, random = Math.random): EffectRule | undefined {
   const multiplier = parseLabel(label).mult;
-  return rules.find(rule => rule.enabled !== false && exactEffectFields(rule.match).includes(label))
-    ?? rules.find(rule => rule.enabled !== false && rule.match.kind === 'points' && rule.match.value === points)
-    ?? rules.find(rule => rule.enabled !== false && rule.match.kind === 'ring' && (rule.match.value === 'D' ? 2 : 3) === multiplier);
+  const fields = rules.filter(rule => rule.enabled !== false && exactEffectFields(rule.match).includes(label));
+  const pointRules = rules.filter(rule => rule.enabled !== false && rule.match.kind === 'points' && rule.match.value === points);
+  const rings = rules.filter(rule => rule.enabled !== false && rule.match.kind === 'ring' && (rule.match.value === 'D' ? 2 : 3) === multiplier);
+  const candidates = fields.length ? fields : pointRules.length ? pointRules : rings;
+  return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+}
+
+/** A celebration chooses one matching rule; a rule with several GIFs separately chooses one visual. */
+export function gameEffect(rules: readonly EffectRule[], triggers: readonly string[], random = Math.random): EffectRule | undefined {
+  const candidates = rules.filter(rule => rule.enabled !== false && rule.match.kind === 'game' && triggers.includes(rule.match.value));
+  return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
 }
 
 export function chooseEffectVisual(visual: EffectRule['visual'], random = Math.random): EffectAsset | GiphyAsset | null {

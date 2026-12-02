@@ -34,3 +34,15 @@ export function isTrustedSettingsBrowser(req: IncomingMessage): boolean {
   return req.headers['sec-fetch-site'] === 'same-origin' ||
     (req.headers['sec-fetch-site'] === undefined && typeof req.headers.origin === 'string');
 }
+
+
+/** Same-origin browser at this installation; this alone grants no settings access. */
+export function isInstallationBrowser(req: IncomingMessage): boolean {
+  const origin = parseWebOrigin('http://' + (req.headers.host ?? ''));
+  if (!origin) return false;
+  const hostname = new URL(origin).hostname.replace(/^\[|\]$/g, '');
+  return (local.has(hostname) || serverAddresses.has(hostname)) && isWebSocketOriginAllowed(req, null)
+    && (req.headers['sec-fetch-site'] === 'same-origin' || req.headers['sec-fetch-site'] === undefined);
+  // Older Safari and plain LAN HTTP omit fetch metadata. A board/seat proof is still required,
+  // explicit foreign origins are rejected above, and collection writes require application/json.
+}

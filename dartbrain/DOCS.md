@@ -230,3 +230,32 @@ bleiben erhalten. Die Partie ist danach nicht mehr fortsetzbar. Auch eine auf
 einer anderen Anzeige laufende lokale Partie kann über die freigegebene
 DartBrain-Oberfläche beendet werden; eine Zuschauerverbindung allein verleiht
 keine Berechtigung zum Abbruch.
+
+
+## Checkout und Rundenübersicht (ab 1.6.0)
+
+Bei einem gültigen lokalen X01-Checkout startet die Feier bereits am entscheidenden
+Treffer. Unter den passenden Checkout-/Runden-/Satz-/Spielregeln wird eine Regel und
+bei mehreren GIPHY-Bildern darin ein GIF zufällig gewählt. Der spätere Abschluss
+spielt dieselbe Feier nicht erneut ab. Anschließend zeigt ein Dialog den Rundensieger,
+Treffer je Feld und die Treffer-Heatmap dieser Runde für alle Mitspieler.
+
+**Nächste Runde starten** bestätigt den Checkout und beginnt die nächste Runde.
+Bei der letzten Runde heißt die Aktion **Spiel abschließen**. **Spiel beenden**
+bestätigt zuerst die gewonnene Runde und verlässt anschließend die Partie.
+**Treffer prüfen / korrigieren** schließt die Übersicht für eine Korrektur; über
+**Rundenübersicht öffnen** beziehungsweise Weiter geht es zurück. Countdown und
+Herausziehen der Darts starten nach einem Checkout keine Runde eigenständig.
+Die Heatmap verwendet gemessene beziehungsweise bestätigte Bildpositionen;
+Feldkorrekturen ohne markierte Spitze werden in der Feldverteilung gezählt.
+
+## Eigene Bildsammlung über direkten LAN-Zugriff
+
+Eine lokale Spielanzeige kann mit ihrem privaten Fortsetzen-Nachweis und ihrer
+HTTP-only Anzeige-Identität die eigene Sammlung freigeben. Die Freigabe bleibt im
+privaten App-Datenverzeichnis gespeichert, damit Sammelsessions auch nach dem Spiel
+und nach einem Neustart weiter bedienbar sind. Andere Anzeigen, Zuschauer und reine
+Kamerageräte erhalten dadurch keinen Zugriff auf diese Sammlung. Allgemeine
+Einstellungen, Importe, Serversteuerung und Operatorrechte bleiben separat geschützt.
+Das ersetzt keine fehlende Medienfreigabe der Kamera. Originalfotos, ursprüngliche
+Vorhersagen und mitgelieferte Modelle werden durch diese Änderung nicht ersetzt.

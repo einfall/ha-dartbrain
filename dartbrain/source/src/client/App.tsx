@@ -1,3 +1,4 @@
+import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import {useCameraControl} from './hooks/useCameraControl';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
 import {RemoteCameraPanel} from './components/RemoteCameraPanel';
@@ -313,6 +314,19 @@ export function App() {
   const narrowHeader = useMediaQuery('(max-width: 26rem)');
   const showVisitHistory = !isSpectator && visibleMatch?.settings.mode === 'x01' && visibleMatch.status === 'in_progress';
   const confirmExit = !!visibleMatch?.localMatch && visibleMatch.status === 'in_progress' && !isSpectator;
+  const [checkoutEffectComplete, setCheckoutEffectComplete] = useState<string | null>(null);
+  const [reviewedCheckout, setReviewedCheckout] = useState<string | null>(null);
+  const checkout = visibleMatch && !isSpectator && ownPlayerIds.includes(view?.checkout?.winnerId ?? '') ? view?.checkout : undefined;
+  const finishAfterCheckout = useRef<{ matchId: string; leg: number } | null>(null);
+  useEffect(() => { if (error || !connected) finishAfterCheckout.current = null; }, [error, connected]);
+  useEffect(() => {
+    const requested = finishAfterCheckout.current;
+    if (!requested || !match || match.id !== requested.matchId || match.legs.length < requested.leg) return;
+    finishAfterCheckout.current = null;
+    leaveWithCamera();
+    navigate('/', { replace: true });
+  }, [match, navigate]);
+
   const leaveVisibleMatch = () => {
     setExitMatchId(null);
     leaveWithCamera();
@@ -456,7 +470,8 @@ export function App() {
         onStraightenVideoChange={(next) => setStraightenVideo(saveStraightenVideo(next))}
       />
       <HitEffects matchId={visibleMatch?.id ?? null} ownPlayerIds={isSpectator ? [] : ownPlayerIds}
-        connectionGeneration={connectionGeneration} boardHost={boardEffectHost} />
+        connectionGeneration={connectionGeneration} boardHost={boardEffectHost} checkout={checkout}
+        onCheckoutComplete={setCheckoutEffectComplete} />
       <AppShell.Main>
       {ipadEnabled && <IpadCameraPanel
         identity={integrated.identity}
@@ -470,6 +485,9 @@ export function App() {
         error={secure ? integrated.error : 'Öffne die lokale HTTPS-Adresse deines DartBrain-Servers, damit Safari auf die Kamera zugreifen kann.'}
         onStop={stopIpadCamera}
       />}
+      {checkout && reviewedCheckout === checkout.key && <Group p="xs" justify="center">
+        <Button onClick={() => setReviewedCheckout(null)}>Rundenübersicht öffnen</Button>
+      </Group>}
       <Routes>
         <Route path="/" element={
           <HomePage
@@ -559,7 +577,7 @@ export function App() {
             onCloseVisitHistory={() => setVisitHistoryMatchId(null)}
             dismissError={dismissError}
             undoDart={undoDart}
-            submitVisit={submitVisit}
+            submitVisit={view?.checkout ? () => setReviewedCheckout(null) : submitVisit}
             submitPending={submitPending}
             onVoteRematch={voteRematch}
             evidence={evidenceImages}
@@ -622,6 +640,10 @@ export function App() {
           </Group>
         </Stack>
       </Modal>}
+      {checkout && visibleMatch && checkoutEffectComplete === checkout.key && reviewedCheckout !== checkout.key &&
+        <CheckoutRoundDialog match={visibleMatch} checkout={checkout} pending={submitPending || !connected}
+          onReview={() => setReviewedCheckout(checkout.key)} onNext={submitVisit}
+          onEnd={() => { finishAfterCheckout.current = { matchId: visibleMatch.id, leg: checkout.leg }; submitVisit(); }} />}
       {confirmExit && exitMatchId === visibleMatch.id && (
         <Modal opened centered title="Spiel beenden?" onClose={() => setExitMatchId(null)} closeButtonProps={{ 'aria-label': 'Schließen' }}>
           <Stack>
@@ -741,7 +763,7 @@ function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, sta
     <>
       {!connected && <Alert color="yellow" role="status">Verbindung unterbrochen. Die Partie wird fortgesetzt, sobald der Server wieder erreichbar ist.</Alert>}
       {error && <Alert color="orange" withCloseButton closeButtonLabel="Meldung schließen" onClose={dismissError}>{error}</Alert>}
-      <div inert={!connected}>
+      <div inert={!connected} data-pending-checkout={view?.checkout ? 'true' : undefined}>
         <MatchScreen
           key={match.id}
           cameraPicker={cameraPicker}

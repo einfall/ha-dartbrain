@@ -18,10 +18,11 @@ async function body(req:IncomingMessage):Promise<Record<string,unknown>> {
 }
 const json=(res:ServerResponse,value:unknown)=>{res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 
-/** Called only after the existing operator / explicitly trusted-browser gate. */
+/** Called after operator, trusted-browser or board-bound playing-display authorization. */
 export async function handleCollectionApi(req:IncomingMessage,res:ServerResponse,path:string,url:URL):Promise<boolean> {
   if(!/^\/training\/(status|sessions|images|datasets|capture)(?:\/|$)/.test(path))return false;
   if(!isWebSocketOriginAllowed(req,CONFIG.server.allowedOrigins))throw new InputError('Ursprung der Anfrage nicht erlaubt.',403);
+  if(req.method!=='GET'&&req.headers['content-type']?.split(';')[0].trim()!=='application/json')throw new InputError('JSON-Anfrage erwartet.',415);
   const board=ensureBoardKey(req,res);
   const parts=path.split('/').filter(Boolean);
   if(parts.slice(2).some(p=>!/^[A-Za-z0-9_-]{1,120}$/.test(p)))throw new InputError('Ungültige Sammlung-ID.');

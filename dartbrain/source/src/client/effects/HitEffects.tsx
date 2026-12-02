@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EffectSettings } from '../../shared/dartEffects';
 import type { DartHitEvent } from '../../shared/dartEvents';
+import type { PendingCheckout } from '../../shared/types';
 import type { GameEvent } from '../../shared/gameEvents';
 import { effectDisplay, playPreference, usePlayPreference } from '../lib/playPreferences';
 import type { ServerMessage } from '../../shared/protocol';
 import {
   effectAudioState, effectEvents, effectRefresh, effectSoundEnabled,
-  matchEffect, playEffect, refreshEffectSettings, unlockEffectSound,
+  gameEffect, matchEffect, playEffect, refreshEffectSettings, unlockEffectSound,
 } from './playback';
 
 const hitEvent = 'live-hit';
@@ -26,9 +27,11 @@ interface Props {
   ownPlayerIds: readonly string[];
   connectionGeneration: number;
   boardHost: HTMLDivElement;
+  checkout?: PendingCheckout;
+  onCheckoutComplete?: (key: string) => void;
 }
 
-export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardHost }: Props) {
+export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardHost, checkout, onCheckoutComplete }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const owners = useRef(ownPlayerIds);
   owners.current = ownPlayerIds;
@@ -38,6 +41,11 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
   const [enabledSound, setEnabledSound] = useState(effectSoundEnabled);
   const [unlockFailed, setUnlockFailed] = useState(false);
   const masterEnabled = usePlayPreference('effects');
+  const celebrated = useRef(new Set<string>());
+  const rounds = useRef(new Set<string>());
+  const seenHits = useRef(new Set<string>());
+  const complete = useRef(onCheckoutComplete);
+  complete.current = onCheckoutComplete;
 
   useEffect(() => {
     let request: AbortController | undefined;
@@ -86,10 +94,33 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
   useEffect(() => {
     const page = new AbortController();
     let queue = Promise.resolve();
-    const seen = new Set<string>();
+    const seen = seenHits.current;
+    if (checkout && matchId && owners.current.includes(checkout.winnerId)) {
+      rounds.current.add(`${matchId}/${checkout.leg}`);
+      if (rounds.current.size > 128) rounds.current.delete(rounds.current.values().next().value!);
+      if (celebrated.current.has(checkout.key)) complete.current?.(checkout.key);
+      else {
+        celebrated.current.add(checkout.key);
+        if (celebrated.current.size > 128) celebrated.current.delete(celebrated.current.values().next().value!);
+        queue = queue.then(async () => {
+          if (!playPreference('effects')) return;
+          await pendingSettings.current;
+          if (page.signal.aborted || !host.current) return;
+          const triggers = ['checkout', 'leg_won', ...(checkout.setFinished ? ['set_won'] : []), ...(checkout.matchFinished ? ['match_won'] : [])];
+          const rule = gameEffect(config.current.rules, triggers) ?? matchEffect(config.current.rules, checkout.label, checkout.points);
+          if (rule) {
+            const inBoard = effectDisplay() === 'board';
+            await playEffect(inBoard ? boardHost : host.current, rule, config.current.giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
+          }
+        }).catch(() => {}).finally(() => { if (!page.signal.aborted) complete.current?.(checkout.key); });
+      }
+    }
     const live = (event: Event) => {
       const hit = (event as CustomEvent<DartHitEvent | GameEvent>).detail;
       if (!playPreference('effects') || hit.match_id !== matchId || !owners.current.includes(hit.player_id)) return;
+      if (hit.event_type === 'dart_hit' && hit.checkout) return;
+      if (hit.event_type !== 'dart_hit' && hit.leg && rounds.current.has(`${hit.match_id}/${hit.leg}`)
+        && ['leg_won', 'set_won', 'match_won'].includes(hit.event_type)) return;
       if (hit.event_type === 'dart_hit') {
         if (seen.has(hit.dart_id)) return;
         seen.add(hit.dart_id);
@@ -103,13 +134,10 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
         if (page.signal.aborted || !host.current) return;
         const triggers = hit.event_type === 'leg_won' && hit.reason === 'checkout'
           ? ['checkout', 'leg_won'] : [hit.event_type];
-        const matched = hit.event_type === 'dart_hit' ? [matchEffect(rules, hit.label, hit.points)]
-          : triggers.map(trigger => rules.find(rule => rule.enabled !== false && rule.match.kind === 'game' && rule.match.value === trigger));
-        for (const rule of matched) {
-          if (!rule || page.signal.aborted || !host.current) continue;
-          const inBoard = effectDisplay() === 'board';
-          await playEffect(inBoard ? boardHost : host.current, rule, giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
-        }
+        const rule = hit.event_type === 'dart_hit' ? matchEffect(rules, hit.label, hit.points) : gameEffect(rules, triggers);
+        if (!rule || page.signal.aborted || !host.current) return;
+        const inBoard = effectDisplay() === 'board';
+        await playEffect(inBoard ? boardHost : host.current, rule, giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
       }).catch(() => {});
     };
     const audioState = () => setEnabledSound(effectSoundEnabled());
@@ -120,7 +148,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
       effectEvents.removeEventListener(hitEvent, live);
       effectEvents.removeEventListener(effectAudioState, audioState);
     };
-  }, [matchId, boardHost]);
+  }, [matchId, boardHost, checkout?.key, ownPlayerIds.length]);
 
   return createPortal(<>
     <div ref={host} />

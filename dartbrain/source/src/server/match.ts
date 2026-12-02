@@ -4,7 +4,7 @@
 // play-through of the game mode — as well as whose visit it is and the lifecycle. It holds a dart in
 // the current visit and asks the mode what that means; it never interprets one itself.
 
-import type { CurrentVisit, DartThrow, MatchState, ModePanel, ModeView, Visit } from '../shared/types';
+import type { CurrentVisit, DartThrow, MatchState, ModePanel, ModeView, Visit, PendingCheckout } from '../shared/types';
 import { boardCount } from '../shared/types';
 import { matchWinnerOf, standingsOf, starterIndex, turnKeyOf, MAX_VISITS_PER_LEG } from '../shared/matchFormat';
 import { dartSlotVersion, type DartSlotTarget } from '../shared/visitEdits';
@@ -308,7 +308,8 @@ export function meshEligible(match: MatchState): boolean {
 export function viewOf(match: MatchState): ModeView {
   const mode = getMode(match.settings.mode);
   if (!mode) return { headline: '', playerScores: {}, visitTotal: '', dartsPerVisit: 0, history: [] };
-  return mode.view(legContext(match));
+  const checkout = pendingCheckout(match);
+  return { ...mode.view(legContext(match)), ...(checkout && { checkout }) };
 }
 
 /**
@@ -319,4 +320,25 @@ export function viewOf(match: MatchState): ModeView {
  */
 export function panelOf(match: MatchState): ModePanel | undefined {
   return getMode(match.settings.mode)?.panel?.(match);
+}
+
+
+/** A local checkout is announced immediately but remains editable until the player starts the next round. */
+export function pendingCheckout(match: MatchState): PendingCheckout | undefined {
+  if (!match.localMatch || match.status !== 'in_progress' || match.settings.mode !== 'x01' || !match.currentVisit?.locked) return;
+  const mode = getMode(match.settings.mode);
+  if (!mode) return;
+  const { visit, legWinnerId } = finalizeMatchVisit(mode, match);
+  if (!legWinnerId || visit.voided) return;
+  const next = submitVisitToMatch(match);
+  if (!next.success) return;
+  const dart = visit.darts.at(-1);
+  if (!dart) return;
+  return {
+    key: `${match.id}/${match.legs.length + 1}/${match.currentVisit.id}/${match.currentVisit.darts.map(d => `${d.id}:${d.score.label}`).join(',')}`,
+    leg: match.legs.length + 1, winnerId: legWinnerId, winningDartId: dart.id,
+    label: dart.score.label, points: dart.score.points, visit,
+    matchFinished: next.match.status === 'finished',
+    setFinished: standingsOf(next.match.legs, next.match.settings).setsPlayed > standingsOf(match.legs, match.settings).setsPlayed,
+  };
 }

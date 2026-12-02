@@ -231,18 +231,17 @@ export async function clickD12(page: Page) {
 
 /** Submit the current visit. */
 export async function submitVisit(page: Page) {
-  const submit = page.getByRole('button', { name: 'Weiter', exact: true });
-  await expect(submit).toBeEnabled({ timeout: 5000 });
-
-  // The visit is committed on the server, and everything after this reads state that comes back
-  // from it. This used to be a flat 300ms, which is a guess at a round trip rather than a wait for
-  // one: when it ran long the next press landed on the turn before, and the failure surfaced
-  // somewhere else entirely as a dart on the wrong player or a leg that never ended.
   const before = await visitState(page);
-  await submit.click();
-  await expect
-    .poll(() => visitState(page), { message: 'the visit was submitted but nothing moved on' })
-    .not.toBe(before);
+  if (await page.locator('[data-pending-checkout="true"]').count()) {
+    const round = page.getByRole('dialog', { name: /Die Runde hat .* gewonnen!/ });
+    await expect(round).toBeVisible({ timeout: 15000 });
+    await round.getByRole('button', { name: /^(Nächste Runde starten|Spiel abschließen)$/ }).click();
+  } else {
+    const submit = page.getByRole('button', { name: 'Weiter', exact: true });
+    await expect(submit).toBeEnabled({ timeout: 5000 });
+    await submit.click();
+  }
+  await expect.poll(() => visitState(page), { message: 'the visit was submitted but nothing moved on' }).not.toBe(before);
 }
 
 /** Verify a dart label is visible in the current darts row. */

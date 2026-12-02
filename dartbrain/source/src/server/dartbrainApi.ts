@@ -17,6 +17,7 @@ import { isWebSocketOriginAllowed } from './websocketOrigin';
 import { CONFIG } from './config';
 import { displayNames, renameDisplay } from './displayNames';
 import { ensureBoardKey } from './dartbrainBoard';
+import { isCollectionController } from './collectionAccess';
 import { isTrustedSettingsBrowser } from './settingsPeers';
 import { ASSET_PREFIX, InputError, MAX_ASSET_BYTES, mediaKind, serveEffectAsset, storeEffectAsset } from './effectAssets';
 import { importEffectAsset, readLimited } from './effectImport';
@@ -188,6 +189,10 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
       const settings = readEffects();
       json(res, 200, settings, tag(settings));
       return true;
+    }
+    const collectionRoute = /^\/training\/(status|sessions|images|datasets|capture)(?:\/|$)/.test(path);
+    if (collectionRoute && isCollectionController(req)) {
+      if (await handleCollectionApi(req, res, path, url)) return true;
     }
     if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
       throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);

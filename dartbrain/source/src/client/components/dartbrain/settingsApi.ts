@@ -1,3 +1,4 @@
+import { loadReconnectInfo } from '../../lib/ws';
 const PREFIX = '/api/dartbrain';
 
 export class SettingsError extends Error {
@@ -7,8 +8,12 @@ export class SettingsError extends Error {
 }
 
 export async function settingsRequest<T>(route: string, options: RequestInit = {}) {
+  const headers = new Headers(options.headers);
+  // The seat is sent only to this display's collection API, never to external media or general settings.
+  const seat = route.startsWith('/training/') ? loadReconnectInfo() : null;
+  if (seat?.matchId) { headers.set('X-DartBrain-Match', seat.matchId); headers.set('X-DartBrain-Seat', seat.token); }
   const response = await fetch(PREFIX + route, {
-    ...options, cache: 'no-store', credentials: 'same-origin',
+    ...options, headers, cache: 'no-store', credentials: 'same-origin',
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

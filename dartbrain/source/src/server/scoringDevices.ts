@@ -1,3 +1,4 @@
+import { pendingCheckout } from './match';
 import { logMatchMutation, logSessionEvent, sessionLoggingEnabled } from './sessionLog';
 import { sanitizeSessionDiagnostic } from '../shared/sessionDiagnostics';
 import { validCameraControlAction,validCameraControlSnapshot } from '../shared/cameraControl';
@@ -330,8 +331,9 @@ export function commitScoredMatch(match: MatchState, edit?: 'correction' | 'undo
   };
   for (const hit of addedDartHits(previous, match)) {
     if (hit.source === 'manual') cameraScoringDiagnostic('score.manual-dart', { dartId: hit.dart_id, dart: hit.dart_number, score: hit.label, points: hit.points });
-    publishDartEvent(hit, boardKeyFor(hit.player_id));
-    broadcastToMatch(match.id, { type: 'dart_hit', hit });
+    const checkoutHit = pendingCheckout(match)?.winningDartId === hit.dart_id ? { ...hit, checkout: true as const } : hit;
+    publishDartEvent(checkoutHit, boardKeyFor(hit.player_id));
+    broadcastToMatch(match.id, { type: 'dart_hit', hit: checkoutHit });
   }
   const visit = finalizedVisitEvent(previous, match);
   if (visit) {
@@ -345,11 +347,11 @@ export function commitScoredMatch(match: MatchState, edit?: 'correction' | 'undo
       if (winner) {
         publishGameEvent(match, mqttBoard, 'leg_won', winner, { leg: visit.leg_number, ...(visit.mode === 'x01' && { reason: 'checkout' }) });
         if (updated.standings.setsPlayed > standingsOf(previous.legs, previous.settings).setsPlayed) {
-          publishGameEvent(match, mqttBoard, 'set_won', winner, { set: updated.standings.setsPlayed });
+          publishGameEvent(match, mqttBoard, 'set_won', winner, { set: updated.standings.setsPlayed, leg: visit.leg_number });
         }
       }
     }
-    if (visit.match_finished && match.winnerId) publishGameEvent(match, mqttBoard, 'match_won', match.winnerId);
+    if (visit.match_finished && match.winnerId) publishGameEvent(match, mqttBoard, 'match_won', match.winnerId, { leg: visit.leg_number });
   }
   const current = match.players[match.currentPlayerIndex];
   if (match.status === 'in_progress' && current && current.id !== previous.players[previous.currentPlayerIndex]?.id) {

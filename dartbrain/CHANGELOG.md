@@ -1,3 +1,9 @@
+## 1.6.0
+
+- Checkout startet sofort genau eine zufällig gewählte passende Treffer-/Rundenregel und daraus genau ein GIF. Runden-, Satz- und Spielereignisse wiederholen denselben Checkout-Effekt nicht beim Weitergehen.
+- Nach dem Effekt erscheint die Rundenübersicht mit Sieger, Trefferfeldern und Heatmap. Nächste Runde startet erst auf ausdrückliche Auswahl; Treffer bleiben vorher korrigierbar.
+- Spielberechtigte lokale Anzeigen können ihre eigene Bildsammlung auch beim direkten LAN-Zugriff verwalten. Die Freigabe ist an die private Anzeige-Identität gebunden und erweitert keine allgemeinen Administrationsrechte.
+
 ## 1.5.3
 
 - Hauptmenü: Spiel beenden neben Fortsetzen/Beobachten, auch für laufende lokale Partien anderer Anzeigen, mit benanntem Bestätigungsdialog.

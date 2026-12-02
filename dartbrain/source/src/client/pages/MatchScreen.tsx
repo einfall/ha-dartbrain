@@ -314,7 +314,7 @@ export function MatchScreen({
             slots={reviewed ? visibleDarts.map(dart => dart.score.label === 'miss' ? '0' : dart.score.label) : view.slots}
             visitTotal={reviewed ? String(visitPoints(reviewed.visit)) : view.visitTotal}
             averages={reviewed ? undefined : averages}
-            autoAdvance={autoAdvance && x01 && !reviewed && !visitHistoryOpen}
+            autoAdvance={autoAdvance && x01 && !view.checkout && !reviewed && !visitHistoryOpen}
             playerName={visitPlayer?.name}
             navigation={navigation}
             visitId={reviewed ? undefined : match.currentVisit?.id}
