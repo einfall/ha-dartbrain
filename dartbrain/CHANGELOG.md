@@ -1,3 +1,8 @@
+## 1.6.4
+
+- Externe Handykameras erhalten den Leerprüfzustand ihres eigenen Boards und prüfen nach Weiter erneut, auch ohne Bewegung oder aktivierte regelmäßige Scheibenprüfung. Frische Nichtleermeldungen widerrufen ältere Leermeldungen; alle aktiven Kameras bleiben erforderlich.
+- Private Kameravorschau in den Einstellungen zusätzlich über den eigenen Steuerkanal: aktuelle, größenbegrenzte JPEG-Bilder auch ohne VideoEncoder oder bei fehlendem WebRTC-Livebild. Veraltete/fehlende Bilder werden kenntlich gemacht; Kalibrierung zeigt das zugehörige Standbild. Keine Erweiterung fremder Kamera- oder Medienrechte.
+
 ## 1.6.3
 
 - Siegerübersicht mit Pokal und Gewinnername, auswählbaren Profil-Tabs mit Avatar und Restpunkten. Nur Heatmap und Feldzählung des gewählten Spielers für diese Runde, ohne Trefferverteilungsdiagramm.

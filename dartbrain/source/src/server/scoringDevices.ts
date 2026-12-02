@@ -163,6 +163,7 @@ function publishScorerState(deviceId: string): void {
     loggingEnabled: sessionLoggingEnabled(),
     status: owner ? 'active' : 'waiting',
     scoring: target !== null,
+    awaitingBoardClear: Boolean(target && target.match.cameraBoardsAwaitingClear?.includes(target.ownerPlayerIds[0])),
     ...(target && trainingEnabledFor(target.match, ownerBoardKey(deviceId)) && { training: true as const }),
     scoringContextId: target ? scoringContextId(target.match.id, target.ownerPlayerIds[0] ?? null) : null,
     cameras: owner ? activeCameras(owner).length : 0,

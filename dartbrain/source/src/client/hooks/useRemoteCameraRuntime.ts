@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState} from 'react';
 import type { CameraControlAction,CameraControlSnapshot } from '../../shared/cameraControl';
-import {validCameraControlAction} from '../../shared/cameraControl';
+import {MAX_CAMERA_STATE_BYTES,validCameraControlAction} from '../../shared/cameraControl';
 import type {Point2D,Keypoint} from '../../shared/vision/types';
 import type {useVisionRuntime} from './useVisionRuntime';
 import {CameraRemoteBridge} from '../lib/cameraRemoteBridge';
 import {computeDistortionCorrectedSpider} from '../vision/lensGeometry';
 import {sliderValueToLensK1} from '../../shared/vision/lensDistortion';
-import {MAX_DIGITAL_ZOOM} from '../vision/frame';
+import {getCenterSquareCrop,MAX_DIGITAL_ZOOM} from '../vision/frame';
 import {loadSettings} from '../lib/scorerStorage';
+import {waitForFreshCameraFrame} from '../vision/camera';
 
 type Vision=ReturnType<typeof useVisionRuntime>;
 const rounded=(n:number)=>Math.round(n*10000)/10000;
@@ -40,6 +41,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
  useEffect(()=>{
   if(!bridge)return;
   let lease:ReturnType<typeof setTimeout>|undefined;
+  let previewLease:ReturnType<typeof setTimeout>|undefined;
   const matches=(active:NonNullable<typeof calibration.current>)=>active.runtime.camera.active&&active.runtime.camera.label===active.cameraLabel&&active.runtime.camera.settings.deviceId===active.cameraDeviceId&&active.runtime.modelKey===active.model&&active.runtime.digitalZoom===active.zoom;
   const cancel=()=>{
    clearTimeout(lease);
@@ -79,6 +81,32 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    if(!validCameraControlAction(action))throw new Error('Ungültige Kameraeinstellung.');
    const v=current.current,r=v.runtimeRef.current;if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
    if(action.kind==='read'){renewLease();await v.listCameras(false);return snapshot();}
+   if(action.kind==='preview'){
+    renewLease();
+    const state=snapshot();
+    if(!r.camera.active)return {...state,previewError:'Die ausgewählte Kamera ist ausgeschaltet.'};
+    try{
+     const video=v.videoElement();if(!video)throw new Error('Das Kamerabild fehlt.');
+     const stream=video.srcObject;
+     if(!calibration.current)await waitForFreshCameraFrame(video);
+     ensureCurrent();
+     if(video.srcObject!==stream||!r.camera.active)throw new Error('Die Kameraverbindung hat sich geändert.');
+     const canvas=document.createElement('canvas');let image:string|undefined;
+     // Stay below the existing 16-KiB WebSocket limit, including calibration and names.
+     for(const [size,quality] of [[256,.6],[224,.48],[192,.4],[128,.35],[96,.3]]){
+      canvas.width=canvas.height=size;
+      const context=canvas.getContext('2d')!;
+      if(calibration.current){if(!r.drawInputFrame(context,size))throw new Error('Kein aktuelles Kalibrierungsbild verfügbar.');}
+      else{const crop=getCenterSquareCrop(video,r.digitalZoom);context.drawImage(video,crop.cropX,crop.cropY,crop.cropSize,crop.cropSize,0,0,size,size);}
+      const candidate=canvas.toDataURL('image/jpeg',quality);
+      if(candidate.length<=10000&&new TextEncoder().encode(JSON.stringify({...state,previewFrame:{image:candidate,capturedAt:Date.now()}})).length<=MAX_CAMERA_STATE_BYTES){image=candidate;break;}
+     }
+     if(!image)throw new Error('Die private Vorschau ist zu groß.');
+     bridge.setControlPreview(true);clearTimeout(previewLease);
+     previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
+     return {...state,previewFrame:{image,capturedAt:Date.now()}};
+    }catch(error){ensureCurrent();return {...state,previewError:error instanceof Error?error.message:'Die Kamera liefert kein aktuelles Bild.'};}
+   }
    if(action.kind==='calibration_cancel'){cancel();return snapshot();}
    if(!bridge.preview)throw new Error('Öffne zuerst die private Livevorschau dieser Kamera.');
    if(!r.camera.active)throw new Error('Starte zuerst die ausgewählte Kamera.');
@@ -107,7 +135,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    renewLease();return snapshot();
   };
   bridge.register(handle,cancel,active=>current.current.runtimeRef.current?.setOwnerPreview(active));
-  return ()=>{bridge.register(null,null);cancel();};
+  return ()=>{clearTimeout(previewLease);bridge.setControlPreview(false);bridge.register(null,null);cancel();};
  },[bridge]);
  return {calibrating,calibrationCanvas};
 }

@@ -483,6 +483,9 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       // and one usable frame can still miss a dart. Wait for two valid, agreeing empty frames.
       if (waitingForClear && tips.length) {
         periodicReports.clearCandidate();
+        // Refresh this camera's non-empty state too. A previous empty report must not
+        // remain latched while another camera is still confirming the cleared board.
+        onTips(tips, frameId ?? undefined, scanId);
         return decision('darts-still-on-board', tips);
       }
       // A normal scan reports immediately. An extra quiet-board scan needs a second agreeing

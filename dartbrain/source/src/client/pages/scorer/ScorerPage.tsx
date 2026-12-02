@@ -43,6 +43,7 @@ interface ScorerPageProps {
   status: ScorerLinkStatus;
   /** A match is running that this device feeds. What its power management turns on. */
   scoring: boolean;
+  awaitingBoardClear?: boolean;
   /** Whether a fresh active state starts a new context or resumes the one lost with the socket. */
   activation: ScoringActivation | null;
   /** The owner's last instruction, numbered so a repeat is not mistaken for a re-render. */
@@ -91,6 +92,7 @@ export function ScorerPage({
   remoteCamera,
   status,
   scoring,
+  awaitingBoardClear = false,
   activation,
   command,
   onStandbyChange,
@@ -120,6 +122,8 @@ export function ScorerPage({
   }, [onTips]);
 
   const vision = useVisionRuntime({ onTips: onTipsWithMeter, onCameraActive, trainingFrames });
+
+  useEffect(() => { vision.runtimeRef.current?.setAwaitingBoardClear(scoring && awaitingBoardClear); }, [scoring, awaitingBoardClear, vision.ready, vision.runtimeRef]);
 
   const {calibrating:remoteCalibrating}=useRemoteCameraRuntime(vision,remoteCamera);
   // Expose the still-request callback for the parent.
@@ -374,6 +378,7 @@ function InsecureContextHint() {
 interface StatusBadgeProps {
   status: ScorerLinkStatus;
   scoring: boolean;
+  awaitingBoardClear?: boolean;
   stage: PowerStage;
 }
 

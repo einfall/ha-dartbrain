@@ -322,3 +322,26 @@ Aufnahmen werden dadurch nicht verändert. Die zugehörige Trainingsmarkierung w
 als ausgeschlossen gespeichert; Originalbilder, Vorhersagen und bereits gesicherte
 Datensatzversionen werden nicht gelöscht. Veraltete oder fremde Löschanfragen werden
 abgewiesen; eine wiederholte Anfrage kann keinen weiteren Wurf entfernen.
+
+
+## Zwei Kameras, Leerprüfung und private Vorschau (ab 1.6.4)
+
+Nach Weiter meldet der Server den Zustand der Leerprüfung auch den externen
+Handykameras desselben Boards. Jede aktive Kamera prüft mit aktuellen Bildern,
+bis die leere Scheibe bestätigt ist. Eine neue Meldung mit Spitzen widerruft die
+frühere Leermeldung dieser Kamera. Kameras werden nicht allein wegen einer
+Wartezeit aus der Wertung entfernt; die Scheibe wird nicht ungeprüft freigegeben.
+
+Die Kameraeinstellungen laden zusätzlich eine private JPEG-Vorschau der
+gewählten Kamera etwa alle 1,5 Sekunden. Damit ist die Vorschau auch ohne
+VideoEncoder oder funktionierenden WebRTC-Videostream verfügbar. Die Bildgröße
+passt sich dem bestehenden 16-KiB-Nachrichtenlimit an. Private Bilder gehen nur
+an die zugeordnete Anzeige, bei freigegebenen Medien; sie werden nicht im
+Sitzungslog gespeichert. Nach ausbleibenden Antworten verschwindet die letzte
+Vorschau nach fünf Sekunden. Eine Kalibrierung zeigt ausdrücklich ein Standbild.
+Die Steuerfreigabe läuft ohne weitere Vorschauanfragen nach zwölf Sekunden aus.
+
+Nach diesem Update müssen bereits geöffnete Spiel- und Kameraseiten neu geladen
+werden, damit beide Geräte den neuen Ablauf verwenden. Wenn das Modell in einem
+aktuellen Bild einer tatsächlich leeren Scheibe weiterhin Spitzen meldet, sind
+Bild, Blickwinkel und Kalibrierung zu prüfen; der Leerprüfschutz bleibt bestehen.

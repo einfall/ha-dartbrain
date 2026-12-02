@@ -549,6 +549,8 @@ export interface ScorerPairedMessage {
  */
 export interface ScorerStateMessage {
   type: 'scorer_state';
+  /** This physical board must be freshly confirmed empty by every active camera. */
+  awaitingBoardClear?: boolean;
   /** Persisted session logging flag; absent on older servers. */
   loggingEnabled?: boolean;
   status: 'unpaired' | 'waiting' | 'active';

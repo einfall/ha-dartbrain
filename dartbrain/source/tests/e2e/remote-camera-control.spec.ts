@@ -16,12 +16,12 @@ async function selectCamera(page:Page,name:string){
  if(name==='Grafik'){await expect(page.getByTestId('selected-camera-name')).toHaveCount(0);return;}
  await expect(page.getByTestId('selected-camera-name')).toHaveText(name);
 }
-async function openSettings(page:Page,name:string){
+async function openSettings(page:Page,name:string,allowFallback=false){
  await selectCamera(page,name);
  if(name===USB_LABEL){
   const preview=page.locator('[data-grid-item="board"] video');await expect(preview).toBeVisible();
   await expect.poll(()=>preview.evaluate((video:HTMLVideoElement)=>(video.srcObject as MediaStream|null)?.getVideoTracks().find(track=>track.readyState==='live')?.label)).toBe(USB);
- }else{
+ }else if(!allowFallback){
   const live=page.getByTestId('live-board-feed');await expect(live).toBeVisible({timeout:20000});
   await expect(live).toHaveAttribute('aria-label','Live board video: '+name);
   await expect.poll(()=>live.locator('canvas').evaluate((canvas:HTMLCanvasElement)=>canvas.width>1&&canvas.height>1&&canvas.getContext('2d')!.getImageData(0,0,1,1).data[3]>0)).toBe(true);
@@ -80,8 +80,16 @@ async function readLens(dialog:Locator,value:number){
  await dialog.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
  await expect(dialog.getByText('Gespeicherte Linsenkorrektur: '+value,{exact:true})).toBeVisible();
 }
-async function addPhone(browser:Browser,page:Page,baseURL:string,name:string){
+async function addPhone(browser:Browser,page:Page,baseURL:string,name:string,withoutEncoder=false){
  const context=await browser.newContext({baseURL,permissions:['camera']});
+ if(withoutEncoder)await context.addInitScript(()=>{
+  Object.defineProperty(globalThis,'VideoEncoder',{value:undefined,configurable:true});
+  const state=window as unknown as {__clearStates:Array<{waiting:boolean;cameras:number}>;__cameraBytes:number};state.__clearStates=[];state.__cameraBytes=0;
+  const Base=WebSocket;window.WebSocket=class extends Base{
+   constructor(url:string|URL,protocols?:string|string[]){super(url,protocols);this.addEventListener('message',event=>{try{const message=JSON.parse(event.data);if(message.type==='scorer_state')state.__clearStates.push({waiting:!!message.awaitingBoardClear,cameras:message.cameras});}catch{}});}
+   send(data:Parameters<WebSocket['send']>[0]){if(typeof data==='string'){try{if(JSON.parse(data).type==='camera_control_result')state.__cameraBytes=Math.max(state.__cameraBytes,new TextEncoder().encode(data).length);}catch{}}super.send(data);}
+  };
+ });
  await skipOnboarding(context);const phone=await context.newPage();
  await installFakeCamera(phone,SCENES);await phone.goto('/scorer?e2e=1');
  await page.getByRole('button',{name:/^Kameras/}).first().click();
@@ -223,4 +231,38 @@ test('recovers a paused inference video, verifies the empty board and refreshes 
  await dialog.screenshot({path:info.outputPath('fresh-calibration-still.png')});
  await dialog.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
  await closeSettings(dialog);
+});
+
+
+test('private iPhone settings work without VideoEncoder and both cameras must freshly confirm an empty board',async({browser,page,context,baseURL},info)=>{
+ test.setTimeout(180000);
+ await startUsbMatch(page,context);
+ const phone=await addPhone(browser,page,baseURL!,'iPhone ohne Encoder',true);
+ try{
+  const dialog=await openSettings(page,'iPhone ohne Encoder',true);
+  const photo=dialog.getByTestId('camera-settings-fallback');
+  await expect(photo).toBeVisible({timeout:15000});
+  await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);
+  expect(await phone.page.evaluate(()=>typeof VideoEncoder)).toBe('undefined');
+  await adjust(dialog,'Kamera-Zoom','ArrowRight',1.05);
+  await lens(dialog,1,phone.page,page);
+  await expect(photo).toBeVisible({timeout:15000});
+  await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);
+  await dialog.screenshot({path:info.outputPath('iphone-compatible-private-preview.png')});
+  expect(await phone.page.evaluate(()=>(window as unknown as {__cameraBytes:number}).__cameraBytes)).toBeLessThan(16*1024);
+  await closeSettings(dialog);
+  // The phone's ordinary quiet-board checks stay off. Awaiting-clear must reach it via scorer_state.
+  await phone.page.evaluate(()=>{const r=(window as unknown as {__scorer:{setPeriodicBoardChecks:(enabled:boolean)=>void;motion:{arm:()=>void}}}).__scorer;r.setPeriodicBoardChecks(false);r.motion.arm();});
+  await selectCamera(page,'Grafik');
+  // Enter a manual visit on an empty physical board, then require both cameras to re-check.
+  const board=page.getByTestId('dartboard');await expect(board).toHaveAttribute('data-can-throw','true');
+  const box=await board.boundingBox();if(!box)throw new Error('board missing');
+  await board.click({position:{x:box.width*.5,y:box.height*.35}});
+  await page.getByRole('button',{name:'Weiter',exact:true}).click();
+  await expect.poll(()=>phone.page.evaluate(()=>(window as unknown as {__clearStates:Array<{waiting:boolean;cameras:number}>}).__clearStates.some(s=>s.waiting&&s.cameras===2)),{timeout:10000}).toBe(true);
+  await expect.poll(()=>phone.page.evaluate(()=>{const states=(window as unknown as {__clearStates:Array<{waiting:boolean;cameras:number}>}).__clearStates;const start=states.findIndex(s=>s.waiting);return start>=0&&states.slice(start+1).some(s=>!s.waiting&&s.cameras===2);}),{timeout:20000}).toBe(true);
+  // A new physical dart must become scoreable again; neither camera is discarded from the quorum.
+  await showScene(phone.page,'darts');
+  await expect(page.locator('[data-visit-slot]').first()).not.toContainText('—',{timeout:30000});
+ }finally{await phone.context.close();}
 });

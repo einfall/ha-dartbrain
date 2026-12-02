@@ -74,7 +74,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
       mediaHandler.current?.(msg);
     }
   } });
-  useEffect(()=>{if(!link.connected||link.state?.status!=='active')remoteCamera.setPreview(false);else if(embedded)remoteCamera.setPreview(true);},[embedded,link.connected,link.state?.status,remoteCamera]);
+  useEffect(()=>{if(!link.connected||link.state?.status!=='active'){remoteCamera.setControlPreview(false);remoteCamera.setPreview(false);}else if(embedded)remoteCamera.setPreview(true);},[embedded,link.connected,link.state?.status,remoteCamera]);
   const trainingContext = link.connected && wantsMedia !== 'disabled' && link.state?.training && link.scoring
     ? link.state.scoringContextId : null;
   useEffect(() => {
@@ -143,6 +143,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
         remoteCamera={remoteCamera}
         status={link.status}
         scoring={link.scoring}
+        awaitingBoardClear={Boolean(link.state?.awaitingBoardClear)}
         activation={link.activation}
         command={link.command}
         onStandbyChange={setStandby}

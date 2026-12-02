@@ -116,6 +116,16 @@ describe('camera still warm-up', () => {
     expect(onTips).toHaveBeenCalledExactlyOnceWith([tip], undefined, undefined);
     await runtime.stop();
   });
+  it('revokes an earlier empty report when fresh tips reappear while waiting for the other camera', async () => {
+    const {runtime,onTips}=harness();await runtime.start('camera');runtime.setAwaitingBoardClear(true);
+    await runtime.infer();await runtime.infer();
+    expect(onTips).toHaveBeenLastCalledWith([],undefined,undefined);
+    const tip={x:500000,y:440000,confidence:.95};
+    mocks.processPredictions.mockReturnValueOnce({...boardFit,emptyBoardVerified:false,tips:[tip]});
+    await runtime.infer();
+    expect(onTips).toHaveBeenLastCalledWith([tip],undefined,undefined);
+    await runtime.stop();
+  });
   it('starts the preview before the background model and cancels a pending load on exit', async () => {
     let cancelLoad!: (error: Error) => void;
     const ready = new Promise<never>((_, reject) => { cancelLoad = reject; });

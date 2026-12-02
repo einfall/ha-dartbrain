@@ -11,6 +11,7 @@ export interface CameraSettingsPatch {
 }
 export type CameraControlAction =
   | { kind: 'read' }
+  | { kind: 'preview' }
   | { kind: 'settings'; patch: CameraSettingsPatch }
   | { kind: 'calibration_begin' }
   | { kind: 'calibration_capture' }
@@ -28,7 +29,11 @@ export interface CameraCalibrationState {
   radials: Point2D[][];
   keypoints: number[][];
 }
+export const MAX_CAMERA_STATE_BYTES = 14_000;
 export interface CameraControlSnapshot {
+  /** Bounded private JPEG fallback, independent of WebRTC and VideoEncoder. */
+  previewFrame?: { image: string; capturedAt: number };
+  previewError?: string;
   cameraLabel: string;
   cameraDeviceId: string;
   cameraActive: boolean;
@@ -60,16 +65,19 @@ export function validCameraControlAction(value:unknown):value is CameraControlAc
    key==='model'?v==='s_960'||v==='s_1280':typeof v==='string'&&v.length>0&&v.length<=256);
  }
  if(input.kind==='calibration_preview')return Object.keys(input).length===2&&finiteRange(input.value,-100,100);
- return Object.keys(input).length===1&&['read','calibration_begin','calibration_capture','calibration_commit','calibration_cancel'].includes(String(input.kind));
+ return Object.keys(input).length===1&&['read','preview','calibration_begin','calibration_capture','calibration_commit','calibration_cancel'].includes(String(input.kind));
 }
 
 /** Camera snapshots are device input too. Do not let a malformed result reach a UI component. */
 export function validCameraControlSnapshot(value:unknown):value is CameraControlSnapshot {
- if(!value||typeof value!=='object'||Array.isArray(value)||JSON.stringify(value).length>12000)return false;
+ if(!value||typeof value!=='object'||Array.isArray(value)||new TextEncoder().encode(JSON.stringify(value)).length>MAX_CAMERA_STATE_BYTES)return false;
  const s=value as CameraControlSnapshot;
  const string=(v:unknown,n=256)=>typeof v==='string'&&v.length<=n;
  if(!string(s.cameraLabel)||!string(s.cameraDeviceId)||typeof s.cameraActive!=='boolean'||!(s.cameraResolution===null||string(s.cameraResolution,64))||
   !Array.isArray(s.cameras)||s.cameras.length>32||!s.cameras.every(c=>c&&string(c.deviceId)&&string(c.label)))return false;
+ if(s.previewError!==undefined&&!string(s.previewError,250))return false;
+ const preview=s.previewFrame;
+ if(preview!==undefined&&(!preview||!finiteRange(preview.capturedAt,1,Number.MAX_SAFE_INTEGER)||!string(preview.image,10000)||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(preview.image)))return false;
  const settings=s.settings,caps=s.capabilities;
  if(!settings||!caps||!['s_960','s_1280'].includes(settings.model)||!finiteRange(settings.digitalZoom,1,4)||!finiteRange(settings.hardwareZoom,0,1000)||
   !finiteRange(settings.lens,-100,100)||!finiteRange(settings.boardThreshold,0,1)||!finiteRange(settings.tipThreshold,0,1)||typeof settings.periodicBoardChecks!=='boolean'||typeof settings.boardMask!=='boolean'||!finiteRange(caps.digitalZoomMax,1,4))return false;

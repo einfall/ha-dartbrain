@@ -1,7 +1,7 @@
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import type {WebSocket} from 'ws';
 import {registerClient,removeClient,handleMessage} from '../../src/server/wsHandler';
-import {resetDeviceRegistry} from '../../src/server/devices';
+import {resetDeviceRegistry,setDeviceMediaTier} from '../../src/server/devices';
 import {resetScoringSessions} from '../../src/server/scoring/store';
 import {releaseRateLimit} from '../../src/server/rateLimit';
 import {validCameraControlAction,validCameraControlSnapshot,type CameraControlSnapshot} from '../../src/shared/cameraControl';
@@ -82,4 +82,19 @@ it('cancels queued commands and late responses when a preview or connection is r
  await Promise.resolve();bridge.setPreview(false);finish(sample);
  await new Promise(resolve=>setTimeout(resolve,0));
  expect(handler).toHaveBeenCalledTimes(1);expect(send).not.toHaveBeenCalled();
+});
+
+it('relays a bounded private JPEG only to its owning display and rejects oversized or non-JPEG data',()=>{
+ const {owner,phone,deviceId}=pair();setDeviceMediaTier(deviceId,'video');
+ owner.send({type:'camera_control',deviceId,requestId:'private-frame',action:{kind:'preview'}});
+ const request=phone.last('camera_control_request')!;
+ expect(request.action).toEqual({kind:'preview'});
+ const state={...sample,previewFrame:{image:'data:image/jpeg;base64,YQ==',capturedAt:Date.now()}};
+ phone.send({type:'camera_control_result',requestId:request.requestId,state});
+ expect(owner.last('camera_control_state')!.state).toEqual(state);
+ expect(validCameraControlSnapshot({...state,previewFrame:{...state.previewFrame,image:'data:text/html;base64,YQ=='}})).toBe(false);
+ expect(validCameraControlSnapshot({...state,previewFrame:{...state.previewFrame,image:'data:image/jpeg;base64,'+'A'.repeat(16000)}})).toBe(false);
+ const setter=vi.fn(),bridge=new CameraRemoteBridge();bridge.register(null,null,setter);
+ bridge.setControlPreview(true);bridge.setPreview(false);expect(bridge.preview).toBe(true);
+ bridge.setControlPreview(false);expect(bridge.preview).toBe(false);
 });

@@ -5,12 +5,14 @@ import {createVideoFeedId} from '../../shared/media';
 export function useCameraControl(send:(message:object)=>void,connected:boolean,target:string|null){
   const [values,setValues]=useState<Record<string,{state?:CameraControlSnapshot;error?:string;busy:boolean}>>({});
   const queued=useRef(new Map<string,CameraControlAction[]>());
+  const targetRef=useRef(target);targetRef.current=target;
   const requestRef=useRef<(id:string,action:CameraControlAction)=>void>(()=>{});
   const pending=useRef(new Map<string,{deviceId:string;action:CameraControlAction;timer:ReturnType<typeof setTimeout>}>());
   const request=useCallback((deviceId:string,action:CameraControlAction)=>{
     if(!connected)return;
+    const reading=action.kind==='read'||action.kind==='preview';
     if([...pending.current.values()].some(p=>p.deviceId===deviceId)){
-      if(action.kind!=='read'){const items=action.kind==='calibration_cancel'?[]:queued.current.get(deviceId)??[];if(items.length<8){items.push(action);queued.current.set(deviceId,items);setValues(all=>({...all,[deviceId]:{...all[deviceId],busy:true}}));}}
+      if(!reading){const items=action.kind==='calibration_cancel'?[]:queued.current.get(deviceId)??[];if(items.length<8){items.push(action);queued.current.set(deviceId,items);setValues(all=>({...all,[deviceId]:{...all[deviceId],busy:true}}));}}
       return;
     }
     const requestId=createVideoFeedId();
@@ -19,7 +21,7 @@ export function useCameraControl(send:(message:object)=>void,connected:boolean,t
       setValues(all=>({...all,[deviceId]:{...all[deviceId],busy:false,error:'Die Kamera antwortet nicht. Verbindung und geöffnetes Kamerafenster prüfen.'}}));
     },12000);
     pending.current.set(requestId,{deviceId,action,timer});
-    setValues(all=>({...all,[deviceId]:{...all[deviceId],error:action.kind==='read'?all[deviceId]?.error:undefined,busy:action.kind!=='read'}}));
+    setValues(all=>({...all,[deviceId]:{...all[deviceId],error:reading?all[deviceId]?.error:undefined,busy:!reading}}));
     send({type:'camera_control',deviceId,requestId,action});
   },[send,connected]);
   requestRef.current=request;
@@ -28,14 +30,20 @@ export function useCameraControl(send:(message:object)=>void,connected:boolean,t
     const waiting=pending.current.get(message.requestId);
     if(!waiting||waiting.deviceId!==message.deviceId)return;
     clearTimeout(waiting.timer);pending.current.delete(message.requestId);
-    setValues(all=>({...all,[message.deviceId]:{state:message.state??all[message.deviceId]?.state,error:message.error,busy:false}}));
+    setValues(all=>{
+      const previous=all[message.deviceId]?.state;let state=message.state??previous;
+      if(state&&previous?.previewFrame&&!state.previewFrame&&!state.previewError&&
+        previous.cameraDeviceId===state.cameraDeviceId&&Boolean(previous.calibration?.active)===Boolean(state.calibration?.active)&&waiting.action.kind!=='calibration_capture')state={...state,previewFrame:previous.previewFrame};
+      return {...all,[message.deviceId]:{state,error:message.error,busy:false}};
+    });
     const next=queued.current.get(message.deviceId)?.shift();
     if(next)requestRef.current(message.deviceId,next);
+    else if(waiting.action.kind!=='read'&&waiting.action.kind!=='preview'&&targetRef.current===message.deviceId)requestRef.current(message.deviceId,{kind:'preview'});
   },[]);
   useEffect(()=>{
     if(!target||!connected)return;
-    request(target,{kind:'read'});
-    const timer=setInterval(()=>request(target,{kind:'read'}),2000);
+    request(target,{kind:'preview'});
+    const timer=setInterval(()=>request(target,{kind:'preview'}),1500);
     return()=>clearInterval(timer);
   },[target,connected,request]);
   useEffect(()=>{
