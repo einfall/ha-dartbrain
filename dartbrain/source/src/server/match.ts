@@ -114,7 +114,7 @@ export function visitAt(match: MatchState, leg: number, visit: number): Visit | 
 
 /** Recalculate the edited visit and later scoring in its leg using the mode's normal rules. */
 export function setX01DartSlot(
-  match: MatchState, target: DartSlotTarget, replacement: DartThrow,
+  match: MatchState, target: DartSlotTarget, replacement: DartThrow, remove = false,
 ): { success: true; match: MatchState; dart: DartThrow; original?: DartThrow } | Failure {
   const mode = activeMode(match);
   if (isFailure(mode)) return mode;
@@ -130,20 +130,21 @@ export function setX01DartSlot(
   }
   const darts = [...(archived ? archived.recordedDarts ?? archived.darts : open.darts)];
   const original = darts[target.slot];
-  if (target.expected !== dartSlotVersion(original) || (!archived && original && !original.unfilled)) {
+  if (target.expected !== dartSlotVersion(original) || (!remove && !archived && original && !original.unfilled) || (remove && (!original || original.unfilled))) {
     return { success: false, error: 'Dieser Dartplatz hat sich geändert. Öffne ihn erneut.' };
   }
-  const dart: DartThrow = { ...replacement, id: original?.id ?? crypto.randomUUID(),
+  const dart: DartThrow = remove ? original! : { ...replacement, id: original?.id ?? crypto.randomUUID(),
     ...(archived ? { corrected: true } : { enteredSlot: true }) };
-  if (original?.detection) dart.detection = {
+  if (!remove && original?.detection) dart.detection = {
     ...original.detection, originalTip: original.detection.originalTip ?? [original.x, original.y],
   };
   while (darts.length < target.slot) darts.push({ ...missedDart(), unfilled: true });
-  darts[target.slot] = dart;
+  if (remove) darts.splice(target.slot,1);
+  else darts[target.slot] = dart;
 
   if (target.kind === 'current') {
     const visit = { ...open, id: open.id ?? crypto.randomUUID() };
-    return { success: true, match: rejudgeVisit(mode, match, visit, darts), dart, original };
+    return { success: true, match: darts.length ? rejudgeVisit(mode, match, visit, darts) : {...match,currentVisit:undefined}, dart, original };
   }
 
   const leg = match.legs[target.leg];

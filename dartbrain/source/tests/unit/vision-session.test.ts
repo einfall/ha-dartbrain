@@ -67,6 +67,7 @@ function harness(overrides: Parameters<typeof makeMatch>[0] = {}, owner: string[
       session.addTips(deviceId, tips);
     },
     /** What a human pressing Submit in the UI does. */
+    confirmEmpty() {const next=session.confirmEmpty(match);if(next)match=next;return Boolean(next);},
     manualSubmit() {
       const result = submitVisitToMatch(match);
       if (result.success) match = session.afterManualSubmit(match, result.match);
@@ -476,4 +477,15 @@ describe('ScoringSession — verified empty at checkout confirmation', () => {
     expect(h.match.cameraBoardsAwaitingClear?.includes('p1')??false).toBe(nonempty);
     h.session.stop();
   });
+});
+
+it('explicit empty confirmation removes only its waiting flag, discards pending windows and suppresses known false tips',()=>{
+ const h=harness();h.see('cam-a',tip(T20));h.manualSubmit();
+ h.see('cam-a',tip(T20));
+ const points=h.match.visits;
+ expect(h.confirmEmpty()).toBe(true);expect(h.match.visits).toBe(points);
+ expect(h.match.cameraBoardsAwaitingClear).toEqual([]);
+ h.see('cam-a',tip(T20));expect(h.labels()).toEqual([]);
+ h.see('cam-a',tip(T20),tip(S1));expect(h.labels()).toEqual(['S1']);
+ expect(h.confirmEmpty()).toBe(false);h.session.stop();
 });

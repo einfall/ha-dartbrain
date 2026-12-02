@@ -276,3 +276,14 @@ describe('the global leg visit limit', () => {
     expect(pass(match).status).toBe('finished');
   });
 });
+
+it('removes a throw from recorded history and replays the following score',()=>{
+ let m=makeMatch();m=playVisit(m,'p1',['S20','T20','D20']);
+ const original=m.visits[0].darts[1];
+ const target={kind:'history' as const,matchId:m.id,leg:0,visit:0,slot:1,expected:dartSlotVersion(original)};
+ const result=setX01DartSlot(m,target,makeDart('miss'),true);expect(result.success).toBe(true);
+ if(!result.success)return;
+ expect(result.match.visits[0].recordedDarts!.map(d=>d.score.label)).toEqual(['S20','D20']);
+ expect(setX01DartSlot(result.match,target,makeDart('miss'),true).success).toBe(false);
+ expect(m.visits[0].darts).toHaveLength(3);
+});

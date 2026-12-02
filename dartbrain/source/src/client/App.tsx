@@ -116,6 +116,7 @@ export function App() {
     addDart,
     correctDart,
     setDartSlot,
+    confirmBoardEmpty,
     dismissError,
     undoDart,
     deleteDart,
@@ -577,6 +578,7 @@ export function App() {
             addDart={addDart}
             correctDart={correctDart}
             setDartSlot={setDartSlot}
+            confirmBoardEmpty={confirmBoardEmpty}
             visitHistoryOpen={Boolean(showVisitHistory && visitHistoryMatchId === visibleMatch?.id)}
             onCloseVisitHistory={() => setVisitHistoryMatchId(null)}
             dismissError={dismissError}
@@ -743,7 +745,8 @@ interface MatchWrapperProps {
   isSpectator: boolean;
   addDart: (dart: DartThrow) => void;
   correctDart: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
-  setDartSlot: (target: DartSlotTarget, dart: DartThrow) => void;
+  confirmBoardEmpty: (expectedTurn:string)=>void;
+  setDartSlot: (target: DartSlotTarget, dart: DartThrow | null) => void;
   visitHistoryOpen: boolean;
   onCloseVisitHistory: () => void;
   dismissError: () => void;
@@ -764,7 +767,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -790,6 +793,7 @@ function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connected, ma
           onDeleteDart={deleteDart}
           onCorrectDart={correctDart}
           onSetDartSlot={setDartSlot}
+          onConfirmBoardEmpty={confirmBoardEmpty}
           visitHistoryOpen={visitHistoryOpen}
           onCloseVisitHistory={onCloseVisitHistory}
           onUndoDart={undoDart}

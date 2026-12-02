@@ -5,7 +5,7 @@
 // to undo. A tip's camera key is its device id outright — every tip here
 // arrives from an authenticated scoring device, so there is no null case to defend against.
 
-import { THROW_WINDOW_DART_RADIUS, REPEAT_FILTER_RADIUS } from '../../shared/vision/constants';
+import { THROW_WINDOW_DART_RADIUS } from '../../shared/vision/constants';
 import type { DartPoint } from '../../shared/vision/types';
 
 /**
@@ -42,8 +42,7 @@ function distance(ax: number, ay: number, bx: number, by: number): number {
 
 /**
  * Inter-window step (runs first). Drops tips that are re-sightings of darts already tracked, and
- * attaches tips from a camera newly seeing a known dart onto that dart's record. Whatever survives
- * is assumed genuinely new — even if it lands close to an existing dart.
+ * attaches tips from a camera newly seeing a known dart onto that dart's record. Co-present tips are matched one-to-one so nearby distinct darts remain separate.
  *
  * Tips are processed confidence-first so the strongest observation wins any attach race. The input
  * array is not mutated.
@@ -56,39 +55,30 @@ export function filterKnownTips(
   const next: TrackedDart[] = tracked.map((d) => ({ ...d, observations: [...d.observations] }));
   const survivors: DartPoint[] = [];
 
-  const sorted = [...tips].sort((a, b) => b.confidence - a.confidence);
-
-  for (const tip of sorted) {
-    // Same-camera repeat: this camera already saw this dart → drop.
-    const isRepeat = next.some((d) =>
-      d.observations.some(
-        (o) => o.deviceId === tip.deviceId && distance(tip.x, tip.y, o.x, o.y) < REPEAT_FILTER_RADIUS,
-      ),
-    );
-    if (isRepeat) {
-      onKnown?.(tip, 'same-camera-repeat');
-      continue;
-    }
-
-    // Cross-camera attach: a camera that has not observed a known dart, landing near it, is seeing
-    // that known dart for the first time → attach, don't spawn.
-    let attachTo: TrackedDart | null = null;
-    let attachDist = Infinity;
-    for (const d of next) {
-      if (d.observations.some((o) => o.deviceId === tip.deviceId)) continue;
-      const dist = distance(tip.x, tip.y, d.x, d.y);
-      if (dist < THROW_WINDOW_DART_RADIUS && dist < attachDist) {
-        attachTo = d;
-        attachDist = dist;
-      }
-    }
-    if (attachTo) {
-      attachTo.observations.push(tip);
-      onKnown?.(tip, 'attached-to-known-dart');
-      continue;
-    }
-
-    survivors.push(tip);
+  // Match a whole camera observation one-to-one. A stationary tip can drift a few
+  // millimetres after another impact; co-present close tips must still remain distinct.
+  const known = new Set<DartPoint>();
+  const used = new Map<string, Set<TrackedDart>>();
+  const edges = tips.flatMap(tip => next.flatMap(d => {
+    const observation = d.observations.find(o => o.deviceId === tip.deviceId);
+    if (!observation) return [];
+    const dist = distance(tip.x, tip.y, observation.x, observation.y);
+    return dist < THROW_WINDOW_DART_RADIUS ? [{ tip, d, dist }] : [];
+  })).sort((a,b) => a.dist-b.dist);
+  for (const {tip,d} of edges) {
+    const assigned = used.get(tip.deviceId) ?? new Set<TrackedDart>();
+    if (known.has(tip) || assigned.has(d)) continue;
+    assigned.add(d);used.set(tip.deviceId, assigned);known.add(tip);
+    d.observations = d.observations.map(o => o.deviceId === tip.deviceId ? tip : o);
+    onKnown?.(tip, 'same-camera-repeat');
+  }
+  for (const tip of [...tips].sort((a,b) => b.confidence-a.confidence)) {
+    if (known.has(tip)) continue;
+    const attach = next.filter(d => !d.observations.some(o => o.deviceId === tip.deviceId))
+      .map(d => ({d, dist:distance(tip.x,tip.y,d.x,d.y)}))
+      .filter(e => e.dist < THROW_WINDOW_DART_RADIUS).sort((a,b) => a.dist-b.dist)[0];
+    if (attach) {attach.d.observations.push(tip);onKnown?.(tip,'attached-to-known-dart');}
+    else survivors.push(tip);
   }
 
   return { survivors, tracked: next };
@@ -108,7 +98,7 @@ export function clusterNewTips(survivors: DartPoint[]): DartCandidate[] {
     let nearestDist = Infinity;
     for (const c of candidates) {
       const dist = distance(tip.x, tip.y, c.x, c.y);
-      if (dist < THROW_WINDOW_DART_RADIUS && dist < nearestDist) {
+      if (!c.observations.some(o => o.deviceId === tip.deviceId) && dist < THROW_WINDOW_DART_RADIUS && dist < nearestDist) {
         nearest = c;
         nearestDist = dist;
       }

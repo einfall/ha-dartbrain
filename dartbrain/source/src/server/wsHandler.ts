@@ -67,7 +67,7 @@ import {
   send,
 } from './connections';
 import {
-  commitScoredMatch,
+  commitScoredMatch, confirmManualEmpty,
   commitManualVisit,
   archivePlayerResults,
   retryPlayerResults,
@@ -356,6 +356,15 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
     case 'correct_dart':
       handleCorrectDart(ws, msg);
       break;
+    case 'confirm_board_empty': {
+      const req=requireMatch(ws);if(!req)break;
+      const {client,match}=req;
+      if(msg.expectedTurn!==turnKeyOf(match)||!holdsPlayer(client,match.players[match.currentPlayerIndex]?.id)||!confirmManualEmpty(match,client.sessionId,playersOf(client)))send(ws,{type:'error',message:'Diese Leerbestätigung ist nicht mehr verfügbar.'});
+      break;
+    }
+    case 'delete_dart_slot':
+      handleSetDartSlot(ws,{type:'set_dart_slot',target:msg.target,dart:{x:0,y:0,score:{label:'miss',points:0,mult:0,base:0}}},true);
+      break;
     case 'set_dart_slot':
       handleSetDartSlot(ws, msg);
       break;
@@ -528,7 +537,7 @@ const MANAGED_LOCKED_TYPES = new Set([
 const INPUT_TYPES = new Set([
   'create_lobby', 'join_lobby', 'add_local_player', 'remove_player', 'set_player_name',
   'update_settings', 'reorder_player', 'start_match',
-  'add_dart', 'correct_dart', 'set_dart_slot', 'delete_dart', 'undo_dart', 'submit_visit', 'rematch_vote',
+  'confirm_board_empty', 'delete_dart_slot', 'add_dart', 'correct_dart', 'set_dart_slot', 'delete_dart', 'undo_dart', 'submit_visit', 'rematch_vote',
 ]);
 
 /**
@@ -1053,7 +1062,7 @@ function handleCorrectDart(ws: WebSocket, msg: any): void {
   commitScoredMatch({ ...result.match, currentVisit: { ...visit, darts } }, 'correction');
 }
 
-function handleSetDartSlot(ws: WebSocket, { target, dart: input }: SetDartSlotMessage): void {
+function handleSetDartSlot(ws: WebSocket, { target, dart: input }: SetDartSlotMessage, remove=false): void {
   const req = requireMatch(ws);
   if (!req) return;
   const { client, match } = req;
@@ -1070,13 +1079,13 @@ function handleSetDartSlot(ws: WebSocket, { target, dart: input }: SetDartSlotMe
   }
   const replacement = validateDartThrow(input);
   if (!replacement) { reject('Ungültiger Dartwert.'); return; }
-  const result = setX01DartSlot(match, target, replacement);
+  const result = setX01DartSlot(match, target, replacement, remove);
   if (!result.success) { reject(result.error); return; }
-  logSessionEvent(match.id, 'dart.slot-edited', 'game', { dartId: result.dart.id, playerId, before: { label: result.original?.score.label, points: result.original?.score.points }, after: { label: result.dart.score.label, points: result.dart.score.points }, visit: target.kind === 'history' ? target.visit : match.visits.length + 1, dartNumber: target.slot + 1 });
+  logSessionEvent(match.id, remove?'dart.deleted':'dart.slot-edited', 'game', { dartId: result.dart.id, playerId, before: { label: result.original?.score.label, points: result.original?.score.points }, after: { label: result.dart.score.label, points: result.dart.score.points }, visit: target.kind === 'history' ? target.visit : match.visits.length + 1, dartNumber: target.slot + 1 });
   cameraScoringDiagnostic('score.dart-slot-edited', { kind: target.kind, dartId: result.dart.id, dart: target.slot + 1,
     from: result.original?.score.label, to: result.dart.score.label });
-  try { recordTrainingCorrection(result.dart, client.boardKey); }
-  catch { reject('Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.'); }
+  try { if(remove)withdrawTrainingSample(result.dart.id, client.boardKey);else recordTrainingCorrection(result.dart, client.boardKey); }
+  catch { reject(remove?'Der Wurf wurde nicht gelöscht, weil seine Trainingsmarkierung nicht gesichert werden konnte.':'Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.'); if(remove)return; }
   if (target.kind === 'current') commitScoredMatch(result.match);
   else commitScoredMatch(result.match, 'correction', playerId);
 }

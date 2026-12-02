@@ -23,7 +23,7 @@ interface VisitInputProps {
   visitId?: string;
   countedDarts?: number;
   onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
-  onSetSlot?: (slot: number, expected: string, dart: DartThrow) => void;
+  onSetSlot?: (slot: number, expected: string, dart: DartThrow | null) => void;
   playerName?: string;
   navigation?: { back?: () => void; forward?: () => void };
   onDeleteDart?: (visitId: string, dartId: string, expected: string) => void;
@@ -92,8 +92,10 @@ export function VisitInput({
     else onSetSlot?.(editIndex, editing.expected, dart);
     setEditing(null);
   };
-  const deleteEdit = onDeleteDart && visitId && editingDart?.id && !readOnly && !navigation?.forward ? () => {
-    onDeleteDart(visitId, editingDart.id!, editing!.expected); setEditing(null);
+  const deleteEdit = editIndex >= 0 && editingDart && !editingDart.unfilled && !readOnly && (onSetSlot || onDeleteDart && visitId && editingDart.id) ? () => {
+    if (onDeleteDart && visitId && editingDart.id && !navigation?.forward) onDeleteDart(visitId,editingDart.id,editing!.expected);
+    else onSetSlot?.(editIndex,editing!.expected,null);
+    setEditing(null);
   } : undefined;
   const visitTotalVisible = textOf(visitTotal) !== '';
   const footerVisible = visitTotalVisible || !hideActions;

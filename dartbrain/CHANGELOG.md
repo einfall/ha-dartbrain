@@ -1,3 +1,10 @@
+## 1.6.6
+
+- Board-Widget: „Board ist leer“ bei gesperrter Aufnahme mit ausdrücklicher Bestätigung durch den spielberechtigten Besitzer. Nur die eigene Sperre wird aufgehoben, keine Punkte geändert; Bestätigung wird protokolliert. Alte offene Kameraberichte werden verworfen und bekannte statische Spitzen nicht erneut gewertet.
+- Wurf löschen auch im Punkte-Dialog früherer Aufnahmen. Versionierte Prüfung des gewählten Wurfs und Neuberechnung folgender Punktestände; Änderungen, die einen abgeschlossenen Legsieg verschieben würden, werden weiterhin abgewiesen. Trainingsbilder bleiben erhalten, die gelöschte Markierung wird ausgeschlossen.
+- Kamerazuordnung berücksichtigt die im Log beobachteten Positionsverschiebungen bereits erkannter Darts. Eindeutige Zuordnung pro Kamera und Bild verhindert erneutes Zählen; mehrere gleichzeitig sichtbare eng gruppierte Spitzen bleiben getrennte Darts.
+- GIFs spielen einmal ab und halten ihr letztes Bild bis zum Tonende. Dies gilt auch für animierte GIPHY-Bilder; Abbruch und Navigation räumen Bild und Ton weiter gemeinsam auf.
+
 ## 1.6.5
 
 - Private iPhone-Vorschau ohne VideoEncoder jetzt über einen geschützten JPEG-Bildweg mit bis zu 960 px für das Board und der Modellauflösung für die Kalibrierung. Einmalige, kurzlebige Upload-Freigaben; Abruf nur durch die weiterhin zugeordnete Spielanzeige. Keine größeren WebSocket-Nachrichten und keine dauerhafte Bildspeicherung.

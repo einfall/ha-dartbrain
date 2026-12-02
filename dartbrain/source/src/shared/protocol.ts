@@ -340,6 +340,8 @@ export type ClientMessage =
   | CorrectDartMessage
   | SetDartSlotMessage
   | UndoDartMessage
+  | {type:'delete_dart_slot';target:import('./visitEdits').DartSlotTarget}
+  | {type:'confirm_board_empty';expectedTurn:string}
   | DeleteDartMessage
   | SubmitVisitMessage
   | StartMatchMessage

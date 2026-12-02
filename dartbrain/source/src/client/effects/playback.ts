@@ -1,7 +1,7 @@
 import { cameraDiagnostic } from '../lib/cameraDiagnostics';
 import type { EffectAsset, EffectRule, GiphyAsset } from '../../shared/dartEffects';
 import { exactEffectFields } from '../../shared/dartEffects';
-import { inspectGif } from '../../shared/gif';
+import { inspectGif, singlePlayGif } from '../../shared/gif';
 import { parseLabel } from '../../shared/scoring';
 
 export const effectEvents = new EventTarget();
@@ -125,6 +125,7 @@ async function prepareSound(asset: EffectAsset, signal: AbortSignal): Promise<Au
 
 interface Visual {
   url: string;
+  originalUrl?: string;
   durationMs?: number;
   revoke?: () => void;
   credit?: string;
@@ -180,7 +181,7 @@ async function prepareVisual(asset: EffectAsset | GiphyAsset, key: string, signa
     // A new object URL restarts the GIF on every throw, even for adjacent identical hits.
     const body = await fetchBytes(asset.url, signal);
     signal.throwIfAborted();
-    const url = URL.createObjectURL(new Blob([body], { type: 'image/gif' }));
+    const url = URL.createObjectURL(new Blob([singlePlayGif(new Uint8Array(body))], { type: 'image/gif' }));
     return { url, durationMs: asset.durationMs, revoke: () => URL.revokeObjectURL(url) };
   }
   const data = await readGiphyGif(asset.id, key, signal);
@@ -191,8 +192,10 @@ async function prepareVisual(asset: EffectAsset | GiphyAsset, key: string, signa
   const url = variants?.original?.url;
   if (!url) throw new Error('GIF unavailable');
   // Read timing transiently. Both API mode and public oEmbed keep the media on GIPHY.
-  const { durationMs } = inspectGif(new Uint8Array(await fetchBytes(url, signal)));
-  return { url, durationMs, giphy: true, credit };
+  const bytes=new Uint8Array(await fetchBytes(url,signal));
+  const { durationMs }=inspectGif(bytes);
+  const once=URL.createObjectURL(new Blob([singlePlayGif(bytes)],{type:'image/gif'}));
+  return {url:once,originalUrl:url,durationMs,giphy:true,credit,revoke:()=>URL.revokeObjectURL(once)};
 }
 
 // Set listeners before setting src or calling play. Cleanup also runs on navigation, load error
@@ -258,6 +261,7 @@ async function prepareDisplay(host: HTMLElement, visual: Visual, signal: AbortSi
   const layer = document.createElement('div');
   layer.className = 'dart-effect-' + placement;
   layer.setAttribute('aria-hidden', 'true');
+  media.dataset.source=visual.originalUrl??visual.url;
   layer.append(media);
   if (visual.giphy) {
     media.crossOrigin = 'anonymous';
@@ -303,7 +307,7 @@ async function prepareDisplay(host: HTMLElement, visual: Visual, signal: AbortSi
           await delay(visual.durationMs!, playing);
         }
       } finally {
-        layer.remove(); // Independent of the audio tail.
+        // Keep the final image/video frame until playEffect disposes after the audio tail.
       }
     },
   };

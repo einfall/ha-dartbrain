@@ -274,3 +274,16 @@ test('private iPhone settings work without VideoEncoder and both cameras must fr
   await expect(page.locator('[data-visit-slot]').first()).not.toContainText('—',{timeout:30000});
  }finally{await phone.context.close();}
 });
+
+test('owner can explicitly confirm a blocked empty board without changing points',async({page,context},info)=>{
+ await startUsbMatch(page,context);await showScene(page,'darts');
+ await expect(page.locator('[data-visit-slot]').nth(2)).not.toContainText('—',{timeout:30000});
+ await page.getByRole('button',{name:'Weiter',exact:true}).click();
+ const confirm=page.getByRole('button',{name:'Board ist leer',exact:true});await expect(confirm).toBeVisible();
+ const scores=await page.locator('[data-player="Ben"]').innerText();
+ await confirm.click();const dialog=page.getByRole('dialog',{name:'Leere Scheibe bestätigen',exact:true});
+ await dialog.screenshot({path:info.outputPath('manual-empty-confirmation.png')});
+ await dialog.getByRole('button',{name:'Board ist leer bestätigen',exact:true}).click();
+ await expect(confirm).toHaveCount(0);expect(await page.locator('[data-player="Ben"]').innerText()).toBe(scores);
+ await page.waitForTimeout(1200);await expect(page.locator('[data-visit-slot]').first()).toContainText('—');
+});

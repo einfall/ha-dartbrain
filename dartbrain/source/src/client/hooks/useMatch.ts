@@ -212,14 +212,16 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
     send({ type: 'correct_dart', visitId, dartId, dart, imageTip, imageId });
   }, [send]);
 
-  const setDartSlot = useCallback((target: DartSlotTarget, dart: DartThrow) => {
+  const setDartSlot = useCallback((target: DartSlotTarget, dart: DartThrow | null) => {
     setError(null);
-    send({ type: 'set_dart_slot', target, dart });
+    send(dart ? { type: 'set_dart_slot', target, dart } : {type:'delete_dart_slot',target});
   }, [send]);
 
   const deleteDart = useCallback((visitId: string, dartId: string, expected: string) => {
     setError(null); send({ type: 'delete_dart', visitId, dartId, expected });
   }, [send]);
+
+  const confirmBoardEmpty = useCallback((expectedTurn:string) => {setError(null);send({type:'confirm_board_empty',expectedTurn});},[send]);
 
   const undoDart = useCallback(() => {
     send({ type: 'undo_dart' });
@@ -291,6 +293,7 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
     addDart,
     correctDart,
     setDartSlot,
+    confirmBoardEmpty,
     dismissError: () => setError(null),
     undoDart,
     deleteDart,

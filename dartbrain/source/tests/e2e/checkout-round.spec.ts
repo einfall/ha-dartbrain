@@ -47,7 +47,7 @@ test('plays one random checkout effect immediately, then shows this round and wa
   await win();
   // No Weiter press: the hit itself starts exactly one random rule and one selected GIF.
   await expect(effect).toBeVisible();
-  await expect(effect.locator('img').first()).toHaveAttribute('src',/Checkout[AB]/);
+  await expect(effect.locator('img').first()).toHaveAttribute('data-source',/Checkout[AB]/);
   await expect(round).toHaveCount(0);
   await expect(round).toBeVisible({timeout:15000});
   await expect(effect).toHaveCount(0);
@@ -144,7 +144,7 @@ test('bust preempts the double effect immediately and is not replayed on Weiter'
   for(let visit=0;visit<2;visit++){await clickT20(page);await clickT20(page);await clickT20(page);await submitVisit(page);}
   await clickT20(page);await clickT19(page);await clickD20(page);
   const effect=page.locator('[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]');
-  await expect(effect).toBeVisible();await expect(effect.locator('img').first()).toHaveAttribute('src',/Bust[AB]/);
+  await expect(effect).toBeVisible();await expect(effect.locator('img').first()).toHaveAttribute('data-source',/Bust[AB]/);
   await page.screenshot({path:info.outputPath('immediate-bust-priority.png')});
   await expect(effect).toHaveCount(0,{timeout:10000});
   expect(await page.evaluate(()=>(window as unknown as {playedEffects:number}).playedEffects)).toBe(1);

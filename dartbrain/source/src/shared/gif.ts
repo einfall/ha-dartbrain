@@ -48,3 +48,12 @@ export function inspectGif(bytes: Uint8Array): { durationMs: number; loopBlocks:
   }
   return invalid();
 }
+
+/** Browser GIF playback stops on the final frame when the repeat extension is absent. */
+export function singlePlayGif(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const {loopBlocks}=inspectGif(bytes);
+  const result=new Uint8Array(bytes.length-loopBlocks.reduce((sum,[start,end])=>sum+end-start,0));
+  let input=0,output=0;
+  for(const [start,end] of loopBlocks){result.set(bytes.subarray(input,start),output);output+=start-input;input=end;}
+  result.set(bytes.subarray(input),output);return result;
+}

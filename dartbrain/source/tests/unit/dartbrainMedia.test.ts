@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { inspectGif } from '../../src/shared/gif';
+import { inspectGif, singlePlayGif } from '../../src/shared/gif';
 import { existingEffectAsset, storeEffectAsset } from '../../src/server/effectAssets';
 import { giphyLink, importEffectAsset, mediaAddressAllowed, publicAddress } from '../../src/server/effectImport';
 import { readEffects, saveEffects } from '../../src/server/effectSettings';
@@ -95,4 +95,9 @@ describe('operator media and rule storage', () => {
     await expect(importEffectAsset('file:///video', 'visual')).rejects.toThrow(/Medienlink/);
     await expect(importEffectAsset('https://giphy.com/gifs/xY123', 'sound')).rejects.toThrow(/Bildquellen/);
   });
+});
+
+it('removes GIF repetition without changing the frames or playback duration',()=>{
+ const once=singlePlayGif(gif);expect(inspectGif(once)).toEqual({durationMs:300,loopBlocks:[]});
+ expect(once.length).toBe(gif.length-19);expect(inspectGif(gif).loopBlocks).toHaveLength(1);
 });

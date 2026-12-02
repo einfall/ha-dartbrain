@@ -99,3 +99,19 @@ test('shows durable training images without live evidence, preserves them after 
  await expect.poll(()=>images.evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).naturalWidth===960))).toBe(true);
  await page.screenshot({path:info.outputPath('archived-visit-after-reload.png')});
 });
+
+test('removes a historical throw from the points picker and keeps the recalculated score after reload',async({page},info)=>{
+ await page.addInitScript(()=>localStorage.setItem('dartbrain.play.advance','off'));
+ await setupLocalMatch(page,['Ben'],501);await clickS20(page);await clickT20(page);await clickD20(page);await submitVisit(page);
+ await page.getByRole('button',{name:'Zurück',exact:true}).click();
+ await page.getByRole('button',{name:'Wurf 2 korrigieren: T20',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Ben · Dart 2',exact:true});
+ await expect(dialog.getByRole('button',{name:'Miss',exact:true})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Wurf löschen',exact:true})).toBeVisible();
+ await dialog.screenshot({path:info.outputPath('history-delete.png')});
+ await dialog.getByRole('button',{name:'Wurf löschen',exact:true}).click();
+ await expect(page.locator('[data-visit-slot]').nth(1)).toContainText('D20');
+ await page.getByRole('button',{name:'Weiter',exact:true}).click();
+ await expect(page.locator('[data-player="Ben"]')).toContainText('441');
+ await page.reload();await expect(page.locator('[data-player="Ben"]')).toContainText('441');
+});

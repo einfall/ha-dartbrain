@@ -39,6 +39,7 @@ export class ScoringSession {
    */
   private readonly emptyCameras = new Set<string>();
   private readonly cameras = new Set<string>();
+  private readonly latestReports = new Map<string, TipReport>();
   private readonly manualSightings = new Set<string>();
   /** Turn associated with the physical tip tracker. */
   private visitMark: string | null = null;
@@ -65,6 +66,7 @@ export class ScoringSession {
       logSessionEvent(this.opts.getMatch()?.id, 'score.report-rejected', 'camera', { scanId, cameraId: deviceId, reason: 'camera-not-active' });
       return;
     }
+    this.latestReports.set(deviceId, {deviceId,tips});
     this.windows.add({ deviceId, tips, ...(frameId && { frameId }), ...(scanId && { scanId }) });
   }
 
@@ -116,6 +118,18 @@ export class ScoringSession {
     if (!board || next.cameraBoardsAwaitingClear?.includes(board)) return next;
     this.emptyCameras.clear();
     return { ...next, cameraBoardsAwaitingClear: [...(next.cameraBoardsAwaitingClear ?? []), board] };
+  }
+
+  /** Explicit owner confirmation, only while an empty new visit is blocked. */
+  confirmEmpty(match: MatchState): MatchState | null {
+    const board=this.opts.ownerPlayerIds[0];
+    if (match.status!=='in_progress' || !board || !match.cameraBoardsAwaitingClear?.includes(board) || match.currentVisit?.darts.length) return null;
+    this.windows.stop();this.tracker.reset();this.manualSightings.clear();this.visitMark=turnKeyOf(match);
+    for (const [deviceId, report] of this.latestReports) if (this.cameras.has(deviceId))
+      for (const tip of report.tips) this.tracker.remember(tip.x,tip.y,tip.confidence,deviceId);
+    this.emptyCameras.clear();
+    logSessionEvent(match.id,'score.board-cleared-manual','game',{activeCameras:this.cameras.size,reason:'owner-confirmed-empty'});
+    return {...match,cameraBoardsAwaitingClear:match.cameraBoardsAwaitingClear.filter(id=>id!==board)};
   }
 
   private allEmpty(): boolean {

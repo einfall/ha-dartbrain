@@ -305,6 +305,13 @@ export function commitManualVisit(previous: MatchState, next: MatchState, owner:
   commitScoredMatch(next);
 }
 
+export function confirmManualEmpty(match: MatchState, owner: string, players: string[]): boolean {
+  const session=getScoringSession(match.id,boardPlayers(match,players),commitScoredMatch,requestTrainingFrame);
+  session.setCameras(activeCameras(owner));
+  const next=session.confirmEmpty(match);if(!next)return false;
+  commitScoredMatch(next);return true;
+}
+
 /**
  * The match changed: persist it, tell everyone in it, and refresh the scoring devices watching it.
  * Used by manual darts and camera darts alike — there is only one way a match moves.

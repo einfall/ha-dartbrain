@@ -1,7 +1,7 @@
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import { ProfileStatistics } from '../components/profiles/ProfileStatistics';
 import { useEffect, useRef, useState, type RefCallback,type ReactNode } from 'react';
-import { ActionIcon, Badge, Group, Modal, Paper, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Modal, Paper, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import type { CurrentVisit, DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '../../shared/types';
 import { textOf, toneOf } from '../../shared/types';
@@ -42,7 +42,8 @@ interface MatchScreenProps {
   panel?: ModePanel;
   onAddDart: (dart: DartThrow) => void;
   onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
-  onSetDartSlot?: (target: DartSlotTarget, dart: DartThrow) => void;
+  onConfirmBoardEmpty?: (expectedTurn:string)=>void;
+  onSetDartSlot?: (target: DartSlotTarget, dart: DartThrow | null) => void;
   visitHistoryOpen?: boolean;
   onCloseVisitHistory?: () => void;
   onDeleteDart?: (visitId: string, dartId: string, expected: string) => void;
@@ -76,6 +77,7 @@ export function MatchScreen({
   onAddDart,
   onCorrectDart,
   onSetDartSlot,
+  onConfirmBoardEmpty,
   visitHistoryOpen,
   onCloseVisitHistory,
   onDeleteDart,
@@ -96,6 +98,7 @@ export function MatchScreen({
   boardCameraControl,
   effectHost,
 }: MatchScreenProps) {
+  const [confirmEmptyOpen,setConfirmEmptyOpen]=useState(false);
   const currentPlayer = match.players[match.currentPlayerIndex];
   const isMyTurn = !isSpectator && match.status === 'in_progress' && ownPlayerIds.includes(currentPlayer.id);
   const currentDarts = match.currentVisit?.darts ?? [];
@@ -153,7 +156,7 @@ export function MatchScreen({
   const visibleDarts = reviewed ? reviewed.visit.recordedDarts ?? reviewed.visit.darts : currentDarts;
   const turn = turnKeyOf(match);
   const editSlot = onSetDartSlot && x01 && (reviewed ? ownPlayerIds.includes(reviewed.visit.playerId) : isMyTurn)
-    ? (slot: number, expected: string, dart: DartThrow) => onSetDartSlot(reviewed
+    ? (slot: number, expected: string, dart: DartThrow | null) => onSetDartSlot(reviewed
       ? { kind: 'history', leg: reviewed.leg, visit: reviewed.index, matchId: match.id, slot, expected }
       : { kind: 'current', turn, slot, expected }, dart)
     : undefined;
@@ -283,6 +286,14 @@ export function MatchScreen({
             onAcceptVideo={onAcceptVideo}
             onDeclineVideo={onDeclineVideo}
             />
+            {!reviewed && isMyTurn && awaitingClear && onConfirmBoardEmpty && <Group justify="flex-end" mt="xs">
+              <Button size="xs" variant="default" onClick={()=>setConfirmEmptyOpen(true)}>Board ist leer</Button>
+            </Group>}
+            <Modal opened={confirmEmptyOpen} onClose={()=>setConfirmEmptyOpen(false)} title="Leere Scheibe bestätigen" centered>
+              <Stack><Text>Alle Darts entfernt? Die Kamerasperre wird für diese Aufnahme manuell aufgehoben. Punkte bleiben unverändert.</Text>
+              <Group justify="flex-end"><Button variant="default" onClick={()=>setConfirmEmptyOpen(false)}>Abbrechen</Button>
+                <Button onClick={()=>{onConfirmBoardEmpty?.(turn);setConfirmEmptyOpen(false);}}>Board ist leer bestätigen</Button></Group></Stack>
+            </Modal>
             {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
               dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} />}
           </div>

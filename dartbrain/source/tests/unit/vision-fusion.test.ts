@@ -64,7 +64,7 @@ describe('filterKnownTips', () => {
     // Beyond the repeat radius but inside the merge radius: two tips this close from the SAME
     // camera cannot be one dart, because a tip is not that big.
     const apart = nudged(T20, REPEAT_FILTER_RADIUS + 100);
-    const { survivors } = filterKnownTips([point(apart, 'cam-a')], tracked);
+    const { survivors } = filterKnownTips([point(T20,'cam-a'),point(apart, 'cam-a')], tracked);
     expect(survivors).toHaveLength(1);
   });
 
@@ -297,4 +297,18 @@ describe('ThrowWindows', () => {
     await new Promise((r) => setTimeout(r, THROW_WINDOW_MAX_MS + 60));
     expect(closed).toHaveLength(0);
   });
+});
+
+it('does not count the logged stationary D1 again when S1 arrives',()=>{
+ const t=new DartTracker();
+ expect(t.ingest([report('usb',tip([592703,856644],.997))])).toHaveLength(1);
+ const next=t.ingest([report('usb',tip([535486,609125],.985),tip([596564,854488],.996))]);
+ expect(next).toHaveLength(1);expect(next[0].score.label).toBe('S1');expect(t.count).toBe(2);
+});
+it('keeps co-present tightly grouped tips separate in the same camera and after drift',()=>{
+ const t=new DartTracker();
+ expect(t.ingest([report('a',tip([500000,700000]))])).toHaveLength(1);
+ expect(t.ingest([report('a',tip([501000,700000]),tip([506000,700000]))])).toHaveLength(1);
+ expect(t.ingest([report('a',tip([503000,700000]),tip([508000,700000]))])).toHaveLength(0);
+ const together=new DartTracker();expect(together.ingest([report('a',tip([500000,700000]),tip([505000,700000]))])).toHaveLength(2);
 });
