@@ -1,9 +1,5 @@
 # DartBrain für Home Assistant OS
 
-DartBrain läuft als App auf dem Home-Assistant-Rechner. Öffne die HTTPS-Adresse aus
-dem App-Protokoll direkt im Heimnetz. Kamera und Bilderkennung laufen auf dem
-iPad oder Scoring-Handy. Profile, Spielverläufe und Medien speichert der Server.
-
 ## Installieren
 
 [![App-Repository zu Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Feinfall%2Fha-dartbrain)
@@ -24,6 +20,3 @@ GitHub-Repository nutze die lokale Installation per ZIP.
    `https://192.168.1.50:3001/`. Das Spiel ist direkt erreichbar.
    Lege die Adresse in Safari über **Teilen → Zum Home-Bildschirm → Als Web-App öffnen**
    ab, um DartBrain ohne Safari-Adressleiste zu starten.
-
-Für Kamera und Import siehe [Konfiguration](dartbrain/DOCS.md).
-Der vollständige DartBrain-Quellcode liegt unter [`dartbrain/source/`](dartbrain/source/).
