@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
-import { unlink } from 'node:fs/promises';
+import { stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { CaptureGeometry, CaptureGoal, CaptureLabel, CollectionImage, CollectionSession, CollectionStatus, DatasetVersion } from '../shared/collection';
@@ -469,9 +469,22 @@ function usedHashes():Set<string> {
     ...db().prepare('SELECT hash FROM capture_dataset_images UNION SELECT beforeHash AS hash FROM capture_dataset_images WHERE beforeHash IS NOT NULL').all()].map(row=>String(row.hash)).concat([...exportPins.values()].flatMap(set=>[...set])));
 }
 async function garbageCollect():Promise<number> {
-  const released=await collectUnusedOriginals(usedHashes());
+  const released=await collectUnusedOriginals(usedHashes())+await removeUnusedLegacyDatabase();
   // Metadata pages are small; image bytes live in the archive and are physically unlinked above.
   db().exec('PRAGMA incremental_vacuum(32)');
+  return released;
+}
+/** Also release the old BLOB file after an explicitly confirmed clear/delete of its last source. */
+async function removeUnusedLegacyDatabase():Promise<number> {
+  const path=join(dartbrainDataDir(),'training.sqlite');
+  if(!existsSync(path)||!db().prepare("SELECT 1 FROM collection_meta WHERE key='legacy-indexed'").get()||
+    db().prepare('SELECT 1 FROM capture_images WHERE hash IS NULL LIMIT 1').get())return 0;
+  state?.legacy?.close();if(state)state.legacy=undefined;
+  let released=0;
+  for(const file of [path,path+'-wal',path+'-shm']){
+    try {const info=await stat(file);await unlink(file);released+=info.size;}
+    catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+  }
   return released;
 }
 async function ensureArchived(row:ImageRow):Promise<string> {
@@ -487,12 +500,6 @@ export async function migrateOriginalArchive():Promise<void> {
     for (const row of handle.prepare('SELECT * FROM capture_images WHERE hash IS NULL').all() as unknown as ImageRow[]) {
       try { await ensureArchived(row); }
       catch(error) {pauseCollectionSession(row.boardKey,row.sessionId,'Archivierung pausiert: '+(error instanceof Error?error.message:'Speicherfehler'));return;}
-    }
-    const path=join(dartbrainDataDir(),'training.sqlite');
-    if (existsSync(path) && !handle.prepare('SELECT 1 FROM capture_images WHERE hash IS NULL LIMIT 1').get()) {
-      state?.legacy?.close();if(state) state.legacy=undefined;
-      await unlink(path);
-      await unlink(path+'-wal').catch(()=>{});await unlink(path+'-shm').catch(()=>{});
     }
     await garbageCollect();
   });

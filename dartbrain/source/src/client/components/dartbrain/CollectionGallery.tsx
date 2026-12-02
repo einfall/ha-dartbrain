@@ -22,7 +22,7 @@ export function CollectionGallery({sessionId,onClose}:{sessionId:string;onClose:
       .catch(reason=>{if(!request.signal.aborted)setError(errorText(reason));});
     return ()=>request.abort();
   },[sessionId,offset,version]);
-  return <Modal stackId="collection-gallery" opened onClose={onClose} title="Bilder prüfen" aria-label="Bilder prüfen" size="xl" centered>
+  return <Modal stackId="collection-gallery" opened onClose={onClose} title="Bilder prüfen" aria-label="Bilder prüfen" closeButtonProps={{'aria-label':'Bildprüfung schließen'}} size="xl" centered>
     <Stack>
       {error&&<Alert color="red" role="alert">{error}</Alert>}
       <Text size="sm">Korrekturen in dieser Galerie ändern keine abgeschlossenen Spiele. Originalfotos und ursprüngliche Vorhersagen bleiben abrufbar.</Text>
@@ -74,7 +74,7 @@ function ImageEditor({initial,onClose,onSaved}:{initial:CollectionImage;onClose:
     const score=scoreFromBoardCoords(board[0],board[1]);
     update({image:point,visibility:'visible',label:score.label,points:score.points,origin:'manual'});
   };
-  return <Modal stackId="collection-image" opened onClose={onClose} title="Originalbild und Markierungen" aria-label="Originalbild und Markierungen" size="lg" centered zIndex={470}>
+  return <Modal stackId="collection-image" opened onClose={onClose} title="Originalbild und Markierungen" aria-label="Originalbild und Markierungen" closeButtonProps={{'aria-label':'Bildeditor schließen'}} size="lg" centered zIndex={470}>
     <Stack>
       {error&&<Alert role="alert" color="red">{error}</Alert>}
       <Text size="sm">{image.cameraName} · Wurf {image.throwId} · {image.geometry.modelKey} · {image.geometry.modelSize} px</Text>

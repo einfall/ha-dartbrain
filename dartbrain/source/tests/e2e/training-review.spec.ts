@@ -118,8 +118,8 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
     await editor.getByRole('checkbox',{name:'Verdeckt / Position unbekannt',exact:true}).check();
     await editor.getByRole('button',{name:'Markierungen speichern',exact:true}).click();
     await expect.poll(async()=>{const r=await page.request.get('/api/dartbrain/training/images/'+original.imageId,{headers:{Authorization:'Bearer '+operatorKey}});return (await r.json()).labels[0].visibility;}).toBe('occluded');
-    await page.keyboard.press('Escape');await expect(editor).toBeHidden();
-    await page.keyboard.press('Escape');await expect(gallery).toBeHidden();
+    await editor.getByRole('button',{name:'Bildeditor schließen',exact:true}).click();await expect(editor).toBeHidden();
+    await gallery.getByRole('button',{name:'Bildprüfung schließen',exact:true}).click();await expect(gallery).toBeHidden();
     expect(await page.locator('[data-visit-slot]').allTextContents()).toEqual(gameSlots);
     await training.getByRole('button',{name:'Session löschen',exact:true}).click();
     const deletion=page.getByRole('dialog',{name:/Session ‚Neue Sammlung‘ mit/});

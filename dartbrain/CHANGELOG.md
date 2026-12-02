@@ -1,3 +1,8 @@
+## 1.3.1
+
+- Verbessert das Schließen verschachtelter Bildprüfdialoge und benennt die Schließen-Schaltflächen für die mobile Bedienung.
+- Gibt auch die alte BLOB-Datenbank unmittelbar frei, wenn ihre letzte noch nicht archivierte Quellsession ausdrücklich geleert oder gelöscht wurde. Gesicherte Datensatzkopien und noch benötigte Originale bleiben geschützt.
+
 ## 1.3.0
 
 - Dauerhafte Sammelsessions mit Pause, Fortsetzen und optionalen Zielen für weitere Kamerabilder.

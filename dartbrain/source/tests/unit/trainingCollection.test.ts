@@ -1,4 +1,4 @@
-import { mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync } from 'node:fs';
+import { mkdtempSync,existsSync,readFileSync,readdirSync,rmSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -255,4 +255,19 @@ it('retains a separate unknown-position target for every dart sharing a late cam
  expect(images[0].labels.filter(l=>l.dartId).map(l=>l.dartId)).toEqual(['one','two']);
  recordTrainingCorrection({id:'two',x:930000,y:500000,score:scoreFromBoardCoords(930000,500000)},board);
  expect(collectionImage(images[0].id,board).labels.find(l=>l.dartId==='two')).toMatchObject({label:'miss',points:0,image:null,scoreOrigin:'manual'});
+});
+
+
+it('physically releases the old BLOB database when its last unmigrated source session is explicitly deleted',async()=>{
+ const legacy=new DatabaseSync(join(directory,'training.sqlite'));
+ legacy.exec('CREATE TABLE samples (dartId TEXT PRIMARY KEY,boardKey TEXT,capturedAt INTEGER,sample TEXT,metadata TEXT,image BLOB)');
+ const metadata={modelKey:'s_960',modelSize:960,lensCalibration:0,homography:[1e6,0,0,0,1e6,0,0,0,1],tip:[0.5,0.5]};
+ legacy.prepare('INSERT INTO samples VALUES (?,?,?,?,?,?)').run('old',board,1,JSON.stringify({dartId:'old',predicted:{x:500000,y:500000,label:'DB'}}),JSON.stringify(metadata),png(1));legacy.close();
+ const session=collectionStatus(board).sessions[0];
+ const preview=collectionDeletionPreview(board,session.id);
+ await expect(deleteCollectionSession(board,session.id,preview.revision,false)).rejects.toThrow();
+ expect(existsSync(join(directory,'training.sqlite'))).toBe(true);
+ const result=await deleteCollectionSession(board,session.id,preview.revision,true);
+ expect(result.releasedBytes).toBeGreaterThan(0);expect(existsSync(join(directory,'training.sqlite'))).toBe(false);
+ expect(collectionStatus(board).sessions).toHaveLength(0);
 });
