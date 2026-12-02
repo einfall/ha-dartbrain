@@ -237,10 +237,13 @@ keine Berechtigung zum Abbruch.
 Bei einem gültigen lokalen X01-Checkout startet die Feier bereits am entscheidenden
 Treffer. Unter den passenden Checkout-/Runden-/Satz-/Spielregeln wird eine Regel und
 bei mehreren GIPHY-Bildern darin ein GIF zufällig gewählt. Der spätere Abschluss
-spielt dieselbe Feier nicht erneut ab. Anschließend zeigt ein Dialog den Rundensieger,
-Treffer je Feld und die Treffer-Heatmap dieser Runde für alle Mitspieler.
+spielt dieselbe Feier nicht erneut ab. Anschließend zeigt ein Dialog **🏆 Name ist der
+Gewinner!**. Die Profil-Tabs darunter zeigen Avatar, Name und Restpunkte aller
+Mitspieler. Ein Tab wählt dessen Heatmap und Trefferzählung dieser Runde aus;
+das Trefferverteilungsdiagramm entfällt. Nur der Inhalt scrollt: **Spiel beenden**
+und **Weiter** bleiben am unteren Rand sichtbar.
 
-**Nächste Runde starten** bestätigt den Checkout und beginnt die nächste Runde.
+**Weiter** bestätigt den Checkout und beginnt die nächste Runde.
 Bei der letzten Runde heißt die Aktion **Spiel abschließen**. **Spiel beenden**
 bestätigt zuerst die gewonnene Runde und verlässt anschließend die Partie.
 **Treffer prüfen / korrigieren** schließt die Übersicht für eine Korrektur; über
@@ -301,7 +304,15 @@ das betreffende Bild bereits in der eigenen Sammlung gesichert sein; neue Upload
 werden kurz abgewartet. Die Anzeige benötigt dafür keine öffentliche Live-Medien-
 Freigabe und bleibt nach dem Neuladen verfügbar. Bilder anderer Anzeigen bleiben
 durch deren private Anzeige-Identität geschützt. Ohne Trainingsbild bleibt die
-vorhandene flüchtige Treffer-Vorschau beziehungsweise die manuelle Korrektur nutzbar.
+vorhandene Treffer-Vorschau beziehungsweise die manuelle Korrektur nutzbar.
+
+Ab 1.6.3 zeigt **Zurück** auch die Wurfbilder früherer Aufnahmen. Ohne Sammlung
+bleiben bereits empfangene Live-Fotos im aktuellen Browser bis zum Verlassen der
+Partie verfügbar (höchstens 512 Fotos oder 32 MiB; ältere Fotos werden freigegeben).
+Diese Vorschauen überstehen kein Neuladen. Gespeicherte Trainings-Originale werden
+zusätzlich nachgeladen, auch bei pausierter Sammlung und unabhängig davon, ob die
+betrachtete Aufnahme bearbeitet werden darf. Bereits früher verlorene Live-Fotos
+lassen sich ohne gespeichertes Original nicht nachträglich wiederherstellen.
 
 **Wurf löschen** ist bei einem vorhandenen eigenen Wurf in der **offenen Aufnahme**
 neben Miss sowie in Foto-/Scheibenkorrektur verfügbar. Die Aktion entfernt genau

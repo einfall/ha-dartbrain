@@ -1,0 +1,38 @@
+.mantine-Modal-content.checkout-round {
+  display: flex;
+  flex-direction: column;
+  height: min(48rem, calc(100dvh - 2 * clamp(.5rem, 3dvh, 1.5rem)));
+  overflow: hidden;
+}
+.checkout-round .checkout-round__header { flex-shrink: 0; }
+.checkout-round .checkout-round__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.checkout-round .checkout-round__tabs { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.checkout-round .checkout-round__players {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.checkout-round .checkout-round__player { flex-shrink: 0; padding: .65rem .85rem; }
+.checkout-round .checkout-round__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: var(--mantine-spacing-md) 2px;
+  scrollbar-gutter: stable;
+}
+.checkout-round .checkout-round__footer {
+  flex-shrink: 0;
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  padding-top: var(--mantine-spacing-xs);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--dartbrain-border);
+  background: var(--dartbrain-surface);
+}

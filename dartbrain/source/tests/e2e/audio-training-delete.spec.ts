@@ -2,7 +2,7 @@ import {expect} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
 import {test,operatorKey} from './dartbrain-fixtures';
 import {installFakeCamera,showScene} from './fakeCamera';
-import {clickT20,clickS20,clickD20,setupLocalMatch} from './appHelpers';
+import {clickT20,clickS20,clickD20,setupLocalMatch,submitVisit} from './appHelpers';
 
 function wav(){const a=Buffer.alloc(44+16000);a.write('RIFF');a.writeUInt32LE(a.length-8,4);a.write('WAVEfmt ',8);a.writeUInt32LE(16,16);a.writeUInt16LE(1,20);a.writeUInt16LE(1,22);a.writeUInt32LE(8000,24);a.writeUInt32LE(16000,28);a.writeUInt16LE(2,32);a.writeUInt16LE(16,34);a.write('data',36);a.writeUInt32LE(16000,40);for(let n=0;n<8000;n++)a.writeInt16LE(Math.round(Math.sin(n*2*Math.PI*440/8000)*8000),44+n*2);return a;}
 
@@ -74,6 +74,7 @@ test('shows durable training images without live evidence, preserves them after 
  const sample=await (await page.request.get(urls[0].replace(/\/image$/,''))).json();
  const original=await (await page.request.get(urls[0])).body();
  await page.screenshot({path:info.outputPath('saved-training-thumbnails.png')});
+ await showScene(page,'empty');
  await page.reload();await expect(page.locator('[data-testid="dart-evidence"] img')).toHaveCount(3,{timeout:20000});
  await page.getByRole('button',{name:/Wurf 1 korrigieren:/}).click();const review=page.getByRole('dialog',{name:'Wurf 1 korrigieren',exact:true});
  await review.getByRole('button',{name:'Wurf löschen',exact:true}).click();
@@ -83,4 +84,18 @@ test('shows durable training images without live evidence, preserves them after 
  expect(withdrawn.every((l:{excluded:boolean})=>l.excluded)).toBe(true);
  expect((await (await page.request.get(urls[0])).body()).equals(original)).toBe(true);
  expect((await page.request.get(urls[0])).ok()).toBe(true);
+ // Earlier visits also load their originals after recording has stopped and the tab reloads.
+ await page.getByRole('button',{name:/Bildsammlung/}).click();
+ const collection=page.getByRole('dialog',{name:'Bildsammlung und Modelltraining',exact:true});
+ await collection.getByRole('button',{name:'Aufnahme pausieren',exact:true}).click();
+ await collection.getByRole('banner').getByRole('button').click();
+ await submitVisit(page);
+ await page.getByRole('button',{name:'Zurück',exact:true}).click();
+ await expect(images).toHaveCount(2,{timeout:20000});
+ expect(await images.evaluateAll(nodes=>nodes.map(node=>(node as HTMLImageElement).src))).toEqual(urls.slice(1));
+ await page.reload();
+ await page.getByRole('button',{name:'Zurück',exact:true}).click();
+ await expect(images).toHaveCount(2,{timeout:20000});
+ await expect.poll(()=>images.evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).naturalWidth===960))).toBe(true);
+ await page.screenshot({path:info.outputPath('archived-visit-after-reload.png')});
 });

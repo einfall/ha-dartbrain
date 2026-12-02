@@ -13,8 +13,8 @@
 //     the scorer sends to every viewer. That is why an answer carries a `tag` saying which dart it
 //     belongs to: an observer never sent a request and has no id of its own to match against.
 //
-// Evidence belongs to the visit in progress. It is pruned on undo and dropped when the visit is
-// submitted, along with the slots it sits under.
+// Live slots follow the current visit. Accepted photographs remain in a bounded tab-local history
+// for earlier visits of this match; undo removes the withdrawn dart and leaving the match clears it.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { ControlMessage, MediaPeer, Region } from '../../shared/media';
@@ -25,6 +25,7 @@ import { BOARD_MAX } from '../../shared/scoring';
 import type { Mesh, MeshLink } from '../media/mesh';
 import type { PeerLink } from '../media/peerLink';
 import { e2eEnabled } from '../lib/e2e';
+import { EvidenceHistory } from '../lib/evidenceHistory';
 import { cameraDiagnostic, cameraDiagnosticError } from '../lib/cameraDiagnostics';
 import type { StillSource } from './useStillResponder';
 
@@ -103,6 +104,7 @@ export interface DartEvidence {
   /** One entry per dart of the visit, by index. A hole is a picture that has not arrived. */
   images: (string | undefined)[];
   imageTips: ([number, number] | undefined)[];
+  historyImages: Record<string, string>;
   /** What each picture cost, end to end. Never filled in a shipped build. */
   timings: React.RefObject<EvidenceTiming[]>;
   /** Feed every control message here. */
@@ -153,9 +155,13 @@ export function useDartEvidence({
   mesh, links, matchId, boardId, currentVisit, isThrower, localSource, direct, enabled = true,
 }: Options): DartEvidence {
   const [images, setImages] = useState<(string | undefined)[]>([]);
-  /** Object URLs we made, so they can be revoked. A blob URL leaks until it is. */
+  /** Current slots refer to URLs owned and released by the bounded history below. */
   const urls = useRef<(string | undefined)[]>([]);
-  const tipByImage = useRef(new Map<string, [number, number]>());
+  const history = useRef(new EvidenceHistory());
+  const historyMatch = useRef(matchId);
+  const [historyImages, setHistoryImages] = useState<Record<string, string>>({});
+  const darts = currentVisit?.darts;
+  const visitId = currentVisit?.id;
   /** The request each dart is waiting on, so a re-render is not a second request. */
   const asked = useRef(new Map<number, Request>());
   /**
@@ -178,29 +184,22 @@ export function useDartEvidence({
   directRef.current = direct;
 
   const replace = useCallback((next: (string | undefined)[]) => {
-    for (const url of urls.current) {
-      if (url && !next.includes(url)) {
-        tipByImage.current.delete(url);
-        URL.revokeObjectURL(url);
-      }
-    }
     urls.current = next;
     setImages(next);
   }, []);
 
   const showImage = useCallback((index: number, blob: Blob, tip?: [number, number]) => {
     if (!blob.size || urls.current[index]) return;
-    const url = URL.createObjectURL(blob);
-    if (Array.isArray(tip) && tip.length === 2 && tip.every(v => Number.isFinite(v) && v >= 0 && v <= 1)) {
-      tipByImage.current.set(url, tip);
-    }
+    const dartId = darts?.[index]?.id;
+    if (!dartId) return;
+    const validTip = Array.isArray(tip) && tip.length === 2 && tip.every(v => Number.isFinite(v) && v >= 0 && v <= 1) ? tip : undefined;
+    const url = history.current.add(dartId, blob, validTip);
+    if (!url) return;
+    setHistoryImages(history.current.images());
     const next = [...urls.current];
     next[index] = url;
     replace(next);
-  }, [replace]);
-
-  const darts = currentVisit?.darts;
-  const visitId = currentVisit?.id;
+  }, [replace, darts]);
   const sources = boardScorers(mesh, boardId, isThrower);
   const context = JSON.stringify([matchId, boardId, visitId, enabled, isThrower]);
 
@@ -211,6 +210,19 @@ export function useDartEvidence({
     const ids = darts?.map((dart) => dart.id) ?? [];
     const before = previous.current;
     const sameVisit = before?.context === context;
+    let historyChanged = false;
+    if (historyMatch.current !== matchId || !enabled) {
+      history.current.clear();
+      historyMatch.current = matchId;
+      historyChanged = true;
+    } else if (sameVisit) {
+      // Removal/replacement is not a completed visit. Retain the remaining darts by identity.
+      for (const id of before?.ids ?? []) if (id && !ids.includes(id)) {
+        history.current.delete(id);
+        historyChanged = true;
+      }
+    }
+    if (historyChanged) setHistoryImages(history.current.images());
     const sameMesh = before?.mesh === mesh;
     const sameDart = (index: number) => sameVisit && Boolean(ids[index]) && before?.ids[index] === ids[index];
     const current = meshRef.current;
@@ -253,7 +265,7 @@ export function useDartEvidence({
     if (next.length !== urls.current.length || next.some((url, index) => url !== urls.current[index])) {
       replace(next);
     }
-  }, [darts, context, mesh, boardId, isThrower, replace]);
+  }, [darts, context, mesh, boardId, isThrower, replace, matchId, enabled]);
   useEffect(reconcile, [reconcile]);
 
   const localRequests = useRef(new Set<string>());
@@ -415,13 +427,14 @@ export function useDartEvidence({
   }, [darts, showImage, measuring, enabled, matchId, boardId, visitId, isThrower, reconcile]);
 
   useEffect(() => () => {
-    for (const url of urls.current) if (url) URL.revokeObjectURL(url);
+    history.current.clear();
     for (const timer of backoffs.current) clearTimeout(timer);
   }, []);
 
   return {
     images,
-    imageTips: images.map(url => url ? tipByImage.current.get(url) : undefined),
+    imageTips: images.map((url, index) => url ? history.current.tip(darts?.[index]?.id ?? '') : undefined),
+    historyImages: enabled && historyMatch.current === matchId ? historyImages : {},
     timings,
     handleControl,
     // Reserve the strip before capture, and keep received pictures visible if all cameras stop.

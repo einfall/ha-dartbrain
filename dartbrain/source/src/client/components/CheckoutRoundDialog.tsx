@@ -1,44 +1,63 @@
-import { Button, Group, Modal, Stack, Table, Text } from '@mantine/core';
+import { Button, Group, Modal, Stack, Table, Tabs, Text } from '@mantine/core';
+import { useState } from 'react';
 import type { MatchState, PendingCheckout } from '../../shared/types';
 import { recordDartHit, type HitStats } from '../../shared/profileHitStats';
-import { ProfileHitCharts } from './profiles/ProfileOverview';
+import { liveX01Stats } from '../../shared/x01Stats';
+import { ProfileHeatmap } from './profiles/ProfileOverview';
+import { ProfileAvatar } from './profiles/AvatarPicker';
+import './checkoutRound.css';
 
 export function CheckoutRoundDialog({ match, checkout, pending, onNext, onEnd, onReview }: {
   match: MatchState; checkout: PendingCheckout; pending: boolean;
   onNext: () => void; onEnd: () => void; onReview: () => void;
 }) {
   const winner = match.players.find(player => player.id === checkout.winnerId);
-  return <Modal opened centered size="xl" title={`Die Runde hat ${winner?.name ?? 'der Spieler'} gewonnen!`}
+  const [selection, setSelection] = useState({ key: checkout.key, playerId: checkout.winnerId });
+  const selected = selection.key === checkout.key && match.players.some(player => player.id === selection.playerId)
+    ? selection.playerId : checkout.winnerId;
+  // The pending checkout has not been committed yet. Include it once, only in this round.
+  const round = { ...match, visits: [...match.visits, checkout.visit] };
+  const player = match.players.find(player => player.id === selected);
+  const stats: HitStats = { hits: {}, positions: [] };
+  for (const visit of round.visits.filter(visit => visit.playerId === selected)) {
+    for (const dart of visit.recordedDarts ?? visit.darts) {
+      if (!visit.recordedDarts && !dart.id && dart.x === 0 && dart.y === 0 && dart.score.label === 'miss') continue;
+      recordDartHit(dart, stats.hits, stats.positions);
+    }
+  }
+  return <Modal opened centered size="xl" title={`🏆 ${winner?.name ?? 'Der Spieler'} ist der Gewinner!`}
+    classNames={{ content: 'checkout-round', header: 'checkout-round__header', body: 'checkout-round__body' }}
+    yOffset="clamp(.5rem, 3dvh, 1.5rem)"
     onClose={onReview} closeOnClickOutside={false} closeOnEscape={!pending} withCloseButton={!pending}>
-    <Stack>
-      <Text fw={700}>Runde {checkout.leg}{checkout.matchFinished ? ' · Die Partie ist entschieden.' : ''}</Text>
-      <Text size="sm" c="dimmed">Treffer dieser Runde. Die nächste Runde startet erst mit deiner Bestätigung.</Text>
-      {match.players.map(player => {
-        const stats: HitStats = { hits: {}, positions: [] };
-        const visits = [...match.visits, checkout.visit].filter(visit => visit.playerId === player.id);
-        for (const visit of visits) for (const dart of visit.recordedDarts ?? visit.darts) {
-          if (!visit.recordedDarts && !dart.id && dart.x === 0 && dart.y === 0 && dart.score.label === 'miss') continue;
-          recordDartHit(dart, stats.hits, stats.positions);
-        }
-        return <Stack key={player.id} gap="xs" component="section" aria-label={'Rundenstatistik von ' + player.name}>
-          <Text fw={700}>{player.name}{player.id === checkout.winnerId ? ' · Rundensieg' : ''}</Text>
-          <ProfileHitCharts {...stats} live />
-          <Table.ScrollContainer minWidth={260}>
-            <Table aria-label={'Getroffene Felder von ' + player.name}>
-              <Table.Thead><Table.Tr><Table.Th>Feld</Table.Th><Table.Th>Treffer</Table.Th></Table.Tr></Table.Thead>
-              <Table.Tbody>{Object.entries(stats.hits).sort(([a], [b]) => a.localeCompare(b, 'de', { numeric: true })).map(([field, count]) =>
-                <Table.Tr key={field}><Table.Td>{field === 'miss' ? 'Miss' : field}</Table.Td><Table.Td>{count}</Table.Td></Table.Tr>)}</Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        </Stack>;
-      })}
-      <Group justify="space-between">
-        <Button variant="subtle" disabled={pending} onClick={onReview}>Treffer prüfen / korrigieren</Button>
-        <Group>
-          <Button variant="outline" color="red" disabled={pending} onClick={onEnd}>Spiel beenden</Button>
-          <Button loading={pending} onClick={onNext}>{checkout.matchFinished ? 'Spiel abschließen' : 'Nächste Runde starten'}</Button>
-        </Group>
+    <Tabs value={selected} onChange={playerId => { if (playerId) setSelection({ key: checkout.key, playerId }); }}
+      className="checkout-round__tabs">
+      <Tabs.List className="checkout-round__players" aria-label="Spieler dieser Runde">
+        {match.players.map(player => <Tabs.Tab key={player.id} value={player.id}
+          className="checkout-round__player" leftSection={<ProfileAvatar avatarId={player.avatarId} name={player.name} size={36} />}>
+          <Stack gap={2} align="flex-start">
+            <Text component="span" fw={700}>{player.name}{player.id === checkout.winnerId ? ' 🏆' : ''}</Text>
+            <Text component="span" size="xs" c="dimmed">{liveX01Stats(round, player.id).remaining} Restpunkte</Text>
+          </Stack>
+        </Tabs.Tab>)}
+      </Tabs.List>
+      <Tabs.Panel key={selected} value={selected} className="checkout-round__scroll" tabIndex={0}>
+        <Stack component="section" aria-label={'Rundenstatistik von ' + player?.name}>
+          <Text size="sm" c="dimmed">Runde {checkout.leg}{checkout.matchFinished ? ' · Die Partie ist entschieden.' : ' · Weiter startet die nächste Runde.'}</Text>
+          <ProfileHeatmap positions={stats.positions} />
+          <Table aria-label={'Getroffene Felder von ' + player?.name}>
+            <Table.Thead><Table.Tr><Table.Th>Feld</Table.Th><Table.Th>Treffer</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>{Object.entries(stats.hits).sort(([a], [b]) => a.localeCompare(b, 'de', { numeric: true })).map(([field, count]) =>
+              <Table.Tr key={field}><Table.Td>{field === 'miss' ? 'Miss' : field}</Table.Td><Table.Td>{count}</Table.Td></Table.Tr>)}</Table.Tbody>
+          </Table>
+        </Stack>
+      </Tabs.Panel>
+    </Tabs>
+    <div className="checkout-round__footer">
+      <Button variant="subtle" disabled={pending} onClick={onReview}>Treffer prüfen / korrigieren</Button>
+      <Group grow wrap="nowrap" gap="xs">
+        <Button variant="outline" color="red" disabled={pending} onClick={onEnd}>Spiel beenden</Button>
+        <Button loading={pending} onClick={onNext}>{checkout.matchFinished ? 'Spiel abschließen' : 'Weiter'}</Button>
       </Group>
-    </Stack>
+    </div>
   </Modal>;
 }

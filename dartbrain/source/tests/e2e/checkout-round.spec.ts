@@ -42,7 +42,7 @@ test('plays one random checkout effect immediately, then shows this round and wa
     await clickT20(page);await clickT19(page);await clickD12(page);
   };
   const effect=page.locator('[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]');
-  const round=page.getByRole('dialog',{name:'Die Runde hat Ben gewonnen!',exact:true});
+  const round=page.getByRole('dialog',{name:'🏆 Ben ist der Gewinner!',exact:true});
   await win();
   // No Weiter press: the hit itself starts exactly one random rule and one selected GIF.
   await expect(effect).toBeVisible();
@@ -51,13 +51,14 @@ test('plays one random checkout effect immediately, then shows this round and wa
   await expect(round).toBeVisible({timeout:15000});
   await expect(effect).toHaveCount(0);
   expect(await page.evaluate(()=>(window as unknown as {playedEffects:number}).playedEffects)).toBe(1);
-  await expect(round.getByRole('img',{name:'Trefferverteilung nach Zahl'})).toBeVisible();
+  await expect(round.getByRole('img',{name:'Trefferverteilung nach Zahl'})).toHaveCount(0);
+  await expect(round.getByRole('tab',{name:'Ben 🏆 0 Restpunkte'})).toHaveAttribute('aria-selected','true');
   const table=round.getByRole('table',{name:'Getroffene Felder von Ben'});
   for(const [field,count] of [['T20','7'],['T19','1'],['D12','1']])await expect(table.getByRole('row').filter({hasText:field}).getByRole('cell').last()).toHaveText(count);
   await page.waitForTimeout(1400);
   await expect(round).toBeVisible();
   await page.screenshot({path:info.outputPath('checkout-round-tablet.png')});
-  await round.getByRole('button',{name:'Nächste Runde starten',exact:true}).click();
+  await round.getByRole('button',{name:'Weiter',exact:true}).click();
   await expect(round).toHaveCount(0);
   await expect(page.locator('[data-player="Ben"]').getByText('501',{exact:true})).toBeVisible();
   await page.waitForTimeout(800);
@@ -79,7 +80,7 @@ test('shows the final-round overview with effects disabled and saves a natural m
   await setupLocalMatch(page,['Ben'],501);
   for(let visit=0;visit<2;visit++){await clickT20(page);await clickT20(page);await clickT20(page);await submitVisit(page);}
   await clickT20(page);await clickT19(page);await clickD12(page);
-  const round=page.getByRole('dialog',{name:'Die Runde hat Ben gewonnen!',exact:true});
+  const round=page.getByRole('dialog',{name:'🏆 Ben ist der Gewinner!',exact:true});
   await expect(round).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('checkout-round-phone.png')});

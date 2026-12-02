@@ -52,6 +52,7 @@ interface MatchScreenProps {
   isSpectator: boolean;
   evidence: (string | undefined)[] | null;
   evidenceTips?: ([number, number] | undefined)[];
+  evidenceHistory?: Record<string, string>;
   liveFeed: VideoFeedView | null;
   /** This browser's display choice for a remote board. Nothing about it leaves the browser. */
   straightenVideo: boolean;
@@ -84,6 +85,7 @@ export function MatchScreen({
   isSpectator,
   evidence,
   evidenceTips,
+  evidenceHistory,
   liveFeed,
   straightenVideo,
   videoOffers,
@@ -309,7 +311,7 @@ export function MatchScreen({
           ) : undefined}
         >
           <VisitInput
-            evidence={reviewed ? null : evidence}
+            evidence={reviewed ? visibleDarts.map(dart => evidenceHistory?.[dart.id ?? '']) : evidence}
             evidenceTips={reviewed ? undefined : evidenceTips}
             darts={visibleDarts}
             dartsPerVisit={view.dartsPerVisit}

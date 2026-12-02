@@ -1,3 +1,9 @@
+## 1.6.3
+
+- Siegerübersicht mit Pokal und Gewinnername, auswählbaren Profil-Tabs mit Avatar und Restpunkten. Nur Heatmap und Feldzählung des gewählten Spielers für diese Runde, ohne Trefferverteilungsdiagramm.
+- Spiel beenden und Weiter bleiben unter dem unabhängig scrollenden Inhalt erreichbar, auch auf kleinen Displays.
+- Wurfbilder bleiben beim Zurückblättern in frühere Aufnahmen erhalten. Begrenzter Speicher für Live-Fotos der laufenden Browser-Sitzung; gespeicherte Trainingsbilder werden auch aus früheren Aufnahmen und nach einem Neuladen geladen. Bildanzeige ist unabhängig von der Bearbeitungsberechtigung, der Schutz durch die private Anzeige-Identität bleibt bestehen.
+
 ## 1.6.2
 
 - Sichtbare Tonaktivierung/Testton, ausdrückliches Einschalten bei 0 % Lautstärke und Wiederaufnahme nach Audio-Unterbrechungen. Unterstützte iPad-Browser nutzen eine Wiedergabe-Audiosession. Begrenzte Logs zeigen Browserzustand, Lautstärke und Lade-/Dekodierfehler ohne Medienadressen.

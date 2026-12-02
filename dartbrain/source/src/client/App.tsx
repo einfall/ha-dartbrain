@@ -584,6 +584,7 @@ export function App() {
             onVoteRematch={voteRematch}
             evidence={evidenceImages}
             evidenceTips={evidence.imageTips}
+            evidenceHistory={evidence.historyImages}
             liveFeed={liveFeed}
             straightenVideo={selectedCameraKey?false:straightenVideo}
             videoOffers={videoFeeds}
@@ -749,6 +750,7 @@ interface MatchWrapperProps {
   onVoteRematch: (playerId: string, answer: RematchAnswer | 'neutral') => void;
   evidence: (string | undefined)[] | null;
   evidenceTips?: ([number, number] | undefined)[];
+  evidenceHistory?: Record<string, string>;
   liveFeed: ReturnType<typeof selectVideoFeed>;
   straightenVideo: boolean;
   videoOffers: readonly VideoFeedView[];
@@ -758,7 +760,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -791,6 +793,7 @@ function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, sta
           onVoteRematch={onVoteRematch}
           evidence={evidence}
           evidenceTips={evidenceTips}
+          evidenceHistory={evidenceHistory}
           liveFeed={liveFeed}
           straightenVideo={straightenVideo}
           videoOffers={videoOffers}

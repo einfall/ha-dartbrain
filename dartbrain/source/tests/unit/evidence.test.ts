@@ -198,6 +198,38 @@ describe('dart evidence admission', () => {
     expect(f.run().images).toEqual([]);
   });
 
+  it('keeps accepted photographs across submitted visits, but clears them on leaving the match', () => {
+    const f = setup(true);
+    f.run().handleControl('camera', f.response, bytes);
+    const image = f.run().images[0];
+    f.options.currentVisit = { ...f.options.currentVisit, id: 'next-visit', darts: [] };
+    f.run();
+    expect(f.run().images).toEqual([]);
+    expect(f.run().historyImages.dart).toBe(image);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    f.options.matchId = 'another-match';
+    f.run();
+    expect(f.run().historyImages).toEqual({});
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(image);
+  });
+
+  it('removes withdrawn darts from history without losing a later dart moved into its slot', () => {
+    const f = setup(true);
+    f.run().handleControl('camera', f.response, bytes);
+    const removed = f.run().images[0];
+    f.options.currentVisit = { ...f.options.currentVisit, darts: [...f.options.currentVisit.darts, { ...makeDart('D20'), id: 'later' }] };
+    f.run();
+    const request = f.wires.get('camera')!.sendControl.mock.calls.at(-1)![0] as unknown as Extract<ControlMessage, { kind: 'still_request' }>;
+    f.run().handleControl('camera', { ...f.response, id: request.id, tag: { ...(request as {tag:object}).tag } }, bytes);
+    const later = f.run().images[1];
+    expect(later).toMatch(/^blob:/);
+    f.options.currentVisit = { ...f.options.currentVisit, darts: [f.options.currentVisit.darts[1]] };
+    f.run();
+    expect(f.run().historyImages).toEqual({ later });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(removed);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(later);
+  });
+
   it('rejects legacy index-only tags', () => {
     const f = setup();
     f.run().handleControl('camera', { ...f.response, tag: { dart: 0 } }, bytes);

@@ -69,7 +69,7 @@ export function VisitInput({
   autoAdvance,
 }: VisitInputProps) {
   const {status: collection} = useCollectionStatus();
-  const savedImages = useTrainingEvidence(darts, !readOnly && Boolean(collection?.images || collection?.recording));
+  const savedImages = useTrainingEvidence(darts, Boolean(collection?.images || collection?.recording));
   const filled: ViewText[] = slots ?? darts.map((dart) => `${dart.score.label} (${dart.score.points})`);
   const gestureTurn = useRef<string | undefined>(undefined);
   const [doubleTapGuard, setDoubleTapGuard] = useState(false);

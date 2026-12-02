@@ -139,9 +139,13 @@ function OverviewCard({ title, children }: { title: string; children: ReactNode 
   </Paper>;
 }
 
+export function ProfileHeatmap({ positions }: Pick<HitStats, 'positions'>) {
+  return <OverviewCard title="Treffer-Heatmap"><Heatmap positions={positions} /></OverviewCard>;
+}
+
 export function ProfileHitCharts({ positions, hits, live }: HitStats & { live?: boolean }) {
   return <div className={live ? 'profile-hit-charts profile-hit-charts--live' : 'profile-hit-charts'}>
-    <OverviewCard title="Treffer-Heatmap"><Heatmap positions={positions} /></OverviewCard>
+    <ProfileHeatmap positions={positions} />
     <OverviewCard title="Trefferverteilung"><HitDistribution hits={hits} /></OverviewCard>
   </div>;
 }

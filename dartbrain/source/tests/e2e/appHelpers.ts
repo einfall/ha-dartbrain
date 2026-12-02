@@ -233,9 +233,9 @@ export async function clickD12(page: Page) {
 export async function submitVisit(page: Page) {
   const before = await visitState(page);
   if (await page.locator('[data-pending-checkout="true"]').count()) {
-    const round = page.getByRole('dialog', { name: /Die Runde hat .* gewonnen!/ });
+    const round = page.getByRole('dialog', { name: /🏆 .* ist der Gewinner!/ });
     await expect(round).toBeVisible({ timeout: 15000 });
-    await round.getByRole('button', { name: /^(Nächste Runde starten|Spiel abschließen)$/ }).click();
+    await round.getByRole('button', { name: /^(Weiter|Spiel abschließen)$/ }).click();
   } else {
     const submit = page.getByRole('button', { name: 'Weiter', exact: true });
     await expect(submit).toBeEnabled({ timeout: 5000 });

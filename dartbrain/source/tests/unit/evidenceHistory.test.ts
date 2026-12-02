@@ -1,0 +1,20 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { EvidenceHistory } from '../../src/client/lib/evidenceHistory';
+afterEach(() => vi.restoreAllMocks());
+it('bounds photograph count and byte size and releases URLs when evicted or cleared', () => {
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:${crypto.randomUUID()}`);
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const history = new EvidenceHistory(2, 8);
+  const a = history.add('a', new Blob(['123']));
+  const b = history.add('b', new Blob(['123']));
+  history.add('c', new Blob(['12345']));
+  expect(history.images()).not.toHaveProperty('a');
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith(a);
+  history.add('d', new Blob(['1234']));
+  expect(Object.keys(history.images())).toEqual(['d']);
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith(b);
+  expect(history.add('too-large', new Blob(['123456789']))).toBeUndefined();
+  history.clear();
+  expect(history.images()).toEqual({});
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(4);
+});
