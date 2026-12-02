@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Open the top bar's device panel and start pairing. */
 async function openPairingDialog(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Cameras' }).first().click();
+  await page.getByRole('button', { name: 'Kameras' }).first().click();
   await page.getByRole('button', { name: 'Pair scoring device' }).click();
   await expect(page.getByRole('img', { name: 'Pairing code, as a QR code' })).toBeVisible();
 }

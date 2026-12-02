@@ -4,8 +4,9 @@ import type { Standings } from '../../../shared/matchFormat';
 import { textOf, type MatchState, type ModeView } from '../../../shared/types';
 import { liveX01Stats } from '../../../shared/x01Stats';
 import { liveHitStats } from '../../../shared/profileHitStats';
-import { setsWon, summarizeOpponents, type LocalProfile, type ProfileHistory, type ProfileMatchResult } from '../../../shared/profiles';
+import { mostRecentProfileGame, setsWon, summarizeOpponents, type LocalProfile, type ProfileHistory, type ProfileMatchResult } from '../../../shared/profiles';
 import { ProfileAvatar } from './AvatarPicker';
+import { LastPlayed } from './LastPlayed';
 import { ProfileFormCurve } from './ProfileFormCurve';
 import { ProfileLegAnalytics } from './ProfileLegAnalytics';
 import { ProfileHitCharts, ProfileOverview } from './ProfileOverview';
@@ -53,6 +54,7 @@ export function ProfileStatistics({ profile, onBack, live }: {
         <div>
           <Title order={3} style={{ overflowWrap: 'anywhere' }}>{current.name}</Title>
           <Text c="dimmed" size="xs">Spielerstatistik</Text>
+          <LastPlayed lastPlayedAt={'data' in result ? mostRecentProfileGame(result.data.matches) : current.lastPlayedAt} />
         </div>
       </Group>
       <StatisticsTabs profile={current} matches={'data' in result ? result.data.matches : []} live={live} archiveStatus={archiveStatus} />

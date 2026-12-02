@@ -6,7 +6,7 @@ import { AppCard } from '../components/AppCard';
 import { PlayerList } from '../components/PlayerList';
 import { LocalProfileSelection } from '../components/profiles/LocalProfileSelection';
 import { CreatePlayerProfileDialog } from '../components/profiles/PlayerProfiles';
-import { CameraIcon } from '../components/AppIcons';
+import { PageHeader } from '../components/PageHeader';
 import type { IpadCameraAction } from '../components/IpadCameraPanel';
 import { MatchFormatFields, ModeSettingsFields } from '../components/MatchSettingsPanel';
 import { InvitePanel } from '../components/InvitePanel';
@@ -71,7 +71,6 @@ interface LobbyPageProps {
 }
 
 export function LobbyPage({
-  ipadCamera,
   lobby,
   modes,
   isCreator,
@@ -97,17 +96,8 @@ export function LobbyPage({
   const descriptor = modes.find((candidate) => candidate.id === lobby.settings.mode);
 
   if (kind === 'local' && !isSpectator) return (
-    <Stack className="local-match-setup" gap="md" maw="52rem" mx="auto">
-      <AppCard>
-        <Group justify="space-between" gap="md">
-          <Title order={2} c="var(--dartbrain-accent)">Spielen</Title>
-          <Group gap="xs">
-            {ipadCamera && <Button variant="default" leftSection={<CameraIcon />} onClick={ipadCamera.onClick}
-              disabled={ipadCamera.disabled}>{ipadCamera.label}</Button>}
-            <Button variant="default" onClick={onLeave}>Leave</Button>
-          </Group>
-        </Group>
-      </AppCard>
+    <Stack className="app-page local-match-setup" gap="md">
+      <PageHeader title="Spielen" onBack={onLeave} />
       {error && <Alert color="red" role="alert">{error}</Alert>}
       <AppCard title="Spieler auswählen" badge={<Badge variant="light" color="gray">{lobby.players.length}/{lobby.maxPlayers}</Badge>}>
         <LocalProfileSelection players={lobby.players} maxPlayers={lobby.maxPlayers} revision={String(profileRevision)}

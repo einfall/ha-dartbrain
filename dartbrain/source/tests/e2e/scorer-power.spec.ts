@@ -40,7 +40,7 @@ async function openScorer(browser: Browser, { standbyMs = STANDBY_MS } = {}) {
 }
 
 async function pairCamera(player: Page, scorer: Page) {
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
   await player.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
@@ -235,7 +235,7 @@ test.describe('an owner reaching a device from the frontend', () => {
     // A match is running throughout, so nothing here is the idle timer doing the work.
     await addPlayersAndStart(player);
     // Starting the match meant clicking the page behind the device menu, which closes it. Back in.
-    await player.getByRole('button', { name: 'Cameras' }).first().click();
+    await player.getByRole('button', { name: 'Kameras' }).first().click();
     await startScorerCamera(scorer.page, { disarmMotion: false });
     await expect(player.getByTestId('device-status')).toHaveText('camera on', { timeout: ROUND_TRIP_MS });
 

@@ -417,6 +417,41 @@ body {
     var(--dartbrain-app-bg);
 }
 
+/* Ordinary pages share their surface, width and clearance below the fixed app bar. */
+.app-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 32px 16px 48px;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--dartbrain-surface);
+}
+.page-header__title { min-width: 0; }
+.page-header__title h1 { overflow-wrap: anywhere; }
+.page-header__actions { margin-inline-start: auto; }
+.top-bar__camera-button { flex: 0 0 auto; }
+@media (max-width: 45rem) {
+  .app-page { padding: 24px 16px 32px; }
+  .page-header { padding: 8px; }
+  .top-bar__collection-label { display: none; }
+  .top-bar__collection-button { width: 30px; min-width: 30px; padding-inline: 0; height: 32px; }
+  .top-bar__collection-button .mantine-Button-section { margin: 0; }
+  .top-bar__actions > .top-bar__camera-button { width: auto; min-width: 0; padding-inline: 8px; }
+}
+@media (max-width: 26rem) {
+  .top-bar--match .top-bar__brand-name { display: none; }
+}
+
 .scorer-column {
   width: 100%;
   max-width: 28rem;

@@ -57,12 +57,16 @@ export function profileDatabase(): DatabaseSync {
 }
 
 export function listProfiles(): LocalProfile[] {
-  return profileDatabase().prepare('SELECT id, name, avatarId FROM profiles ORDER BY nameKey, id').all() as unknown as LocalProfile[];
+  return profileDatabase().prepare(`SELECT p.id, p.name, p.avatarId,
+    (SELECT MAX(r.finishedAt) FROM results r WHERE r.profileId = p.id) AS lastPlayedAt
+    FROM profiles p ORDER BY p.nameKey, p.id`).all() as unknown as LocalProfile[];
 }
 
 export function findProfile(id: unknown): LocalProfile | undefined {
   if (typeof id !== 'string' || id.length !== 36) return undefined;
-  return profileDatabase().prepare('SELECT id, name, avatarId FROM profiles WHERE id = ?').get(id) as unknown as LocalProfile | undefined;
+  return profileDatabase().prepare(`SELECT p.id, p.name, p.avatarId,
+    (SELECT MAX(r.finishedAt) FROM results r WHERE r.profileId = p.id) AS lastPlayedAt
+    FROM profiles p WHERE p.id = ?`).get(id) as unknown as LocalProfile | undefined;
 }
 
 export function saveProfile(input: unknown, id?: string): LocalProfile {
@@ -87,7 +91,7 @@ export function saveProfile(input: unknown, id?: string): LocalProfile {
     if ((error as {errcode?: number}).errcode === 2067) throw new InputError('Ein Profil mit diesem Namen ist bereits vorhanden.', 409);
     throw error;
   }
-  return profile;
+  return { ...profile, lastPlayedAt: id ? findProfile(id)?.lastPlayedAt ?? null : null };
 }
 
 export function profileHistory(id: string): ProfileHistory {

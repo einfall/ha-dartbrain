@@ -1,3 +1,9 @@
+## 1.4.2
+
+- Einheitliche Seitenköpfe mit Zurück-Pfeil für Spielen, Spielerprofile und Statistiken; gleicher Abstand unter der DartBrain-Kopfzeile.
+- Datum und Uhrzeit des letzten abgeschlossenen Spiels in Profilliste, Profildetail und Spielerstatistik; Profiländerungen beeinflussen das Datum nicht.
+- Klare Trennung von Kameras (Geräteverwaltung), Ansicht (Grafik oder Livebild) und Sammlung (Trainingsbilder). Zusätzliche Kamera-Knöpfe und missverständliche Platzhaltersymbole entfernt.
+
 ## 1.4.1
 
 - Breites Desktop-Hauptmenü mit Menükarten und System-/Begegnungsübersicht nebeneinander; Handy und Tablet behalten die kompakte Ansicht.

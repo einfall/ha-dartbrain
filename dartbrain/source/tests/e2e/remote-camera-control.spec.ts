@@ -11,7 +11,7 @@ const USB='USB Board';
 const USB_LABEL='iPad-Kamera · '+USB;
 
 async function selectCamera(page:Page,name:string){
- await page.getByRole('button',{name:'Kamera auswählen',exact:true}).click();
+ await page.getByRole('button',{name:'Ansicht wählen',exact:true}).click();
  await page.getByRole('menuitem',{name,exact:true}).click();
  if(name==='Grafik'){await expect(page.getByTestId('selected-camera-name')).toHaveCount(0);return;}
  await expect(page.getByTestId('selected-camera-name')).toHaveText(name);
@@ -84,7 +84,7 @@ async function addPhone(browser:Browser,page:Page,baseURL:string,name:string){
  const context=await browser.newContext({baseURL,permissions:['camera']});
  await skipOnboarding(context);const phone=await context.newPage();
  await installFakeCamera(phone,SCENES);await phone.goto('/scorer?e2e=1');
- await page.getByRole('button',{name:/^Cameras/}).first().click();
+ await page.getByRole('button',{name:/^Kameras/}).first().click();
  await page.getByRole('button',{name:'Pair scoring device',exact:true}).click();
  await phone.getByPlaceholder('CODE').fill((await pairingCode(page).innerText()).trim());
  await phone.getByRole('button',{name:'Pair',exact:true}).click();
@@ -122,7 +122,7 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
   phones.push(await addPhone(browser,page,baseURL!,'iPhone links'));
   phones.push(await addPhone(browser,page,baseURL!,'Android rechts'));
   await selectCamera(page,'Grafik');
-  await page.getByRole('button',{name:/^Cameras/}).first().click();
+  await page.getByRole('button',{name:/^Kameras/}).first().click();
   await setSwitch(page.getByRole('switch',{name:'Share media',exact:true}),false);
   await page.keyboard.press('Escape');
   const gameUrl=page.url();const slots=await page.locator('[data-visit-slot]').allTextContents();
@@ -130,7 +130,8 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
   await expect(settingsA.getByText('iPhone links',{exact:true})).toBeVisible();
   await adjust(settingsA,'Kamera-Zoom','ArrowRight',1.05);await lens(settingsA,1,phones[0].page,page);
   await closeSettings(settingsA);
-  await page.getByRole('button',{name:'Connected · Kamera trennen',exact:true}).click();
+  await page.getByRole('button',{name:'Kameras',exact:true}).click();
+  await page.getByRole('button',{name:'Kamera trennen: iPhone links',exact:true}).click();
   const disconnect=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Kamera trennen?',exact:true})});
   await expect(disconnect).toContainText('iPhone links');
   await disconnect.getByRole('button',{name:'Nein',exact:true}).click();
@@ -160,7 +161,7 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
   await selectCamera(page,'Grafik');
   await expect(page.getByTestId('live-board-feed')).toHaveCount(0);
   await expect(page.locator('[data-grid-item="board"] video')).toHaveCount(0);
-  await page.getByRole('button',{name:/^Cameras/}).first().click();
+  await page.getByRole('button',{name:/^Kameras/}).first().click();
   await expect(page.getByRole('switch',{name:'Share media',exact:true})).not.toBeChecked();
   await page.keyboard.press('Escape');
   expect(page.url()).toBe(gameUrl);

@@ -43,7 +43,7 @@ async function openScorer(browser: Browser) {
 
 /** Pair this phone to that frontend and nominate it as the board camera. */
 async function pairAndNominate(player: Page, scorer: Page, name: string) {
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
   await player.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
@@ -52,7 +52,7 @@ async function pairAndNominate(player: Page, scorer: Page, name: string) {
   await renameScorerDevice(scorer, name);
 
   await setSwitch(scoringDeviceControls(player, name).getByRole('switch', { name: 'Board camera' }), true);
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -357,7 +357,7 @@ test.describe('board video', () => {
     // the ownership edge, stops the scorer's otherwise orphaned encoder, and uncovers the fallback.
     // Switching the nominated device off is how "no board camera" is said now: there is no control
     // of its own for it, because there is nothing left to select once every switch is off.
-    await host.getByRole('button', { name: /Cameras/ }).first().click();
+    await host.getByRole('button', { name: /Kameras/ }).first().click();
     await setSwitch(scoringDeviceControls(host, 'Alice board').getByRole('switch', { name: 'Board camera' }), false);
     await expect.poll(() => published(scorer.page), { timeout: 10_000 }).toBeNull();
     await expect(guest.getByTestId('live-board-feed')).toHaveCount(0);

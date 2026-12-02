@@ -12,7 +12,6 @@ import {
   Stack,
   Switch,
   Text,
-  UnstyledButton,
 } from '@mantine/core';
 import type { DeviceView, PairingCode } from '../hooks/useScoringDevices';
 import { textOf, type ViewText } from '../../shared/types';
@@ -42,7 +41,6 @@ interface TopBarProps {
   onHome: () => void;
   matchHeader?: { headline: ViewText; spectator: boolean; exitLabel: string; onExit: () => void; onOpenVisitHistory?: () => void };
   ipadCamera?: IpadCameraAction;
-  ipadEnabled?: boolean;
   connected: boolean;
   devices: DeviceView[];
   pairing: boolean;
@@ -50,7 +48,6 @@ interface TopBarProps {
   onRequestPairingCode: () => void;
   onCancelPairing: () => void;
   onCameraSettings: () => void;
-  onDisconnectCamera?: () => void;
   /**
    * How a received board is drawn, which is why it sits under `Layout` rather than beside the media
    * switch: the camera menu decides whether video happens, and this decides what it looks like.
@@ -64,7 +61,6 @@ export function TopBar({
   onHome,
   matchHeader,
   ipadCamera,
-  ipadEnabled = false,
   connected,
   devices,
   pairing,
@@ -72,7 +68,6 @@ export function TopBar({
   onRequestPairingCode,
   onCancelPairing,
   onCameraSettings,
-  onDisconnectCamera,
   straightenVideo,
   onStraightenVideoChange,
 }: TopBarProps) {
@@ -80,11 +75,6 @@ export function TopBar({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [frontendZoom, setFrontendZoom] = useState(() => loadAppZoom('frontend'));
   const scoring = devices.filter((device) => device.active && device.online).length;
-  const camerasLabel = `Cameras${scoring > 0 ? ' · ' + scoring : ''}${ipadEnabled ? ' · iPad' : ''}`;
-  // Nothing has ever been paired to this browser, so this control is the whole camera feature as far
-  // as its user knows it exists. Filled and pulsing until it has been used once; the label stays
-  // "Cameras", because what the control opens has not changed.
-  const unpaired = devices.length === 0 && !ipadEnabled;
   const connectionLabel = connected ? 'Connected' : 'Waiting for server…';
   const connection = (
     <Group component="span" gap={6} wrap="nowrap" role="status" aria-label={connectionLabel} title={connectionLabel}>
@@ -195,19 +185,16 @@ export function TopBar({
 
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
             <CollectionStatusButton devices={devices}/>
-            {onDisconnectCamera ? <UnstyledButton className="top-bar__connection-button"
-              title="Kamera trennen" aria-label={connectionLabel + ' · Kamera trennen'} aria-haspopup="dialog"
-              onClick={onDisconnectCamera}>{connection}</UnstyledButton> : connection}
+            {connection}
+            <Button className="top-bar__camera-button" variant="default" size="compact-sm"
+              leftSection={<CameraIcon />} aria-label="Kameras" title="Kameras verbinden und verwalten" aria-haspopup="dialog"
+              onClick={onCameraSettings}>Kameras{scoring > 0 ? ' · ' + scoring : ''}</Button>
 
             {!home && <><FullscreenButton />
             {matchHeader?.onOpenVisitHistory && (
               <ActionIcon size="lg" variant="default" className="top-bar__history" aria-label="Aufnahmeverlauf öffnen" title="Aufnahmeverlauf öffnen"
                 onClick={matchHeader.onOpenVisitHistory}><HistoryIcon /></ActionIcon>
             )}
-
-            <ActionIcon variant="filled" color={unpaired ? 'red' : scoring > 0 ? 'green' : ipadEnabled ? 'blue' : 'orange'}
-              size="lg" title="Kameraeinstellungen" aria-label={camerasLabel} aria-haspopup="dialog"
-              className={unpaired ? 'button-hint' : undefined} onClick={onCameraSettings}><CameraIcon /></ActionIcon>
 
             <ActionIcon variant={editor.editing ? 'light' : 'default'} size="lg" aria-label="Settings" title="Einstellungen"
               onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon></>}

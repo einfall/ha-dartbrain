@@ -1,8 +1,8 @@
 import {CollectionModal as Modal} from './CollectionModal';
 import { useState } from 'react';
-import { ActionIcon,Alert,Group,Indicator,Stack,Text } from '@mantine/core';
+import { ActionIcon,Alert,Button,Group,Indicator,Stack,Text } from '@mantine/core';
 import type { DeviceView } from '../../hooks/useScoringDevices';
-import { CameraIcon } from '../AppIcons';
+import { CameraIcon, CollectionIcon } from '../AppIcons';
 import { loadSettings } from '../../lib/scorerStorage';
 import { DartBrainSettings } from './DartBrainSettings';
 import { CollectionControls } from './CollectionControls';
@@ -23,8 +23,10 @@ export function CollectionStatusButton({devices}:{devices:DeviceView[]}) {
   const model=loadSettings().model;
   return <Modal.Stack>
     <Indicator color={error?'orange':'red'} disabled={!active&&!error} size={7} offset={3}>
-      <ActionIcon size="lg" variant={active?'light':'default'} color={active?'red':undefined} title={label} aria-label={label}
-        aria-haspopup="dialog" onClick={()=>setOpened(true)}><CameraIcon/></ActionIcon>
+      <Button className="top-bar__collection-button" size="compact-sm" variant={active?'light':'default'} color={active?'red':undefined}
+        leftSection={<CollectionIcon/>} title={label} aria-label={label} aria-haspopup="dialog" onClick={()=>setOpened(true)}>
+        <span className="top-bar__collection-label">Sammlung</span>
+      </Button>
     </Indicator>
     <Modal stackId="collection-status" opened={opened} onClose={()=>setOpened(false)} title="Bildsammlung und Modelltraining" aria-label="Bildsammlung und Modelltraining" centered size="md">
       <Stack>

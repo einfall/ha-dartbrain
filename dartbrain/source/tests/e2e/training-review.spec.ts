@@ -34,7 +34,7 @@ test('stores the winning model frame and attaches the tip marked on that origina
     const photo = fileURLToPath(new URL('../media/board-three-darts.jpg', import.meta.url));
     await installFakeCamera(camera, { darts: photo });
     await camera.goto('/scorer?e2e=1');
-    await page.getByRole('button', { name: 'Cameras' }).first().click();
+    await page.getByRole('button', { name: 'Kameras' }).first().click();
     await page.getByRole('button', { name: 'Pair scoring device' }).click();
     await camera.getByPlaceholder('CODE').fill((await pairingCode(page).innerText()).trim());
     await camera.getByRole('button', { name: 'Pair', exact: true }).click();
@@ -151,7 +151,7 @@ test('collects two camera views for the same scored darts and captures a missed 
    const camera=await context.newPage();cameras.push(camera);
    await installFakeCamera(camera,{darts:fileURLToPath(new URL('../media/board-three-darts.jpg',import.meta.url)),empty:fileURLToPath(new URL('../media/board-empty.jpg',import.meta.url))});
    await camera.goto('/scorer?e2e=1');await showScene(camera,'empty');
-   await page.getByRole('button',{name:/^Cameras/}).first().click();
+   await page.getByRole('button',{name:/^Kameras/}).first().click();
    await page.getByRole('button',{name:'Pair scoring device',exact:true}).click();
    await camera.getByPlaceholder('CODE').fill((await pairingCode(page).innerText()).trim());
    await camera.getByRole('button',{name:'Pair',exact:true}).click();

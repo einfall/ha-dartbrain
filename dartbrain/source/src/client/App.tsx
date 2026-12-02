@@ -160,11 +160,6 @@ export function App() {
     setCameraRequested(true);
     setCameraSettingsRequest(value => value + 1);
   };
-  const openCameraSettings = () => {
-    if(selectedCameraKey&&cameraInBoard){setCameraControlOpen(true);return;}
-    if (cameraInBoard && connected) openBoardCamera();
-    else setDeviceSettingsOpen(true);
-  };
   const defaultMatchCamera: BoardCameraControl | undefined = cameraInBoard ? {
     ...(ipadEnabled ? boardCameraState : CAMERA_OFF), onSettings: openBoardCamera,
   } : undefined;
@@ -449,14 +444,12 @@ export function App() {
         } : undefined}
         connected={connected}
         ipadCamera={ipadAction}
-        ipadEnabled={ipadEnabled}
         devices={devices.devices}
         pairing={devices.pairing}
         pairingCode={devices.pairingCode}
         onRequestPairingCode={devices.requestPairingCode}
         onCancelPairing={devices.cancelPairing}
-        onCameraSettings={openCameraSettings}
-        onDisconnectCamera={connected && disconnectTarget ? () => setDisconnectCamera(disconnectTarget) : undefined}
+        onCameraSettings={() => setDeviceSettingsOpen(true)}
         straightenVideo={straightenVideo}
         onStraightenVideoChange={(next) => setStraightenVideo(saveStraightenVideo(next))}
       />
@@ -586,14 +579,25 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </AppShell.Main>
-      {deviceSettingsOpen && <Modal opened centered title="Kameraeinstellungen" size="md" onClose={() => setDeviceSettingsOpen(false)}
-        closeButtonProps={{ 'aria-label': 'Kameraeinstellungen schließen' }}>
+      {deviceSettingsOpen && <Modal opened centered title="Kameras" size="md" onClose={() => setDeviceSettingsOpen(false)}
+        closeButtonProps={{ 'aria-label': 'Kameras schließen' }}>
         <Stack>
-          {ipadAction && <Button variant="light" disabled={ipadAction.disabled} onClick={() => {
+          <Text size="sm" c="dimmed">Kameras verbinden, für diese Spielanzeige aktivieren und ihre Medienfreigabe verwalten.
+            Die Ansicht und Einstellungen einer einzelnen Kamera wählst du während der Partie an der Board-Karte.</Text>
+          {cameraInBoard && selectedCameraKey && <Button variant="default" disabled={!selectedCameraOnline} onClick={() => {
+            setDeviceSettingsOpen(false);
+            setCameraControlOpen(true);
+          }}>Einstellungen für {selectedCameraName}</Button>}
+          {ipadAction && (!cameraInBoard || !ipadEnabled) && <Button variant="light" disabled={ipadAction.disabled} onClick={() => {
             setDeviceSettingsOpen(false);
             ipadAction.onClick();
           }}>{ipadAction.label}</Button>}
           {cameraOptions}
+          {connected && disconnectTarget && <Button variant="default" color="red"
+            aria-label={'Kamera trennen: ' + disconnectTarget.label} onClick={() => {
+              setDeviceSettingsOpen(false);
+              setDisconnectCamera(disconnectTarget);
+            }}>Kamera trennen: {disconnectTarget.label}</Button>}
         </Stack>
       </Modal>}
       {cameraControlOpen&&selectedCameraKey&&<RemoteCameraPanel key={selectedCameraId??'local'} label={selectedCameraName}

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { avatars } from '../../src/shared/avatarCatalog';
-import { profileForm, summarizeOpponents, summarizeProfile, type ProfileMatchResult } from '../../src/shared/profiles';
+import { mostRecentProfileGame, profileForm, summarizeOpponents, summarizeProfile, type ProfileMatchResult } from '../../src/shared/profiles';
 import { closeProfileDatabase, deleteProfile, listProfiles, profileDatabase, profileHistory, recordProfileMatch, saveProfile } from '../../src/server/profiles';
 import { makeMatch, playVisit } from '../helpers';
 
@@ -33,6 +33,25 @@ describe('household player profiles', () => {
     expect(listProfiles()).toEqual([other, renamed]);
     expect(profileHistory(profile.id)).toEqual({ profile: renamed, matches: [] });
     expect(() => profileHistory('unknown')).toThrow(/gefunden/);
+  });
+
+  it('derives last gameplay from archived completion dates across imports, edits and a database reopen', () => {
+    const ben = saveProfile({ name: 'Ben' });
+    const neverPlayed = saveProfile({ name: 'Neu' });
+    expect(ben.lastPlayedAt).toBeNull();
+    const players = [{ id: 'p1', profileId: ben.id, name: ben.name }];
+    const finish = (id: string, finishedAt: number) => ({
+      ...playVisit(makeMatch({ id, players, settings: { startScore: 50 } }), 'p1', ['DB']), finishedAt,
+    });
+    recordProfileMatch(finish('newer', 2_000));
+    recordProfileMatch(finish('older-import', 1_000));
+    recordProfileMatch(makeMatch({ id: 'unfinished', players, settings: { startScore: 50 } }));
+    expect(saveProfile({ name: 'Ben umbenannt' }, ben.id).lastPlayedAt).toBe(2_000);
+    closeProfileDatabase();
+    expect(listProfiles().find(profile => profile.id === ben.id)?.lastPlayedAt).toBe(2_000);
+    expect(profileHistory(ben.id).profile.lastPlayedAt).toBe(2_000);
+    expect(listProfiles().find(profile => profile.id === neverPlayed.id)?.lastPlayedAt).toBeNull();
+    expect(mostRecentProfileGame(profileHistory(ben.id).matches.slice().reverse())).toBe(2_000);
   });
 
   it('records a whole finished result once, retains it after restart and aggregates counted darts rather than averages', () => {
@@ -164,5 +183,15 @@ describe('player form across completed x01 games', () => {
     expect(form.recent.average).toBe(0);
     expect(form.previous).toEqual({ count: 9, darts: 27, average: 0 });
     expect(form.difference).toBeNull();
+  });
+});
+
+
+describe('last gameplay in legacy and imported histories', () => {
+  it('uses the greatest valid completion timestamp regardless of history order', () => {
+    expect(mostRecentProfileGame([{ finishedAt: 100 }, { finishedAt: 300 }, { finishedAt: 200 }])).toBe(300);
+    expect(mostRecentProfileGame([{ finishedAt: 0 }])).toBe(0);
+    expect(mostRecentProfileGame([{ finishedAt: NaN }, { finishedAt: Infinity }, { finishedAt: -1 }, { finishedAt: 9e15 }])).toBeNull();
+    expect(mostRecentProfileGame([])).toBeNull();
   });
 });

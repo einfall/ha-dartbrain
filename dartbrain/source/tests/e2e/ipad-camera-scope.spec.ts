@@ -23,7 +23,7 @@ test('a local camera session closes on entry to a one-player online match', asyn
   await page.waitForURL('**/match/**');
   await page.reload();
   await expect(page.getByRole('button', { name: 'Submit Visit' })).toBeVisible();
-  await page.getByRole('button', { name: 'Cameras', exact: true }).click();
+  await page.getByRole('button', { name: 'Kameras', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pair scoring device' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: startCamera })).toHaveCount(0);
   await expect(panel).toHaveCount(0);

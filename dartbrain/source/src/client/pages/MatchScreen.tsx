@@ -13,7 +13,6 @@ import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
 import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitHistoryDialog';
 import { VirtualBoard } from '../components/VirtualBoard';
-import { CameraIcon } from '../components/AppIcons';
 import type { BoardCameraControl } from '../components/IpadCameraPanel';
 import { savePlayPreference, useEffectDisplay, usePlayPreference } from '../lib/playPreferences';
 import { RematchPanel } from '../components/RematchPanel';
@@ -453,8 +452,6 @@ function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear }: {
     : camera.scoring ? recorded + next : 'Keine automatische Erkennung';
   return (
     <Group gap="xs" wrap="nowrap" className="match-board__camera" data-status={camera.status} data-waiting={waiting || undefined}>
-      <ActionIcon size={34} variant="default" aria-label="Kameraeinstellungen öffnen" title="Kameraeinstellungen öffnen"
-        onClick={camera.onSettings}><CameraIcon size={20} /></ActionIcon>
       <Stack gap={2} miw={0} role="status">
         <Text size="xs" lh={1.2} fw={700}>{label}</Text>
         <Text size="xs" lh={1.2} className="match-board__recognition">{detail}</Text>

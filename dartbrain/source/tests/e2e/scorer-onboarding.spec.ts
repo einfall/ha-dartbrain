@@ -45,7 +45,7 @@ async function pairedScorer(
   const frontend = await browser.newContext();
   const player = await frontend.newPage();
   await player.goto('/');
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
   await player.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 

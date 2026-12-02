@@ -71,7 +71,7 @@ async function roundTrip(page: Page, peerId: string, seq: number): Promise<void>
  * default, so nothing has to be set on the device itself.
  */
 async function pairScorer(browser: Browser, frontend: Page, name: string) {
-  await frontend.getByRole('button', { name: 'Cameras' }).first().click();
+  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
   await frontend.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(frontend).textContent())!.trim();
 
@@ -87,7 +87,7 @@ async function pairScorer(browser: Browser, frontend: Page, name: string) {
 
   await setSwitch(scoringDeviceControls(frontend, name).getByRole('switch', { name: 'Board camera' }), true);
   // Close the panel again so the next pairing starts from the same place.
-  await frontend.getByRole('button', { name: 'Cameras' }).first().click();
+  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
   return { context, page };
 }
 

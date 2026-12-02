@@ -160,3 +160,21 @@ export function HistoryIcon({ size = 20 }: { size?: number }) {
     </svg>
   );
 }
+
+
+export function CollectionIcon() {
+  return <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor"
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="6" y="3" width="15" height="15" rx="2" />
+    <path d="M3 7v12a2 2 0 0 0 2 2h12m-8-7 3-4 3 3 2-2 4 5" />
+    <circle cx="16.5" cy="7.5" r="1" />
+  </svg>;
+}
+
+export function ViewSwitchIcon() {
+  return <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor"
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M9 5v14m4-8 2-2 2 2m0 2-2 2-2-2" />
+  </svg>;
+}

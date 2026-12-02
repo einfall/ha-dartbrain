@@ -34,7 +34,7 @@ async function onlineRoom(browser: Browser): Promise<OnlineRoom> {
 }
 
 async function pairScorer(browser: Browser, frontend: Page) {
-  await frontend.getByRole('button', { name: 'Cameras' }).first().click();
+  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
   await frontend.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(frontend).textContent())!.trim();
   const context = await browser.newContext();
@@ -46,7 +46,7 @@ async function pairScorer(browser: Browser, frontend: Page) {
   await expect(page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
   await renameScorerDevice(page, 'Recovery board');
   await setSwitch(scoringDeviceControls(frontend, 'Recovery board').getByRole('switch', { name: 'Board camera' }), true);
-  await frontend.getByRole('button', { name: 'Cameras' }).first().click();
+  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
   return { context, page };
 }
 
@@ -199,9 +199,9 @@ test('the setup overlay settles, bypasses local opt-out, times out, and never ga
   await closeRoom(room);
 
   const optedOut = await onlineRoom(browser);
-  await optedOut.host.getByRole('button', { name: 'Cameras' }).first().click();
+  await optedOut.host.getByRole('button', { name: 'Kameras' }).first().click();
   await setSwitch(optedOut.host.getByRole('switch', { name: 'Share media' }), false);
-  await optedOut.host.getByRole('button', { name: 'Cameras' }).first().click();
+  await optedOut.host.getByRole('button', { name: 'Kameras' }).first().click();
   await optedOut.host.getByRole('button', { name: /Start Match/i }).click();
   await optedOut.host.waitForURL('**/match/**');
   const optedOutId = optedOut.host.url().split('/match/')[1].split('?')[0];

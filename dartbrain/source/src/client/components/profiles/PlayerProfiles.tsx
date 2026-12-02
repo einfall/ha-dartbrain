@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { ActionIcon, Alert, Button, Group, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
-import type { LocalProfile, ProfileHistory } from '../../../shared/profiles';
+import { mostRecentProfileGame, type LocalProfile, type ProfileHistory } from '../../../shared/profiles';
+import { PageHeader } from '../PageHeader';
+import { LastPlayed } from './LastPlayed';
 import { AvatarPicker, ProfileAvatar } from './AvatarPicker';
 import { ProfileStatistics } from './ProfileStatistics';
 import { ProfileNumbers } from './ProfileOverview';
@@ -16,19 +19,20 @@ export function CreatePlayerProfileDialog({ onClose }: { onClose: () => void }) 
 }
 
 export function PlayerProfiles() {
-  return <Stack className="profile-page" p="md" gap="md">
-    <Title order={1} size="h2" c="var(--dartbrain-accent)">Spielerprofile</Title>
-    <ProfileLibrary />
+  const navigate = useNavigate();
+  return <Stack className="app-page profile-page" gap="md">
+    <ProfileLibrary onBack={() => navigate('/')} />
   </Stack>;
 }
 
 export function PlayerStatisticsPage() {
+  const navigate = useNavigate();
   const { result, retry } = useProfileResource<LocalProfile[]>();
   const [selectedId, setSelectedId] = useState<string>();
   const players = 'data' in result ? result.data : [];
   const selected = players.find(player => player.id === selectedId) ?? players[0];
-  return <Stack className="profile-page" p="md" gap="md">
-    <Title order={1} size="h2" c="var(--dartbrain-accent)">Statistiken</Title>
+  return <Stack className="app-page profile-page" gap="md">
+    <PageHeader title="Statistiken" onBack={() => navigate('/')} backLabel="Zurück zur Startseite" />
     {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result
       ? <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
       : selected ? <>
@@ -40,7 +44,7 @@ export function PlayerStatisticsPage() {
   </Stack>;
 }
 
-function ProfileLibrary() {
+function ProfileLibrary({ onBack }: { onBack: () => void }) {
   const { result, retry } = useProfileResource<LocalProfile[]>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -49,9 +53,14 @@ function ProfileLibrary() {
   const matches = profiles.filter(profile => profile.name.toLocaleLowerCase('de-DE').includes(query.trim().toLocaleLowerCase('de-DE')));
   const selected = matches.find(profile => profile.id === selectedId) ?? matches[0];
 
-  if (action?.kind === 'statistics') return <ProfileStatistics profile={action.profile} onBack={() => setAction(null)} />;
+  if (action?.kind === 'statistics') return <>
+    <PageHeader title="Statistiken" onBack={() => setAction(null)} backLabel="Zurück zu Spielerprofilen" />
+    <ProfileStatistics profile={action.profile} />
+  </>;
 
-  return <div className="profile-library">
+  return <>
+    <PageHeader title="Spielerprofile" onBack={onBack} backLabel="Zurück zur Startseite" />
+    <div className="profile-library">
     <Group className="profile-library__toolbar" wrap="nowrap" gap="xs">
       <TextInput className="profile-library__search" type="search" aria-label="Spieler suchen" placeholder="Spieler suchen"
         value={query} onChange={event => setQuery(event.currentTarget.value)} />
@@ -66,7 +75,10 @@ function ProfileLibrary() {
           aria-label={profile.name + ' öffnen'} aria-pressed={selected?.id === profile.id}
           onClick={() => { setSelectedId(profile.id); setAction(null); }}>
           <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size={40} />
-          <Text fw={650} truncate>{profile.name}</Text>
+          <div className="profile-library__player-name">
+            <Text fw={650} truncate>{profile.name}</Text>
+            <LastPlayed lastPlayedAt={profile.lastPlayedAt} />
+          </div>
           <span aria-hidden="true">›</span>
         </UnstyledButton>)}
     </Stack>
@@ -79,7 +91,8 @@ function ProfileLibrary() {
       onView={() => setAction({ kind: 'statistics', profile: selected })}
       onEdit={() => setAction({ kind: 'edit', profile: selected })}
       onDelete={() => setAction({ kind: 'edit', profile: selected, deleting: true })} />}
-  </div>;
+    </div>
+  </>;
 }
 
 function ProfilePreview({ profile, onView, onEdit, onDelete }: {
@@ -91,7 +104,10 @@ function ProfilePreview({ profile, onView, onEdit, onDelete }: {
       <Group wrap="nowrap" justify="space-between">
         <Group wrap="nowrap" gap="sm" miw={0}>
           <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size={46} />
-          <Title order={3} size="h4" style={{ overflowWrap: 'anywhere' }}>{profile.name}</Title>
+          <div>
+            <Title order={3} size="h4" style={{ overflowWrap: 'anywhere' }}>{profile.name}</Title>
+            <LastPlayed lastPlayedAt={'data' in result ? mostRecentProfileGame(result.data.matches) : profile.lastPlayedAt} />
+          </div>
         </Group>
         <Group wrap="nowrap" gap={4}>
           <ActionIcon size={34} variant="subtle" aria-label="Profil bearbeiten" title="Profil bearbeiten" onClick={onEdit}>

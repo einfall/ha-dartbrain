@@ -127,7 +127,7 @@ Die Originalmodelle 960 und 1280 px bleiben auswählbar und unverändert.
 
 ## Kameras vom iPad einstellen (ab 1.4.0)
 
-Das Kamera-Symbol im Kopf der Board-Karte öffnet die Auswahl **Grafik**, **iPad-Kamera**
+Die Schaltfläche **Ansicht** im Kopf der Board-Karte öffnet die Auswahl **Grafik**, **iPad-Kamera**
 und der hier verwendeten Handy-Kameras. Die iPad-Kamera zeigt zusätzlich den Namen der
 angeschlossenen USB- oder eingebauten Kamera. Handy-Namen werden im eigenen Kamerafenster
 vergeben. Die gewählte Perspektive und die Schaltfläche für ihre Einstellungen tragen
@@ -152,3 +152,18 @@ nominierten Board-Kamera getrennt. Wird gerade diese Kamera privat eingestellt, 
 ihr Livebild währenddessen nur der eigenen Spielanzeige angeboten. Beim Verlassen der
 Vorschau wird die vorherige öffentliche Auswahl wieder verwendet. Abbruch, Verlust der
 Vorschau oder Verbindungswechsel beenden einen offenen Kalibrierungsentwurf.
+
+
+## Navigation und Kamerabedienung (ab 1.4.2)
+
+**Spielen**, **Spielerprofile** und **Statistiken** besitzen denselben Seitenkopf
+mit Zurück-Pfeil. Die Statistik aus einem Profil führt zunächst zurück zu diesem
+Profil. Die Profilliste und Statistik zeigen **Zuletzt gespielt** aus der jüngsten
+abgeschlossenen gespeicherten Partie; eine Profiländerung setzt das Datum nicht neu.
+Ohne archivierte Partie steht dort **Noch kein abgeschlossenes Spiel**.
+
+**Kameras** in der DartBrain-Kopfzeile öffnet die Geräteverwaltung und startet allein
+noch keine Kamera. Die eigene USB-Kamera kann dort ausdrücklich aktiviert werden.
+**Ansicht** an der Board-Karte wählt Grafik oder Livebild. Das Zahnrad am gewählten
+Gerätenamen öffnet dessen Einstellungen. **Sammlung** mit Bildstapel-Symbol zeigt
+Aufnahmestatus und Trainingsbilder; es ist von den Kamerageräten getrennt.

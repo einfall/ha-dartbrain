@@ -3,6 +3,8 @@ export interface LocalProfile {
   id: string;
   name: string;
   avatarId: string | null;
+  /** Most recent completed game in the saved history; absent on older servers. */
+  lastPlayedAt?: number | null;
 }
 
 export interface ProfileScoring {
@@ -110,6 +112,16 @@ export function summarizeOpponents(matches: readonly ProfileMatchResult[], profi
     }
   }
   return [...table.values()].sort((a, b) => b.meetings - a.meetings || a.name.localeCompare(b.name, 'de'));
+}
+
+/** Older/imported histories need not be sorted; profile edits are never game activity. */
+export function mostRecentProfileGame(matches: readonly Pick<ProfileMatchResult, 'finishedAt'>[]): number | null {
+  let latest: number | null = null;
+  for (const { finishedAt } of matches) {
+    if (Number.isFinite(finishedAt) && finishedAt >= 0 && !Number.isNaN(new Date(finishedAt).getTime()) &&
+      (latest === null || finishedAt > latest)) latest = finishedAt;
+  }
+  return latest;
 }
 
 export interface ProfileHistory {

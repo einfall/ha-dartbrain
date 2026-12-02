@@ -211,9 +211,9 @@ async function setCardTitleBar(page: Page, id: string, visible: boolean): Promis
 }
 
 async function openCameraMenu(page: Page): Promise<Locator> {
-  const menu = page.getByRole('menu', { name: /^Cameras(?: · \d+)?$/ });
+  const menu = page.getByRole('menu', { name: /^Kameras(?: · \d+)?$/ });
   if (!await menu.isVisible().catch(() => false)) {
-    await page.getByRole('button', { name: /^Cameras(?: · \d+)?$/ }).click();
+    await page.getByRole('button', { name: /^Kameras(?: · \d+)?$/ }).click();
   }
   await expect(menu).toBeVisible();
   return menu;

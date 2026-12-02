@@ -225,7 +225,7 @@ Es gibt Ansichten für ursprüngliche Vorhersagen, frühere Bearbeitungsstände 
 Vorherbilder. Galerieänderungen verändern keine Spielstände. **Gesamtes Bild unabhängig
 geprüft** ist eine gesonderte manuelle Erklärung und kein automatisches Qualitätsurteil.
 
-Das Kamera-Symbol in der Kopfzeile öffnet den Status über der laufenden Partie. Es zeigt
+Die Schaltfläche **Sammlung** mit Bildstapel-Symbol in der Kopfzeile öffnet den Status über der laufenden Partie. Es zeigt
 Aufnahme, Ziel, Kamerazustände und Speicher und führt zu Galerie oder Trainingseinstellungen.
 Das Öffnen und Schließen verändert den Spielstand nicht.
 

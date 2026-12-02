@@ -1,6 +1,5 @@
-import { AspectRatio, Box, UnstyledButton } from '@mantine/core';
+import { AspectRatio, Box, Text, UnstyledButton } from '@mantine/core';
 import type { DartThrow } from '../../shared/types';
-import { CameraIcon } from './AppIcons';
 import { dartOrigin } from './dartOrigin';
 
 interface DartEvidenceProps {
@@ -38,10 +37,10 @@ export function DartEvidence({ image, dart, index, unavailable, onOpen }: DartEv
         <Box
           role={unavailable ? 'img' : undefined}
           aria-label={unavailable ? `Dart ${index + 1} evidence unavailable` : undefined}
-          c="var(--dartbrain-surface)"
+          c="dimmed"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
-          {unavailable && <CameraIcon crossedOut size="40%" />}
+          {unavailable && <Text size="xs" ta="center" px={4}>Kein Trefferbild</Text>}
         </Box>
       )}
     </AspectRatio>

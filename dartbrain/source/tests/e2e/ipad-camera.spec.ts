@@ -162,7 +162,7 @@ test('selects a USB camera, plays and corrects a camera dart on the same tablet,
   await disconnect.getByRole('button', { name: 'Ja, trennen' }).tap();
   await expect.poll(() => usb.evaluate(track => track.readyState)).toBe('ended');
   await expect(preview).toHaveCount(0);
-  await page.getByRole('button', { name: /^Cameras/ }).tap();
+  await page.getByRole('button', { name: /^Kameras/ }).tap();
   await expect.poll(() => activeTrackLabel(preview), { timeout: 30_000 }).toBe(device);
   await expect(settings.getByLabel('Kamera im Einstellungsdialog')).toHaveValue('board-usb');
   await expect(settings.getByRole('button', { name: 'Pair scoring device' })).toBeVisible();

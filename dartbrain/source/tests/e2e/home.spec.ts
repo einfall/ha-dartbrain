@@ -21,8 +21,8 @@ test.describe('Home screen', () => {
     // clue that a camera can do the scoring — and one match played by hand is a feature never found.
     const actions = page.locator('[data-grid-item="actions"] button');
     await expect(actions.first()).toHaveText(/Pair a Scoring Device/);
-    // The top bar's camera control is the other half of the same nudge.
-    await expect(page.getByRole('button', { name: 'Cameras' }).first()).toHaveClass(/button-hint/);
+    // Device management stays clearly labelled without a second pulsing camera icon.
+    await expect(page.getByRole('button', { name: 'Kameras' }).first()).not.toHaveClass(/button-hint/);
 
     // And it starts the same pairing the camera menu does, rather than merely explaining it.
     await actions.first().click();
@@ -42,7 +42,7 @@ test.describe('Home screen', () => {
     const actions = page.locator('[data-grid-item="actions"] button');
     await expect(actions.first()).toHaveText(/Spielen/);
     await expect(page.getByRole('button', { name: 'Pair a Scoring Device' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Cameras' }).first()).not.toHaveClass(/button-hint/);
+    await expect(page.getByRole('button', { name: 'Kameras' }).first()).not.toHaveClass(/button-hint/);
   });
 
   test('offers the scoring device its own page', async ({ page }) => {

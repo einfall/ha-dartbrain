@@ -42,7 +42,7 @@ async function openScorer(browser: Browser) {
 
 /** Pair this phone to that frontend, leaving the camera menu open on it. */
 async function pair(player: Page, scorer: Page, name: string) {
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
   await player.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
@@ -55,7 +55,7 @@ async function pair(player: Page, scorer: Page, name: string) {
 async function pairAndNominate(player: Page, scorer: Page, name: string) {
   await pair(player, scorer, name);
   await setSwitch(scoringDeviceControls(player, name).getByRole('switch', { name: 'Board camera' }), true);
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
 }
 
 /**
@@ -287,13 +287,13 @@ test.describe('dart evidence', () => {
 
     // Stopping the last camera must not hide pictures that have already arrived.
     await expect.poll(() => evidenceImages(guest).count(), { timeout: 10_000 }).toBe(3);
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
     const controls = scoringDeviceControls(host, 'Alice board');
     await controls.getByRole('button', { name: 'Camera off' }).click();
     await expect(controls.getByRole('button', { name: 'Camera on' })).toBeVisible();
     await expect(evidenceImages(host)).toHaveCount(3);
     await expect(evidenceImages(guest)).toHaveCount(3);
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
 
     await host.getByRole('button', { name: 'Undo' }).click();
 
@@ -413,7 +413,7 @@ test.describe('several scorers at one board', () => {
     await expect(scoringDeviceControls(host, 'Phone (2)')).toBeVisible();
     // The nomination is live video's alone, and the stills phone offers none.
     await expect(scoringDeviceControls(host, 'Phone (2)').getByRole('switch', { name: 'Board camera' })).toBeDisabled();
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
 
     const lobbyId = host.url().split('/lobby/')[1].split('?')[0].split('#')[0];
     const watching = await browser.newContext();
@@ -459,7 +459,7 @@ test.describe('several scorers at one board', () => {
     expect(await directed(side.page)).toBe(0);
 
     // Membership follows the camera: off takes the stills phone out of every roster, on brings it back.
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
     await scoringDeviceControls(host, 'Phone (2)').getByRole('button', { name: 'Camera off' }).click();
     await expect.poll(() => ownScorer(host, 'Phone (2)'), { timeout: 20_000 }).toBeUndefined();
     await expect.poll(() => linkedScorers(guest), { timeout: 20_000 }).toBe(1);
@@ -481,7 +481,7 @@ test.describe('several scorers at one board', () => {
     const hidden = await openScorer(browser);
     await pair(host, hidden.page, 'Alice side');
     await shareFromScorer(hidden.page, 'disabled');
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
 
     await host.click('text=Start Match');
     await host.waitForURL('**/match/**');
@@ -529,7 +529,7 @@ test.describe('several scorers at one board', () => {
     const quiet = await openScorer(browser);
     await pair(host, quiet.page, 'Alice side');
     await shareFromScorer(quiet.page, 'stills');
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
 
     await host.click('text=Start Match');
     await host.waitForURL('**/match/**');
@@ -564,7 +564,7 @@ test.describe('several scorers at one board', () => {
     const scorer = await openScorer(browser);
     await pair(host, scorer.page, 'Alice board');
     await setSwitch(host.getByRole('switch', { name: 'Share media' }), false);
-    await host.getByRole('button', { name: 'Cameras' }).first().click();
+    await host.getByRole('button', { name: 'Kameras' }).first().click();
 
     await host.click('text=Start Match');
     await host.waitForURL('**/match/**');

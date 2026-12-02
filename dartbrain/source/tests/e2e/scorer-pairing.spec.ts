@@ -14,7 +14,7 @@ import {
 
 /** Open the top bar's device panel and start pairing; returns the code it shows. */
 async function requestPairingCode(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Cameras' }).first().click();
+  await page.getByRole('button', { name: 'Kameras' }).first().click();
   await page.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = pairingCode(page);
   await expect(code).toBeVisible();
@@ -91,7 +91,7 @@ test.describe('scoring device pairing', () => {
     await expect(scorer.page.getByPlaceholder('CODE')).toHaveCount(0);
     await expect(scorer.page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
 
-    await player.getByRole('button', { name: 'Cameras' }).first().click();
+    await player.getByRole('button', { name: 'Kameras' }).first().click();
     await expect(player.getByTestId('device-status')).toHaveText('connected');
 
     await frontend.close();
@@ -116,7 +116,7 @@ test.describe('scoring device pairing', () => {
     // And it is the device's own name, so it survives a reload of both.
     await scorer.page.reload();
     await player.reload();
-    await player.getByRole('button', { name: 'Cameras' }).first().click();
+    await player.getByRole('button', { name: 'Kameras' }).first().click();
     await expect(player.getByTestId('device-name')).toHaveText('Board camera');
 
     await frontend.close();
@@ -190,7 +190,7 @@ test.describe('scoring device pairing', () => {
     // A second tab of the same browser: paired already (localStorage), not active (sessionStorage).
     const tabB = await frontend.newPage();
     await tabB.goto('/');
-    await tabB.getByRole('button', { name: 'Cameras' }).first().click();
+    await tabB.getByRole('button', { name: 'Kameras' }).first().click();
     await expect(tabB.getByText('not in use here')).toBeVisible();
 
     await tabB.getByRole('button', { name: 'Use here' }).click();
@@ -214,7 +214,7 @@ test.describe('scoring device pairing', () => {
     const stranger = await browser.newContext();
     const strangerPage = await stranger.newPage();
     await strangerPage.goto('/');
-    await strangerPage.getByRole('button', { name: 'Cameras' }).first().click();
+    await strangerPage.getByRole('button', { name: 'Kameras' }).first().click();
     await expect(strangerPage.getByText('No scoring devices paired to this browser yet.')).toBeVisible();
 
     // And the real owner still has it.

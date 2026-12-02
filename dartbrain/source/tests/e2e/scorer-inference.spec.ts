@@ -47,7 +47,7 @@ async function startLocalMatch(page: Page) {
 }
 
 async function pairCamera(player: Page, scorer: Page, scoring = true) {
-  await player.getByRole('button', { name: 'Cameras' }).first().click();
+  await player.getByRole('button', { name: 'Kameras' }).first().click();
   await player.getByRole('button', { name: 'Pair scoring device' }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
