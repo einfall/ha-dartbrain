@@ -20,11 +20,12 @@ interface LocalServer {
   readCameraLog: () => Promise<string>;
 }
 
-export const test = base.extend<{ dartbrainServer: LocalServer; cameraDebug: boolean; giphyApiKey: string | undefined }>({
+export const test = base.extend<{ dartbrainServer: LocalServer; cameraDebug: boolean; mediaEnabled:boolean; giphyApiKey: string | undefined }>({
   cameraDebug: [false, { option: true }],
+  mediaEnabled: [false,{option:true}],
   giphyApiKey: [undefined, { option: true }],
   baseURL: async ({ dartbrainServer }, use) => use(dartbrainServer.url),
-  dartbrainServer: async ({ cameraDebug, giphyApiKey }, use) => {
+  dartbrainServer: async ({ cameraDebug, mediaEnabled,giphyApiKey }, use) => {
     const reservation = createServer();
     reservation.listen(0, '127.0.0.1');
     await once(reservation, 'listening');
@@ -35,7 +36,7 @@ export const test = base.extend<{ dartbrainServer: LocalServer; cameraDebug: boo
     const config = join(directory, 'config.json');
     await writeFile(config, JSON.stringify({
       server: { http: { enabled: true, port }, https: { enabled: false } },
-      media: { enabled: false },
+      media: { enabled: mediaEnabled },
     }));
     let server: ChildProcess | undefined;
     async function start() {

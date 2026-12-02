@@ -54,7 +54,7 @@ export interface VisionComputeOptions {
 }
 
 export type CameraInfo = CameraChoice;
-type ScanReason = 'manual' | 'initial' | 'motion' | 'periodic' | 'activation' | 'after-clear' | 'model-change' | 'after-calibration' | 'zoom-change';
+type ScanReason = 'training' | 'manual' | 'initial' | 'motion' | 'periodic' | 'activation' | 'after-clear' | 'model-change' | 'after-calibration' | 'zoom-change';
 
 export interface VisionRuntimeOptions {
   video: HTMLVideoElement;
@@ -460,6 +460,13 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (result.geometrySource !== 'verified-cache') lastBoardFit = { homography: result.homography, width, height };
 
       const tips = result.tips.map((tip) => ({ x: tip.x, y: tip.y, confidence: tip.confidence }));
+      const frameId = frozen && trainingFrames?.remember(frozen, {
+        homography: result.homography.flat(), lensCalibration: calibratedLens, modelKey: selectedModel, modelSize: size,
+        modelVersion: selectedModel === 's_960' ? 'sha256:8bc56422c81db6ae7e929b9624648bda0e1ba4a5738de2cabfbe921cc80faca6' : 'sha256:fbda0a67a728b8f7a7aea605238a7bd9713d3a466ad0400fe620f8fad74f3983',
+        keypoints: keypoints.map(point=>[...point]),
+      }, result.imageTips, tips);
+      if(reason==='training')return decision('training-only',tips);
+
       if (!tips.length && (!result.emptyBoardVerified || (result.geometrySource === 'verified-cache' && !waitingForClear))) {
         // After a submit, weaker landmarks can corroborate an unchanged full view of the board.
         // A one-sided view is insufficient, and automatic takeout still requires a fresh fit.
@@ -481,9 +488,6 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       // owe one. Keep confirming and reporting while the server leaves this board disarmed.
       if (waitingForClear) periodicReports.clearCandidate();
       else periodicReports.recordReport(tips);
-      const frameId = frozen && trainingFrames?.remember(frozen, {
-        homography: result.homography.flat(), lensCalibration: calibratedLens, modelKey: selectedModel, modelSize: size,
-      }, result.imageTips);
       decision('publish', tips);
       onTips(tips, frameId ?? undefined, scanId);
       return tips;

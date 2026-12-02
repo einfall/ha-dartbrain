@@ -25,6 +25,7 @@ export interface ScoredDart {
   /** How many distinct cameras contributed to this dart. */
   cameraCount: number;
   frame?: TipFrameRef;
+  views?: DartPoint[];
   score: ScoreResult;
 }
 
@@ -74,6 +75,7 @@ export class DartTracker {
         deviceId: candidate.deviceId,
         ...(candidate.observations[0].frame && { frame: candidate.observations[0].frame }),
         confidence: candidate.confidence,
+        views: candidate.observations,
         cameraCount: candidate.cameraCount,
         score: scoreFromBoardCoords(candidate.x, candidate.y),
       });

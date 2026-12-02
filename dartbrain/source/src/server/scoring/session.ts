@@ -8,10 +8,10 @@ import { addDartToMatch, submitVisitToMatch } from '../match';
 import { cameraDiagnosticsEnabled, cameraScoringDiagnostic } from '../cameraDiagnostics';
 import type { BoardTip, TipFrameRef } from '../../shared/vision/types';
 import { DartTracker } from './tracker';
-import { ThrowWindows, type WindowResult } from './throwWindow';
+import { ThrowWindows, type TipReport, type WindowResult } from './throwWindow';
 
 export type AcceptedFrameHandler = (
-  match: MatchState, dart: DartThrow, deviceId: string, frame: TipFrameRef,
+  match: MatchState, dart: DartThrow, deviceId: string, frame: TipFrameRef | undefined, reports?: TipReport[],
 ) => void;
 
 export interface ScoringSessionOptions {
@@ -185,7 +185,7 @@ export class ScoringSession {
       current = { ...match, currentVisit: visit };
     }
     let changed = current !== match;
-    const accepted: Array<{ dart: DartThrow; deviceId: string; frame: TipFrameRef }> = [];
+    const accepted: Array<{ dart: DartThrow; deviceId: string; frame: TipFrameRef | undefined; reports:TipReport[] }> = [];
     for (const dart of darts) {
       const playerId = this.scoringPlayerId(current);
       if (!playerId) {
@@ -227,13 +227,15 @@ export class ScoringSession {
       current = outcome.match;
       const counted = current.currentVisit!.darts[after - 1];
       log('score.dart-counted', { dart: after, dartId: counted.id, score: dart.score.label, points: dart.score.points, locked: outcome.locked });
-      if (dart.frame) accepted.push({ dart: counted, deviceId: dart.deviceId, frame: dart.frame });
+      accepted.push({ dart: counted, deviceId: dart.deviceId, frame: dart.frame, reports:result.reports.map(report=>({
+        ...report,matchedTipIndex:dart.views?.find(view=>view.deviceId===report.deviceId)?.frame?.tipIndex,
+      })) });
       changed = true;
     }
 
     if (changed) {
       this.opts.commit(current);
-      for (const { dart, deviceId, frame } of accepted) this.opts.acceptedFrame?.(current, dart, deviceId, frame);
+      for (const { dart, deviceId, frame,reports } of accepted) this.opts.acceptedFrame?.(current, dart, deviceId, frame,reports);
     }
     // Deliberately no submit here, however full the visit is.
   }

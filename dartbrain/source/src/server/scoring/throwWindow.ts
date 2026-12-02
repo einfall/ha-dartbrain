@@ -28,6 +28,7 @@ export interface TipReport {
   tips: BoardTip[];
   frameId?: string;
   scanId?: string;
+  matchedTipIndex?: number;
 }
 
 export type CloseReason = 'all-cameras' | 'adaptive-timeout' | 'max-window';

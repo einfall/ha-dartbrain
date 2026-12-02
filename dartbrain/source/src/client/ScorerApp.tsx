@@ -66,7 +66,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   const [trainingFrames] = useState(() => new TrainingFrames());
   const link = useScorerLink({ integratedIdentity: embedded, standby, onServerMessage: (msg) => {
     if (msg.type === 'training_frame_request') {
-      void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token);
+      void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token, msg.beforeToken);
     } else {
       mediaHandler.current?.(msg);
     }

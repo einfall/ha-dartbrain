@@ -10,6 +10,7 @@ import {
   readTrainingPng, readTrainingSample, recordTrainingCorrection, reserveTrainingUpload, saveTrainingSettings,
   trainingStatus, withdrawTrainingSample,
 } from '../../src/server/trainingStore';
+import { settleCollection } from '../../src/server/trainingCollection';
 import { scoreFromBoardCoords } from '../../src/shared/scoring';
 import type { DartThrow } from '../../src/shared/types';
 import { makeMatch } from '../helpers';
@@ -39,13 +40,14 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'dart-training-'));
   vi.stubEnv('DARTBRAIN_DATA_DIR', dir);
 });
-afterEach(() => {
+afterEach(async () => {
+  await settleCollection();
   closeTrainingDatabase(); vi.unstubAllEnvs(); vi.useRealTimers();
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('private training samples', () => {
-  it('saves only on the configured single board, and revokes outstanding permissions immediately', () => {
+describe('private training samples', async () => {
+  it('saves only on the configured single board and finishes already-triggered images after a pause', async () => {
     expect(beginTrainingSample(match, dart, board)).toBeNull();
     expect(trainingStatus(board).samples).toBe(0);
     expect(existsSync(join(dir, 'training.sqlite'))).toBe(false);
@@ -58,14 +60,15 @@ describe('private training samples', () => {
     reserveTrainingUpload(token);
     expect(() => reserveTrainingUpload(token)).toThrow();
     saveTrainingSettings({ enabled: false }, board);
-    expect(() => finishTrainingUpload(token, frame, png)).toThrow();
+    await finishTrainingUpload(token, frame, png);
+    expect(readTrainingSample(dart.id!,board)).not.toBeNull();
     expect(existsSync(join(dir, 'training.sqlite'))).toBe(false);
   });
-  it('rejects a sample from the wrong inference and never reuses an expired upload', () => {
+  it('rejects a sample from the wrong inference and never reuses an expired upload', async () => {
     saveTrainingSettings({ enabled: true }, board);
     const token = beginTrainingSample(match, dart, board)!;
     reserveTrainingUpload(token);
-    expect(() => finishTrainingUpload(token, { ...frame, tip: [0.2, 0.1] }, png)).toThrow(/zusammen/);
+    await expect(finishTrainingUpload(token, { ...frame, tip: [0.2, 0.1] }, png)).rejects.toThrow(/zusammen/);
     expect(() => reserveTrainingUpload(token)).toThrow();
     const next = beginTrainingSample(match, dart, board)!;
     vi.useFakeTimers();
@@ -73,15 +76,15 @@ describe('private training samples', () => {
     expect(() => reserveTrainingUpload(next)).toThrow();
     expect(trainingStatus(board).samples).toBe(0);
   });
-  it('keeps unreviewed, score corrections and explicit image coordinates distinct across restarts', () => {
+  it('keeps unreviewed, score corrections and explicit image coordinates distinct across restarts', async () => {
     saveTrainingSettings({ enabled: true }, board);
     const token = beginTrainingSample(match, dart, board)!;
     expect(readTrainingSample(dart.id!, board)).toBeNull();
     reserveTrainingUpload(token);
-    finishTrainingUpload(token, frame, png);
+    await finishTrainingUpload(token, frame, png);
     expect(readTrainingSample(dart.id!, board)).toMatchObject({ reviewStatus: 'unreviewed', annotatedTip: null, corrected: null });
     expect(() => readTrainingSample(dart.id!, 'other')).toThrow();
-    expect(() => readTrainingPng(dart.id!, 'other')).toThrow();
+    await expect(readTrainingPng(dart.id!, 'other')).rejects.toThrow();
     const corrected = { ...dart, x: 520_000, score: scoreFromBoardCoords(520_000, 500_000) };
     recordTrainingCorrection(corrected, board);
     expect(readTrainingSample(dart.id!, board)).toMatchObject({ reviewStatus: 'score_corrected', annotatedTip: null });
@@ -91,55 +94,55 @@ describe('private training samples', () => {
     closeTrainingDatabase();
     expect(readTrainingSample(dart.id!, board)).toMatchObject({ predicted: { x: 500_000 }, corrected: { x: 520_000 },
       metadata: frame, annotatedTip: [0.52, 0.5], reviewStatus: 'tip_confirmed' });
-    expect(readTrainingPng(dart.id!, board)).toEqual(png);
+    expect(await readTrainingPng(dart.id!, board)).toEqual(png);
     expect(trainingStatus(board)).toMatchObject({ samples: 1, annotated: 1, bytes: png.length });
     const out = join(dir, 'export');
     execFileSync('python3', ['scripts/export-training.py', join(dir, 'training.sqlite'), out]);
     const exported = JSON.parse(readFileSync(join(out, 'manifest.jsonl'), 'utf8'));
-    expect(exported).toMatchObject({ dartId: dart.id, annotatedTip: [0.52, 0.5], metadata: frame });
+    expect(exported).toMatchObject({version:2,throwId:dart.id,labels:[{image:[0.52,0.5],origin:'manual'}],geometry:{homography:frame.homography}});
     expect(readFileSync(join(out, exported.image))).toEqual(png);
     expect(JSON.stringify(exported)).not.toContain(board);
   });
-  it('joins a correction made while the selected camera was still uploading', () => {
+  it('joins a correction made while the selected camera was still uploading', async () => {
     saveTrainingSettings({ enabled: true }, board);
     const token = beginTrainingSample(match, dart, board)!;
     reserveTrainingUpload(token);
     recordTrainingCorrection({ ...dart, x: 505_000 }, board);
-    finishTrainingUpload(token, frame, png);
+    await finishTrainingUpload(token, frame, png);
     expect(readTrainingSample(dart.id!, board)).toMatchObject({ reviewStatus: 'score_corrected',
       predicted: { x: 500_000 }, corrected: { x: 505_000 }, annotatedTip: null });
   });
-  it('ignores damaged input bytes and prevents a withdrawn capture from being archived', () => {
+  it('ignores damaged input bytes and preserves originals when an undo excludes a training target', async () => {
     saveTrainingSettings({ enabled: true }, board);
     const token = beginTrainingSample(match, dart, board)!;
     reserveTrainingUpload(token);
     const damaged = Buffer.from(png);
     damaged[45] ^= 1;
-    expect(() => finishTrainingUpload(token, frame, damaged)).toThrow(/PNG/);
+    await expect(finishTrainingUpload(token, frame, damaged)).rejects.toThrow(/PNG/);
     const next = beginTrainingSample(match, dart, board)!;
     reserveTrainingUpload(next);
     withdrawTrainingSample(dart.id, board);
-    expect(() => finishTrainingUpload(next, frame, png)).toThrow();
-    expect(trainingStatus(board).samples).toBe(0);
+    await finishTrainingUpload(next,frame,png);
+    expect(trainingStatus(board).samples).toBe(1);
+    expect(await readTrainingPng(dart.id!,board)).toEqual(png);
   });
-  it('replaces oldest samples once the retention limit is reached', () => {
-    saveTrainingSettings({ enabled: true }, board);
-    const first = beginTrainingSample(match, dart, board)!;
-    reserveTrainingUpload(first); finishTrainingUpload(first, frame, png);
-    const db = new DatabaseSync(join(dir,'training.sqlite'));
+  it('retains the first original beyond the old count and byte quotas',async()=>{
+    saveTrainingSettings({enabled:true},board);
+    const first=beginTrainingSample(match,dart,board)!;reserveTrainingUpload(first);await finishTrainingUpload(first,frame,png);
+    const database=new DatabaseSync(join(dir,'training-collections.sqlite'));
     try {
-      const n = trainingStatus(board).maxSamples;
-      db.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?)
-        INSERT INTO samples SELECT 'old' || i,?,i,'{}','{}',X'00' FROM n`).run(n-1, board);
-      const newer: DartThrow = { ...dart, id: 'next-dart' };
-      const another = { ...match, currentVisit: { ...match.currentVisit, darts: [newer] } };
-      const token = beginTrainingSample(another, newer, board)!;
-      reserveTrainingUpload(token); finishTrainingUpload(token, frame, png);
-      expect(trainingStatus(board).samples).toBe(n);
-      expect(() => readTrainingSample('old1', board)).toThrow();
-      expect(readTrainingSample('next-dart', board)).toMatchObject({ reviewStatus: 'unreviewed' });
-      withdrawTrainingSample('next-dart', board);
-      expect(trainingStatus(board).samples).toBe(n-1);
-    } finally { db.close(); }
+      const n=1100;
+      database.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<=?)
+        INSERT INTO capture_images SELECT 'old'||i,sessionId,boardKey,cameraId,'old-frame'||i,role,hash,NULL,
+          json_set(json,'$.id','old'||i,'$.frameId','old-frame'||i,'$.bytes',1048576)
+        FROM n,capture_images WHERE capture_images.rowid=1`).run(n);
+      const newer={...dart,id:'next-dart'};
+      const nextMatch={...match,currentVisit:{...match.currentVisit,darts:[newer]}};
+      const token=beginTrainingSample(nextMatch,newer,board)!;reserveTrainingUpload(token);await finishTrainingUpload(token,frame,png);
+      expect(trainingStatus(board).samples).toBeGreaterThan(1000);
+      expect(trainingStatus(board).bytes).toBeGreaterThan(512*1024*1024);
+      expect(trainingStatus(board).maxSamples).toBeNull();
+      expect(await readTrainingPng(dart.id!,board)).toEqual(png);
+    }finally{database.close();}
   });
 });

@@ -1,3 +1,15 @@
+## 1.3.0
+
+- Dauerhafte Sammelsessions mit Pause, Fortsetzen und optionalen Zielen für weitere Kamerabilder.
+- Getrennte Wurf- und Bildzahlen, verfügbare Kameraperspektiven und optionale Vorherbilder.
+- Originalarchiv ohne automatische Quotenlöschung; bestehende Trainingsfotos und Einzelmarkierungen werden übernommen.
+- Ursprüngliche Vorhersagen, automatisch übernommene Beschriftungen und spätere Korrekturen bleiben getrennt.
+- Galerie mit Spitzenkorrekturen, verdeckten Positionen, Leerbildern, Ausschlüssen und Bearbeitungsverlauf.
+- Statusfenster in der Kopfzeile sowie Bildsicherung für übersehene Würfe ohne zusätzliche Spielwertung.
+- Unveränderliche Datensatzversionen aus mehreren Sessions und ZIP-Export mit versioniertem Manifest.
+- Bestätigtes Leeren/Löschen einer Session erhält gesicherte Datensatzkopien.
+- Eigenes Modelltraining ist noch nicht enthalten; diese Version dient zuerst der Prüfung der Bildsammlung mit echten Kameras und Würfen.
+
 ## 1.2.12
 
 - Entfernt den verbrauchten Kamera-Kopplungscode auch aus dem übergeordneten HA-Einstieg. Dadurch bleibt die Kopplung beim Neuladen der gesamten HA-Seite erhalten.

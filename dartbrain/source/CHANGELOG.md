@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Persist named collection sessions and image goals independently of games and browser lifetimes.
+- Archive original camera inputs without rolling eviction, retain model predictions and correction provenance, and associate multi-camera views and optional before images with shared throws.
+- Review collection labels separately from game state, export versioned ZIPs and preserve immutable dataset snapshots when source sessions are cleared or deleted.
+- Show collection controls and per-camera state in the match header. Custom model training is not included in this collection release.
+
 - Keep a local game available to resume when its player opens a spectator or invitation link.
 - Preserve requested names when importing several profiles together, including swaps and names that already end in a number.
 

@@ -6,6 +6,8 @@ import { dartbrainDataDir, initializeOperatorKey, loadCameraDebugKey, validOpera
 import { boardBinding, MAX_BACKUP_BYTES } from '../shared/backup';
 import { applyBackup, backupCatalog, exportSelectedManifest, exportBackup, exportManifest, finishBackupImport, previewBackup } from './backup';
 import { handleTrainingFrame } from './trainingApi';
+import {handleCollectionApi} from './trainingCollectionApi';
+import {onCollectionChanged,migrateOriginalArchive} from './trainingCollection';
 import { saveTrainingSettings, trainingStatus, trainingRevision } from './trainingStore';
 import { refreshTrainingScorers } from './scoringDevices';
 import { deleteProfile, listProfiles, profileHistory, recentLocalMatch, saveProfile } from './profiles';
@@ -31,6 +33,7 @@ function refreshImportedSettings(): void {
 }
 
 let assetSweep: ReturnType<typeof setInterval> | undefined;
+let collectionListenerInstalled=false;
 
 function recoverAndClean(): void {
   try {
@@ -44,6 +47,8 @@ export function initializeDartBrain(quiet: boolean): void {
     initializeOperatorKey();
     if (!quiet && !dartbrainEnv('ADMIN_KEY')) console.log('DartBrain operator key file:', join(dartbrainDataDir(), 'admin.key'));
   } catch { console.warn('DartBrain operator settings unavailable. Check data directory permissions or DARTBRAIN_ADMIN_KEY.'); }
+  if(!collectionListenerInstalled){onCollectionChanged(()=>refreshTrainingScorers());collectionListenerInstalled=true;}
+  void migrateOriginalArchive().catch(()=>console.warn('Originalarchiv bleibt erhalten; Archivierung muss geprüft werden.'));
   initializeMqtt();
   recoverAndClean();
   assetSweep ??= setInterval(recoverAndClean, 60 * 60 * 1000).unref();
@@ -166,6 +171,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
       throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
     }
+    if(await handleCollectionApi(req,res,path,url))return true;
     if (path === '/backup/catalog' || path === '/backup' || path === '/backup/manifest' || path === '/backup/preview' || path === '/backup/apply') {
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
       if (finishBackupImport()) refreshImportedSettings();
@@ -244,6 +250,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
   } catch (error) {
     if (!res.headersSent && !res.destroyed) json(res, error instanceof InputError ? error.status : 500,
       { error: error instanceof InputError ? error.message : 'DartBrain-Einstellungen oder Mediendatei konnten nicht verarbeitet werden.' });
+    else if(!res.destroyed)res.destroy();
   }
   return true;
 }

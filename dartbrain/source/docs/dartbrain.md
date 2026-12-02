@@ -192,37 +192,76 @@ den nächsten freien Namen, hier Ben (3).
 
 ## Trainingsbilder lokal sammeln
 
-Öffne das Zahnrad auf der Spielanzeige der gewünschten Scheibe und wähle **Erkennung &
-Trainingsbilder**. Schalte **Trainingsbilder lokal speichern** ein.
-Die Kamera benötigt die Medienfreigabe. Standardmäßig ist die Sammlung ausgeschaltet.
+Unter **Einstellungen → Training → Sammelsessions** legt **Neue Session** eine benannte,
+dauerhafte Sammlung an. Eine Session kann mehrere Partien und Spielabende umfassen. Pro
+Spielanzeige ist eine Session ausgewählt. Ein Wechsel pausiert die bisherige Aufnahme;
+bereits angeforderte Kamerabilder behalten die ursprüngliche Zuordnung.
 
-Für gespeicherte Würfe öffnet ein Tipp auf den Wurf das Originalbild, das die Erkennung
-verwendet hat. Das vollständige quadratische Modellbild kann auch die Umgebung der Scheibe
-enthalten. Tippe auf die sichtbare Eintrittsstelle der Spitze und bestätige mit
-**Markierung übernehmen**. DartBrain behält die ursprüngliche Vorhersage und speichert
-deine Markierung getrennt davon. Ohne Prüfung bleibt der Wurf als ungeprüft gekennzeichnet.
-Eine reine Punktekorrektur liefert noch keine bestätigte Position im Foto.
+**Aufnahme pausieren/fortsetzen** und **Trainingsbilder lokal speichern → Speichern**
+verwenden denselben Serverzustand. Beim Fortsetzen sind **Ohne Limit**, ein neues Ziel
+**Weitere Bilder** oder die noch offenen Bilder eines früheren Ziels möglich. Ziele zählen
+neu gesicherte Nachherbilder je Kamera. Vorherbilder und Uploadwiederholungen zählen nicht.
+Bereits angeforderte Perspektiven werden vollständig zugeordnet, auch wenn dadurch das
+Ziel überschritten wird. Würfe und Kamerabilder werden getrennt angezeigt.
 
-Die Datenbank `training.sqlite` liegt im DartBrain-Datenverzeichnis. Für die Auswertung
-auf einem Rechner mit Python 3 exportierst du die Bilder und ihre Beschriftungen in einen
-neuen Ordner. Beim Startpaket liegt das Skript neben `dartbrain.mjs`:
+Die Kamera benötigt Medienfreigabe. Das unveränderte quadratische Modellbild kann auch die
+Umgebung der Scheibe enthalten. Pro physischem Wurf werden die verfügbaren Kameras angefragt;
+Spielwertung und Bildübertragung bleiben getrennt. Die Aufnahme funktioniert auch mit einer
+Kamera. Wenn verfügbar, gehört das letzte ruhige Vorherbild dazu. **Übersehenen Wurf sichern**
+fordert frische Bilder an, ohne einen Dart zum Spiel hinzuzufügen. **Leere Scheibe sichern**
+ist eine ausdrückliche Leerbildmarkierung und setzt eine tatsächlich leere Scheibe voraus.
+
+Originale Modellvorhersagen bleiben unverändert. Ohne Spielkorrektur werden die erkannten
+Spitzen automatisch übernommen; eine zusätzliche Bestätigung im Spiel ist nicht nötig.
+Eine Feldkorrektur bestätigt den Spielwert, aber keine neue Bildkoordinate. Für eine exakte
+Position wähle im normalen Wurfdialog die passende Kameraperspektive und markiere die
+sichtbare Eintrittsstelle. Ein sichtbarer Dart außerhalb des äußeren Doppeldrahts ist ein
+**Miss mit 0 Punkten**. Eine fehlende sichtbare Spitze allein erzeugt keinen weiteren Wurf.
+
+**Bilder prüfen** zeigt alle Ansichten mit Modell, Zeitpunkt, Herkunft und Prüfstand.
+Die Galerie kann einzelne Spitzen ergänzen oder ausschließen, **Verdeckt / Position
+unbekannt** setzen, ein Leerbild bestätigen oder ein falsches Beispiel ausschließen.
+Es gibt Ansichten für ursprüngliche Vorhersagen, frühere Bearbeitungsstände und vorhandene
+Vorherbilder. Galerieänderungen verändern keine Spielstände. **Gesamtes Bild unabhängig
+geprüft** ist eine gesonderte manuelle Erklärung und kein automatisches Qualitätsurteil.
+
+Das Kamera-Symbol in der Kopfzeile öffnet den Status über der laufenden Partie. Es zeigt
+Aufnahme, Ziel, Kamerazustände und Speicher und führt zu Galerie oder Trainingseinstellungen.
+Das Öffnen und Schließen verändert den Spielstand nicht.
+
+Originalbilder werden im DartBrain-Datenverzeichnis unter `training-archive` unveränderlich
+mit SHA-256 adressiert. `training-collections.sqlite` enthält Zuordnungen, Vorhersagen,
+Korrekturen und Datensatzversionen. Es gibt keine automatische Verdrängung bei 1.000 Bildern
+oder 512 MiB. Bei Speichermangel pausiert die Aufnahme. Bisherige Daten aus `training.sqlite`
+werden einer **Bisherigen Sammlung** zugeordnet; die alte Datei wird erst entfernt, wenn
+jedes noch verwendete Original dauerhaft archiviert ist. Frühere Einzelmarkierungen bleiben
+als solche erkennbar. Die App-Daten gehören zur Home-Assistant-Sicherung der App.
+
+**Als ZIP exportieren** enthält unveränderte PNGs und eine versionierte `manifest.jsonl`,
+Version 2, mit einem Eintrag je Kamerabild, Bildgeometrie, Kameramodell, Vorhersagen,
+Markierungen, Herkunft und vorhandener Vorheransicht. Der separate Python-Export unterstützt
+weiterhin alte Datenbanken und verwendet eine bereits vorhandene neue Sammlung:
 
 ```sh
-python3 export-training.py .dartbrain/training.sqlite dart-training-export
+python3 scripts/export-training.py .dartbrain/training-collections.sqlite dart-training-export
 ```
 
-Beim Start aus dem Quellcode lautet der Skriptpfad `scripts/export-training.py`.
-Der Export enthält PNG-Dateien und `manifest.jsonl` mit den zugehörigen Positionen.
-Jeder Eintrag beschreibt den einzelnen gewerteten Dart. Weitere im selben Bild sichtbare
-Darts können eigene Einträge haben. Für eine Auswertung mit geprüften Bildpositionen
-verwendest du Einträge mit `reviewStatus: "tip_confirmed"`.
-Bei 1.000 Bildern oder insgesamt 512 MiB Bilddaten macht die Sammlung Platz für neue Würfe,
-indem sie die ältesten Bilder entfernt. Mit dem Export kannst du frühere Beispiele aufheben.
-Die laufende Erkennung verwendet weiterhin das installierte Modell.
+**Datensatzstand sichern** übernimmt die ausgewählten Sessions in eine unveränderliche
+Version. Identische Originalbilder kommen darin einmal vor; ihre Quellzuordnungen bleiben
+enthalten. Neue Aufnahmen und spätere Korrekturen gehören zu einer folgenden Version.
+**Session löschen** oder **Sammlung leeren** zeigen vorab Bildanzahl, Vorherbilder und bereits
+betroffene Datensatzversionen. **Nein** verändert die Aufnahme nicht. **Ja** entfernt nur
+die angekündigten Quelldaten. Leeren erhält den Sessionnamen mit pausierter Aufnahme.
+Datensatzkopien und heruntergeladene ZIPs bleiben erhalten. Nicht mehr referenzierte
+Archivdateien werden freigegeben.
+
+Diese Version enthält Sammlung, Prüfung, Archiv und Datensatzversionen. Das Erstellen eines
+eigenen Modells, ein pausierbarer Trainingsprozess und die Qualitätsfreigabe eigener Modelle
+sind noch nicht implementiert. Die beiden mitgelieferten Modelle bleiben unverändert.
 
 ### Die Erkennung mit 100 echten Würfen messen
 
-Öffne in **Erkennung & Trainingsbilder** den **100-Wurf-Praxistest**. Trage für jeden
+Öffne in **Einstellungen → Training** den **100-Wurf-Praxistest**. Trage für jeden
 aufeinanderfolgenden Wurf das an der Scheibe abgelesene Feld und die erste Kameraanzeige ein.
 Beispielsweise ist ein echtes T20, das die Kamera als S20 wertet, ein falsch gewerteter
 Wurf. Hat die Kamera gar keinen Dart gemeldet, wähle **Kein Dart erkannt**. Steckt der

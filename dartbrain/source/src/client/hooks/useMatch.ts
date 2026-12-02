@@ -208,8 +208,8 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
     send({ type: 'add_dart', dart });
   }, [send]);
 
-  const correctDart = useCallback((visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number]) => {
-    send({ type: 'correct_dart', visitId, dartId, dart, imageTip });
+  const correctDart = useCallback((visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => {
+    send({ type: 'correct_dart', visitId, dartId, dart, imageTip, imageId });
   }, [send]);
 
   const setDartSlot = useCallback((target: DartSlotTarget, dart: DartThrow) => {

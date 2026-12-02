@@ -26,6 +26,7 @@ import { AutoFitText } from './AutoFitText';
 import { modeTextProps } from './modeText';
 import { SOURCE_CODE_URL } from '../lib/links';
 import { PairDeviceDialog } from './PairDeviceDialog';
+import {CollectionStatusButton} from './dartbrain/CollectionStatusButton';
 import { useLayoutEditor } from '../layout/LayoutEditorContext';
 import {
   applyAppZoom,
@@ -193,6 +194,7 @@ export function TopBar({
           </div>}
 
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
+            <CollectionStatusButton devices={devices}/>
             {onDisconnectCamera ? <UnstyledButton className="top-bar__connection-button"
               title="Kamera trennen" aria-label={connectionLabel + ' · Kamera trennen'} aria-haspopup="dialog"
               onClick={onDisconnectCamera}>{connection}</UnstyledButton> : connection}
@@ -219,7 +221,7 @@ export function TopBar({
       </AppShell.Header>
 
       {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} layoutControls={layoutControls} onClose={() => setSettingsOpen(false)} />}
-      <Modal opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
+      <Modal opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} aria-label={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
         <PairDeviceDialog language={home ? "de" : undefined} pairedCount={devices.length} code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
       </Modal>
     </>

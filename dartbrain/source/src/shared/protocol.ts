@@ -70,6 +70,8 @@ export interface CorrectDartMessage {
   type: 'correct_dart';
   /** User-verified point in the original model input, normalized with y down. */
   imageTip?: [number, number];
+  /** The owned camera view used for the manual image point. */
+  imageId?: string;
   visitId: string;
   dartId: string;
   dart: DartThrow;
@@ -663,7 +665,7 @@ export type ServerMessage =
   | DeviceLostMessage
   | ScorerPairedMessage
   | ScorerStateMessage
-  | { type: 'training_frame_request'; frameId: string; tipIndex: number; token: string }
+  | { type: 'training_frame_request'; frameId: string; tipIndex: number; token: string; beforeToken?: string }
   | ScorerCommandMessage
   | ScorerRefusedMessage
   | AppConfigMessage

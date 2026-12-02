@@ -1,91 +1,122 @@
 import { getCenterSquareCrop } from './frame';
-import type { TrainingFrame } from '../../shared/trainingFrame';
-import type { Point2D } from '../../shared/vision/types';
+import type { CaptureGeometry } from '../../shared/collection';
+import type { BoardTip,Point2D } from '../../shared/vision/types';
+import { trainingImageToBoard } from '../../shared/trainingFrame';
+import { scoreFromBoardCoords } from '../../shared/scoring';
 
-interface FrozenInput { canvas: HTMLCanvasElement; generation: number }
+interface FrozenInput {canvas:HTMLCanvasElement;generation:number;capturedAt:number}
+type Geometry=Omit<CaptureGeometry,'frameId'|'capturedAt'|'predictions'|'tip'>;
 interface RetainedFrame extends FrozenInput {
-  metadata: Omit<TrainingFrame, 'tip'>;
-  tips: Point2D[];
-  png?: Promise<Blob | null>;
+  id:string;metadata:Geometry;tips:Point2D[];projections:BoardTip[];png?:Promise<Blob|null>;
 }
+interface Observation extends RetainedFrame {before?:RetainedFrame}
+const MAX_FRAMES=6;
+const TTL=45_000;
 
-// A throw window closes in at most 750 ms. Keep a few observations for normal network latency,
-// including frames with several visible tips. Requests refer to a frame ID, never to "the latest".
-const MAX_FRAMES = 4;
-
+/** A bounded cache of exact, unmarked model inputs. No compression runs on the scoring path. */
 export class TrainingFrames {
-  private context: string | null = null;
-  private generation = 0;
-  private frames = new Map<string, RetainedFrame>();
-  private scratch: HTMLCanvasElement | null = null;
-  private uploads = new Set<AbortController>();
-  private timer?: ReturnType<typeof setTimeout>;
-
-  setContext(context: string | null): void {
-    if (this.context === context) return;
-    this.context = context;
-    this.generation++;
-    this.frames.clear();
-    this.scratch = null;
-    clearTimeout(this.timer);
-    for (const upload of this.uploads) upload.abort();
-    this.uploads.clear();
+  private context:string|null=null;
+  private generation=0;
+  private frames=new Map<string,Observation>();
+  private scratch:HTMLCanvasElement|null=null;
+  private uploads=new Set<AbortController>();
+  private timer?:ReturnType<typeof setTimeout>;
+  private refresh?:()=>Promise<void>;
+  private waiters=new Set<()=>void>();
+  setRefresh(refresh:(()=>Promise<void>)|undefined):void{this.refresh=refresh;}
+  setContext(context:string|null):void {
+    if(this.context===context)return;
+    this.context=context;this.generation++;this.scratch=null;
+    // Already-triggered requests still own their old frame. A pause/new game never revokes it.
   }
-
-  freeze(video: HTMLVideoElement, size: number, zoom = 1): FrozenInput | null {
-    if (!this.context) return null;
-    const canvas = this.scratch ??= document.createElement('canvas');
-    if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+  freeze(video:HTMLVideoElement,size:number,zoom=1):FrozenInput|null {
+    if(!this.context)return null;
+    const canvas=this.scratch??=document.createElement('canvas');
+    if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;
     try {
-      const context = canvas.getContext('2d');
-      if (!context) return null;
-      const { cropX, cropY, cropSize } = getCenterSquareCrop(video, zoom);
-      context.drawImage(video, cropX, cropY, cropSize, cropSize, 0, 0, size, size);
-      return { canvas, generation: this.generation };
-    } catch {
-      return null;
-    }
+      const context=canvas.getContext('2d');if(!context)return null;
+      const {cropX,cropY,cropSize}=getCenterSquareCrop(video,zoom);
+      context.drawImage(video,cropX,cropY,cropSize,cropSize,0,0,size,size);
+      return {canvas,generation:this.generation,capturedAt:Date.now()};
+    }catch{return null;}
   }
-
-  remember(input: FrozenInput, metadata: RetainedFrame['metadata'], tips: Point2D[]): string | undefined {
-    if (!this.context || this.generation !== input.generation || !tips.length) return;
-    // Empty or unreported inferences reuse the scratch input. Once a published observation
-    // owns it, its pixels must remain immutable until that observation leaves the bounded cache.
-    this.scratch = null;
-    if (this.frames.size >= MAX_FRAMES) {
-      const [oldestId, released] = this.frames.entries().next().value!;
-      this.frames.delete(oldestId);
-      // The encoder may still be reading an evicted canvas. Give that one to the GC after upload.
-      if (!released.png) this.scratch = released.canvas;
+  remember(input:FrozenInput,metadata:Geometry,tips:Point2D[],projections?:BoardTip[]):string|undefined {
+    if(!this.context||input.generation!==this.generation)return undefined;
+    const previous=[...this.frames.values()].at(-1);
+    this.scratch=null;
+    const points=projections??tips.map(point=>{
+      const p=trainingImageToBoard(point,metadata)??[0,0];
+      return {x:p[0],y:p[1],confidence:0};
+    });
+    const same=previous&&previous.tips.length===tips.length&&tips.every(p=>previous.tips.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<0.003));
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+    const item:Observation={...input,id,metadata,tips,projections:points};
+    if(previous&&previous.generation===input.generation&&Date.now()-previous.capturedAt<TTL&&previous.metadata.modelKey===metadata.modelKey) {
+      if(same)item.before=previous.before;
+      else if(tips.length===previous.tips.length+1) {
+        const {before:_before,...baseline}=previous;item.before=baseline;
+      }
     }
-    // A request from before a reload must never refer to an input in the new camera session.
-    const frameId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-    this.frames.set(frameId, { ...input, tips, metadata });
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.frames.clear(), 10_000);
-    return frameId;
+    this.frames.set(id,item);
+    while(this.frames.size>MAX_FRAMES)this.frames.delete(this.frames.keys().next().value!);
+    clearTimeout(this.timer);this.timer=setTimeout(()=>this.frames.clear(),TTL);
+    for(const waiter of this.waiters)waiter();
+    return id;
   }
-  async upload(frameId: string, tipIndex: number, token: string): Promise<void> {
-    const frame = this.frames.get(frameId);
-    const tip = frame?.tips[tipIndex];
-    if (!frame || !tip || !this.context || this.uploads.size >= MAX_FRAMES) return;
-    const controller = new AbortController();
-    this.uploads.add(controller);
-    try {
-      // PNG encoding is deferred until this exact observation won fusion. Multiple accepted darts
-      // in the same input use the same image bytes but carry their own original tip and token.
-      frame.png ??= new Promise((resolve) => frame.canvas.toBlob(resolve, 'image/png'));
-      const png = await frame.png;
-      if (!png || controller.signal.aborted || this.generation !== frame.generation) return;
-      await fetch('/api/dartbrain/training/upload/' + encodeURIComponent(token), {
-        method: 'POST', credentials: 'same-origin', signal: controller.signal,
-        headers: { 'Content-Type': 'image/png', 'X-DartBrain-Frame': JSON.stringify({ ...frame.metadata, tip }) },
-        body: png,
+  private async latest():Promise<Observation|undefined> {
+    const initial=[...this.frames.keys()].at(-1);
+    await this.refresh?.();
+    if([...this.frames.keys()].at(-1)===initial&&this.refresh) {
+      await new Promise<void>(resolve=>{
+        const done=()=>{clearTimeout(timer);this.waiters.delete(done);resolve();};
+        const timer=setTimeout(done,2500);this.waiters.add(done);
       });
-    } catch {
-      // A revoked token, failed connection or scarce memory cannot interfere with live scoring.
-    } finally {
-      this.uploads.delete(controller);
     }
+    const newest=[...this.frames.values()].at(-1);
+    // Do not mislabel a stale pre-throw view as a fresh after-image.
+    return newest&&newest.id!==initial&&Date.now()-newest.capturedAt<TTL?newest:undefined;
+  }
+  private async unavailable(token:string):Promise<void> {
+    try{await fetch('/api/dartbrain/training/upload/'+encodeURIComponent(token),{method:'DELETE',credentials:'same-origin'});}catch{}
+  }
+  private geometry(frame:RetainedFrame,tipIndex:number):CaptureGeometry {
+    return {...frame.metadata,frameId:frame.id,capturedAt:frame.capturedAt,
+      ...(frame.tips[tipIndex]&&{tip:frame.tips[tipIndex]}),predictions:frame.tips.map((point,index)=>{
+        const p=frame.projections[index];const score=scoreFromBoardCoords(p.x,p.y);
+        return {id:'tip-'+index,image:point,board:[p.x,p.y],confidence:p.confidence,label:score.label,points:score.points};
+      })};
+  }
+  private async send(frame:RetainedFrame,tipIndex:number,token:string,controller:AbortController):Promise<void> {
+    try {
+      frame.png??=new Promise(resolve=>frame.canvas.toBlob(resolve,'image/png'));
+      const png=await frame.png;
+      if(!png||controller.signal.aborted){await this.unavailable(token);return;}
+      let response:Response;
+      for(let attempt=0;;attempt++){
+      response=await fetch('/api/dartbrain/training/upload/'+encodeURIComponent(token),{
+        method:'POST',credentials:'same-origin',signal:controller.signal,
+        headers:{'Content-Type':'image/png','X-DartBrain-Frame':JSON.stringify(this.geometry(frame,tipIndex))},body:png,
+      });
+      if(response.status!==429||attempt>=5||controller.signal.aborted)break;
+      await new Promise(resolve=>setTimeout(resolve,500+attempt*200));
+      }
+      if(!response.ok)await this.unavailable(token);
+    }catch{await this.unavailable(token);}
+  }
+  async upload(frameId:string,tipIndex:number,token:string,beforeToken?:string):Promise<void> {
+    if(this.uploads.size>=MAX_FRAMES){await this.unavailable(token);if(beforeToken)await this.unavailable(beforeToken);return;}
+    const controller=new AbortController();this.uploads.add(controller);
+    const timeout=setTimeout(()=>controller.abort(),35_000);
+    try {
+      const frame=frameId==='latest'?await this.latest():this.frames.get(frameId);
+      if(!frame||Date.now()-frame.capturedAt>=TTL||tipIndex>=0&&!frame.tips[tipIndex]) {
+        await this.unavailable(token);if(beforeToken)await this.unavailable(beforeToken);return;
+      }
+      await this.send(frame,tipIndex,token,controller);
+      if(beforeToken) {
+        if(frame.before)await this.send(frame.before,-1,beforeToken,controller);
+        else await this.unavailable(beforeToken);
+      }
+    }finally{clearTimeout(timeout);this.uploads.delete(controller);}
   }
 }

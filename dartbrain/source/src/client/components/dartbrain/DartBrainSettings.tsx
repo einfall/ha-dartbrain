@@ -1,6 +1,7 @@
+import {CollectionModal as Modal} from './CollectionModal';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Alert, Button, Group, Modal, NativeSelect, NumberInput, PasswordInput, Stack, Switch, Tabs, Text, TextInput,
+  Alert, Button, Group, NativeSelect, NumberInput, PasswordInput, Stack, Switch, Tabs, Text, TextInput,
 } from '@mantine/core';
 import type { BindingChoice, BoardBinding, DisplayNames } from '../../../shared/backup';
 import { BindingSelector } from './BoardBinding';
@@ -93,7 +94,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
     {ipadCamera.label}
   </Button>;
 
-  return <Modal opened onClose={onClose} centered size="xl" yOffset="clamp(.5rem, 3dvh, 1.5rem)" title="Einstellungen"
+  return <Modal.Stack><Modal stackId="dartbrain-settings" opened onClose={onClose} centered size="xl" yOffset="clamp(.5rem, 3dvh, 1.5rem)" title="Einstellungen" aria-label="Einstellungen"
     classNames={{ content: 'dartbrain-settings__dialog', header: 'dartbrain-settings__header', body: 'dartbrain-settings__body' }}
     closeButtonProps={{ 'aria-label': 'Einstellungen schließen' }}>
     <Tabs className="dartbrain-settings__layout" classNames={{ panel: 'dartbrain-settings__panel' }} value={active} onChange={value => {
@@ -132,7 +133,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
       <Tabs.Panel value="appearance"><Stack><section className="dartbrain-settings__section"><AppearanceControl gallery /></section>{layoutControls}</Stack></Tabs.Panel>
       <Tabs.Panel value="backup">{opened.has('backup') && <BackupEditor />}</Tabs.Panel>
     </Tabs>
-  </Modal>;
+  </Modal></Modal.Stack>;
 }
 
 function MqttSettings() {

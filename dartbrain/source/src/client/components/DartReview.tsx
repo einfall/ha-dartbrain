@@ -1,13 +1,17 @@
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button, Group, Select, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { BOARD_MAX, scoreFromBoardCoords } from '../../shared/scoring';
 import { trainingImageToBoard, type TrainingFrame } from '../../shared/trainingFrame';
 import type { DartThrow } from '../../shared/types';
+import type { CaptureLabel,CapturePrediction } from '../../shared/collection';
 import type { Point2D } from '../../shared/vision/types';
 import { DartIcon } from './AppIcons';
 import './dartReview.css';
 
 interface Sample {
+  dartId?:string;
+  imageId?:string;
+  views?:Array<{id:string;cameraName:string;metadata:TrainingFrame;predictions:CapturePrediction[];labels:CaptureLabel[]}>;
   metadata: TrainingFrame;
   annotatedTip: Point2D | null;
 }
@@ -144,13 +148,25 @@ function ExactReview({ sample, imageUrl, onError, onAccept }: {
 
 export function DartReview({ dartId, dart, evidence, evidenceTip, onAccept, onBoard }: {
   dartId: string; dart: DartThrow; evidence?: string; evidenceTip?: Point2D;
-  onAccept: (replacement: DartThrow, tip: Point2D) => void; onBoard: () => void;
+  onAccept: (replacement: DartThrow, tip: Point2D, imageId?:string) => void; onBoard: () => void;
 }) {
   const { sample, pending, imageUrl } = useSample(dartId);
   const [failed, setFailed] = useState(false);
+  const [viewId,setViewId]=useState<string>();
+  const view=sample?.views?.find(v=>v.id===viewId);
+  const target=view?.labels.find(l=>l.dartId===dartId);
+  const prediction=view?.predictions.find(p=>p.id===target?.id);
+  const displayed:Sample|undefined=view?{...sample,metadata:{...view.metadata,tip:prediction?.image??target?.image??[0.5,0.5]},
+    annotatedTip:target?.origin==='manual'?target.image:null}:sample??undefined;
   return <Stack gap="sm">
     <Text size="sm">Gewertet als <strong>{dart.score.label}</strong></Text>
-    {sample && !failed ? <ExactReview sample={sample} imageUrl={imageUrl} onError={() => setFailed(true)} onAccept={onAccept} /> :
+    {sample?.views&&sample.views.length>1&&<Select label="Kameraperspektive" value={viewId??sample.imageId}
+      data={sample.views.map(v=>({value:v.id,label:v.cameraName}))} allowDeselect={false}
+      onChange={value=>{setViewId(value??undefined);setFailed(false);}}/>}
+    {view&&target?.visibility!=='visible'&&<Text size="sm">Die Spitze ist in dieser Ansicht nicht zugeordnet. Nur eine tatsächlich sichtbare Eintrittsstelle markieren; verdeckte Spitzen lassen sich in „Bilder prüfen“ kennzeichnen.</Text>}
+    {displayed && !failed ? <ExactReview key={viewId??sample?.imageId} sample={displayed}
+      imageUrl={view?'/api/dartbrain/training/images/'+view.id+'/image':imageUrl} onError={() => setFailed(true)}
+      onAccept={(replacement,tip)=>onAccept(replacement,tip,view?.id??sample?.imageId)} /> :
       <>
         {evidence && <div className="dart-review__photo">
           <img src={evidence} alt="Kameraausschnitt des Treffers" draggable={false} />

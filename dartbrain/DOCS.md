@@ -98,3 +98,28 @@ seinen nativen `/scorer`-Pfad beziehungsweise einen vorhandenen Ingress-Präfix.
 Ab Version 1.2.12 entfernt die Kamera nach dem Einlösen den einmaligen
 Kopplungscode auch aus diesem HA-Einstieg. Ein Neuladen der gesamten HA-Seite
 verwendet dadurch die gespeicherte Gerätekopplung statt des verbrauchten Codes.
+
+
+## Sammelsessions und Bildarchiv (ab 1.3.0)
+
+**Einstellungen → Training** verwaltet benannte Sessions, Aufnahmeziele, Bildprüfung,
+ZIP-Exporte und unveränderliche Datensatzversionen aus mehreren Sessions. Aufnahme und
+Pause gelten dauerhaft für die zugeordnete Spielanzeige. Das Kamera-Symbol in der Kopfzeile
+zeigt denselben Zustand. Unveränderte Vorhersagen werden automatisch übernommen;
+Spielkorrekturen behalten ihre getrennte Herkunft und verändern die Originale nicht.
+
+Verfügbare Kameras liefern eigene Ansichten zum selben Wurf. Ein ausgefallener Upload hält
+kein Spiel an. Die Originalfotos werden dauerhaft unter `/data/dartbrain/training-archive`
+archiviert, die Zuordnungen liegen in `training-collections.sqlite`. Die frühere automatische
+Bereinigung bei 1.000 Bildern oder 512 MiB entfällt. Bei Platzmangel pausiert die Aufnahme.
+Bisherige Fotos und Einzelmarkierungen werden verlustfrei übernommen. Die Home-Assistant-
+Sicherung dieser App umfasst das Archiv; die allgemeine Profil-/Effektsicherung enthält
+weiterhin keine Trainingsfotos.
+
+Vor **Sammlung leeren** oder **Session löschen** zeigt DartBrain die betroffenen Fotos und
+bereits gesicherte Datensatzversionen an. Datensatzkopien bleiben erhalten. Ein fertig
+heruntergeladenes ZIP liegt außerhalb der Sammlung und bleibt ebenfalls erhalten.
+
+Diese Ausbaustufe erstellt noch keine eigenen Erkennungsmodelle. Zuerst müssen Zuordnung
+und Korrekturen mit echten Würfen und den tatsächlich verwendeten Kameras geprüft werden.
+Die Originalmodelle 960 und 1280 px bleiben auswählbar und unverändert.

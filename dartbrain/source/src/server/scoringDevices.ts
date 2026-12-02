@@ -9,11 +9,13 @@
 // were clicked or seen.
 
 import type { WebSocket } from 'ws';
+import {randomUUID} from 'node:crypto';
+import {scoreFromBoardCoords} from '../shared/scoring';
 import { addedDartHits, finalizedVisitEvent } from '../shared/dartEvents';
 import { mqttBoardKey, publishDartEvent, publishMqttState } from './mqtt';
 import type { GameEvent } from '../shared/gameEvents';
 import { standingsOf } from '../shared/matchFormat';
-import { beginTrainingSample, trainingEnabledFor } from './trainingStore';
+import { beginCollectionCapture, trainingEnabledFor } from './trainingStore';
 import type { AcceptedFrameHandler } from './scoring/session';
 import type { MatchState } from '../shared/types';
 import type { Client } from './types';
@@ -41,6 +43,7 @@ import {
   send,
 } from './connections';
 import {
+  scorerLabel,
   claimDevice,
   createPairingCode,
   devicesForSession,
@@ -83,16 +86,44 @@ function ownerBoardKey(deviceId: string): string | undefined {
   return socket ? getClient(socket)?.boardKey ?? undefined : undefined;
 }
 
-const requestTrainingFrame: AcceptedFrameHandler = (match, dart, deviceId, frame) => {
-  const socket = deviceSockets.get(deviceId);
-  if (!socket) return;
-  try {
-    const token = beginTrainingSample(match, dart, ownerBoardKey(deviceId));
-    if (token) send(socket, { type: 'training_frame_request', frameId: frame.id, tipIndex: frame.tipIndex, token });
-  } catch {
-    console.warn('DartBrain could not reserve a training sample.');
+const requestTrainingFrame: AcceptedFrameHandler = (match, dart, deviceId, frame, reports = []) => {
+  const owner=ownerOf(deviceId);
+  const board=ownerBoardKey(deviceId);
+  if(!owner||!board||!dart.id||!match.currentVisit?.id)return;
+  if(!trainingEnabledFor(match,board))return;
+  for(const camera of collectionCameras(owner)) {
+    const socket=deviceSockets.get(camera);
+    if(!socket)continue;
+    const report=reports.find(r=>r.deviceId===camera);
+    const index=camera===deviceId?frame?.tipIndex??null:report?.matchedTipIndex??null;
+    const tip=index===null?undefined:report?.tips[index];
+    try {
+      const permission=beginCollectionCapture(board,{throwId:dart.id,dartId:dart.id,matchId:match.id,visitId:match.currentVisit.id,
+        kind:'detected',cameraId:camera,cameraName:scorerLabel(camera),frameId:report?.frameId??(camera===deviceId?frame?.id??'latest':'latest'),
+        tipIndex:index,confidence:tip?.confidence??0,selectedForScore:camera===deviceId,
+        ...(tip&&{expected:{x:tip.x,y:tip.y,label:scoreFromBoardCoords(tip.x,tip.y).label}})});
+      if(permission)send(socket,{type:'training_frame_request',frameId:report?.frameId??(camera===deviceId?frame?.id??'latest':'latest'),
+        tipIndex:index??-1,token:permission.token,beforeToken:permission.beforeToken});
+    } catch {console.warn('DartBrain could not reserve a camera training view.');}
   }
 };
+
+/** A manual capture requests photographs only; it never enters tips into the match. */
+export function requestMissedTrainingCapture(board:string,kind:'missed'|'empty'):{throwId:string;cameras:number} {
+  const entry=[...allClients()].find(([,client])=>!client.deviceId&&client.boardKey===board&&resolveScoringTarget(client.sessionId));
+  const owner=entry&&getClient(entry[0])?.sessionId;
+  const target=owner?resolveScoringTarget(owner):null;
+  if(!owner||!target||!trainingEnabledFor(target.match,board))throw new Error('Für diese Spielanzeige ist keine Aufnahme in einer laufenden Partie aktiv.');
+  const throwId='capture_'+randomUUID();let cameras=0;
+  for(const camera of collectionCameras(owner)) {
+    const socket=deviceSockets.get(camera);if(!socket)continue;
+    const permission=beginCollectionCapture(board,{throwId,matchId:target.match.id,visitId:target.match.currentVisit?.id??null,
+      kind,cameraId:camera,cameraName:scorerLabel(camera),frameId:'latest',tipIndex:null});
+    if(permission){send(socket,{type:'training_frame_request',frameId:'latest',tipIndex:-1,token:permission.token,beforeToken:permission.beforeToken});cameras++;}
+  }
+  if(!cameras)throw new Error('Keine aktive Kamera mit Medienfreigabe verfügbar.');
+  return {throwId,cameras};
+}
 
 /**
  * Tell a frontend how its devices are doing.
@@ -132,6 +163,10 @@ function publishScorerState(deviceId: string): void {
 /** Push to a set of devices captured earlier — see `devicesScoringInto`. */
 export function publishScorerStateFor(deviceIds: readonly string[]): void {
   for (const deviceId of deviceIds) publishScorerState(deviceId);
+}
+
+function collectionCameras(owner:string):string[] {
+  return devicesForSession(owner).filter(d=>d.online&&d.cameraActive&&d.media!=='disabled').map(d=>d.deviceId);
 }
 
 /** The devices this frontend has active with a running camera. */

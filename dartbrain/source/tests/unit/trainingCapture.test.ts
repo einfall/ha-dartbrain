@@ -45,13 +45,13 @@ describe('training frame association', () => {
     session.stop();
   });
 
-  it('freezes the input at model resolution, encodes only on request and discards revoked observations', async () => {
+  it('freezes input, preserves triggered frames through pause and rejects late inference from an old context', async () => {
     vi.useFakeTimers();
     const png = new Blob(['example'], { type: 'image/png' });
     const drawImage = vi.fn();
     const canvas = { width: 0, height: 0, getContext: () => ({ drawImage }), toBlob: vi.fn(fn => fn(png)) };
     vi.stubGlobal('document', { createElement: () => canvas });
-    const post = vi.fn().mockResolvedValue({});
+    const post = vi.fn().mockResolvedValue({ok:true,status:204});
     vi.stubGlobal('fetch', post);
     const video = { videoWidth: 1920, videoHeight: 1080 } as HTMLVideoElement;
     const cache = new TrainingFrames();
@@ -65,12 +65,15 @@ describe('training frame association', () => {
     await Promise.all([cache.upload(id, 1, 'token2'), cache.upload(id, 0, 'token1')]);
     expect(canvas.toBlob).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(post.mock.calls[0][1].headers['X-DartBrain-Frame'])).toEqual({ ...metadata, tip: [.8, .7] });
+    expect(JSON.parse(post.mock.calls[0][1].headers['X-DartBrain-Frame'])).toMatchObject({ ...metadata, tip: [.8, .7],predictions:[{image:[.2,.3]},{image:[.8,.7]}] });
     expect(post.mock.calls[0][1].body).toBe(png);
     cache.setContext(null);
     cache.setContext('board');
     expect(cache.remember(input, metadata, [[.3, .3]])).toBeUndefined();
-    await cache.upload(id, 0, 'stale');
-    expect(post).toHaveBeenCalledTimes(2);
+    await cache.upload(id, 0, 'already-triggered');
+    expect(post).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(46_000);
+    await cache.upload(id,0,'expired');
+    expect(post.mock.calls.at(-1)?.[1].method).toBe('DELETE');
   });
 });

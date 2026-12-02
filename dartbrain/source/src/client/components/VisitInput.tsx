@@ -20,7 +20,7 @@ interface VisitInputProps {
   visitTotal: ViewText;
   visitId?: string;
   countedDarts?: number;
-  onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number]) => void;
+  onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
   onSetSlot?: (slot: number, expected: string, dart: DartThrow) => void;
   playerName?: string;
   navigation?: { back?: () => void; forward?: () => void };
@@ -80,9 +80,9 @@ export function VisitInput({
     && dartSlotVersion(darts[editing.index]) === editing.expected ? editing.index : -1;
   const editingDart = darts[editIndex];
   const canCorrect = Boolean(visitId && editingDart?.id && onCorrectDart && !navigation?.forward);
-  const acceptEdit = (dart: DartThrow, imageTip?: [number, number]) => {
+  const acceptEdit = (dart: DartThrow, imageTip?: [number, number], imageId?: string) => {
     if (!editing || editIndex < 0) return;
-    if (visitId && editingDart?.id && canCorrect) onCorrectDart?.(visitId, editingDart.id, dart, imageTip);
+    if (visitId && editingDart?.id && canCorrect) onCorrectDart?.(visitId, editingDart.id, dart, imageTip, imageId);
     else onSetSlot?.(editIndex, editing.expected, dart);
     setEditing(null);
   };
@@ -269,6 +269,7 @@ export function VisitInput({
         opened={editIndex >= 0}
         onClose={() => setEditing(null)}
         title={canCorrect ? `Wurf ${editIndex + 1} korrigieren` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
+        aria-label={canCorrect ? `Wurf ${editIndex + 1} korrigieren` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
         closeButtonProps={{ 'aria-label': 'Schließen' }}
         centered
         size="md"

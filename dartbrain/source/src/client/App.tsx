@@ -653,7 +653,7 @@ interface MatchWrapperProps {
   ownPlayerIds: string[];
   isSpectator: boolean;
   addDart: (dart: DartThrow) => void;
-  correctDart: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number]) => void;
+  correctDart: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
   setDartSlot: (target: DartSlotTarget, dart: DartThrow) => void;
   visitHistoryOpen: boolean;
   onCloseVisitHistory: () => void;

@@ -1006,7 +1006,7 @@ function handleCorrectDart(ws: WebSocket, msg: any): void {
   let input = msg.dart;
   if (msg.imageTip !== undefined) {
     try {
-      const [x, y] = boardPointForAnnotation(msg.dartId, client.boardKey, msg.imageTip);
+      const [x, y] = boardPointForAnnotation(msg.dartId, client.boardKey, msg.imageTip, msg.imageId);
       input = { x, y };
     } catch {
       send(ws, { type: 'error', message: 'Die Spitze konnte keinem freigegebenen Originalbild zugeordnet werden.' });
@@ -1023,9 +1023,9 @@ function handleCorrectDart(ws: WebSocket, msg: any): void {
   const samePoint = msg.imageTip !== undefined && original.x === dart.x && original.y === dart.y;
   const revised = { ...(samePoint ? original : visit.darts[index]) };
   delete revised.tipConfirmed;
-  if (revised.detection) {
+  {
     try {
-      const saved = recordTrainingCorrection(revised, client.boardKey, msg.imageTip);
+      const saved = recordTrainingCorrection(revised, client.boardKey, msg.imageTip, msg.imageId);
       if (saved && msg.imageTip !== undefined) revised.tipConfirmed = true;
     } catch { send(ws, { type: 'error', message: 'Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.' }); }
   }
@@ -1056,15 +1056,10 @@ function handleSetDartSlot(ws: WebSocket, { target, dart: input }: SetDartSlotMe
   if (!result.success) { reject(result.error); return; }
   cameraScoringDiagnostic('score.dart-slot-edited', { kind: target.kind, dartId: result.dart.id, dart: target.slot + 1,
     from: result.original?.score.label, to: result.dart.score.label });
-  if (target.kind === 'current') {
-    commitScoredMatch(result.match);
-  } else {
-    if (result.dart.detection) {
-      try { recordTrainingCorrection(result.dart, client.boardKey); }
-      catch { reject('Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.'); }
-    }
-    commitScoredMatch(result.match, 'correction', playerId);
-  }
+  try { recordTrainingCorrection(result.dart, client.boardKey); }
+  catch { reject('Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.'); }
+  if (target.kind === 'current') commitScoredMatch(result.match);
+  else commitScoredMatch(result.match, 'correction', playerId);
 }
 
 function handleUndoDart(ws: WebSocket): void {

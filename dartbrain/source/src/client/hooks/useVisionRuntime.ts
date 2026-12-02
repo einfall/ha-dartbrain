@@ -137,6 +137,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     runtime.setThresholds({ board: stored.boardThreshold, tip: stored.tipThreshold });
     runtime.setComputeOptions(stored);
     runtime.setBoardMask(stored.boardMask);
+    trainingFrames?.setRefresh(async()=>{await runtime.infer('training');});
     runtimeRef.current = runtime;
     setReady(true);
 
@@ -148,6 +149,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     }
 
     return () => {
+      trainingFrames?.setRefresh(undefined);
       ++cameraOperation.current;
       discovery.current?.abort();
       runtimeRef.current = null;

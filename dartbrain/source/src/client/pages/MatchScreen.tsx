@@ -38,7 +38,7 @@ interface MatchScreenProps {
   standings: Standings;
   panel?: ModePanel;
   onAddDart: (dart: DartThrow) => void;
-  onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number]) => void;
+  onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
   onSetDartSlot?: (target: DartSlotTarget, dart: DartThrow) => void;
   visitHistoryOpen?: boolean;
   onCloseVisitHistory?: () => void;
