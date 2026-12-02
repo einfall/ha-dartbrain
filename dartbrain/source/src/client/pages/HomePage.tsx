@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Alert, Button, Container, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { DartBrainSettings } from '../components/dartbrain/DartBrainSettings';
-import { DartboardIcon, PlayersIcon, SettingsIcon, StatisticsIcon } from '../components/AppIcons';
+import { CameraIcon, DartboardIcon, PlayersIcon, SettingsIcon, StatisticsIcon } from '../components/AppIcons';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import type { BoardCameraState, IpadCameraAction } from '../components/IpadCameraPanel';
 import type { RecentLocalMatch } from '../../shared/recentMatch';
@@ -14,6 +14,7 @@ interface HomePageProps {
   onResumeLocalMatch: (saved: SavedLocalMatch) => void;
   onOpenProfiles: () => void;
   onOpenStatistics: () => void;
+  onConnectDevice: () => void;
   onRematch: (matchId: string) => void;
   activeMatch?: { id: string; players: string; resume: () => void };
   connected: boolean;
@@ -25,7 +26,7 @@ interface HomePageProps {
 }
 
 export function HomePage({
-  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch,
+  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice,
   activeMatch, connected, cameraStatus, cameraConnected, remoteCameraConnected, notice, error,
 }: HomePageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -67,11 +68,13 @@ export function HomePage({
           {resumable.map(game => <Button key={game.id} size="lg" variant="light" onClick={game.resume} disabled={!connected}>
             Spiel fortsetzen{resumable.length > 1 ? ' · ' + game.players : ''}
           </Button>)}
-          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
+          <SimpleGrid cols={1} spacing="xs" className="home-actions">
             <HomeAction label="Spielen" description="Lokales Match" icon={<DartboardIcon />}
               disabled={!connected} onClick={onCreateLocalMatch} />
             <HomeAction label="Spielerprofile" description="Spieler verwalten" icon={<PlayersIcon />} onClick={onOpenProfiles} />
             <HomeAction label="Statistiken" description="Leistung verfolgen" icon={<StatisticsIcon />} onClick={onOpenStatistics} />
+            <HomeAction label="Gerät verbinden" description="Handy als Kamera hinzufügen" icon={<CameraIcon />}
+              disabled={!connected} onClick={onConnectDevice} />
             <HomeAction label="Einstellungen" description="Spiel und Kamera einrichten" icon={<SettingsIcon />}
               onClick={() => setSettingsOpen(true)} />
           </SimpleGrid>

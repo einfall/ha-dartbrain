@@ -43,3 +43,54 @@ settings_clients:
 Starte die App nach einer Konfigurationsänderung neu. Öffne danach in DartBrain
 **Einstellungen → Sicherung & Wiederherstellung** und wähle deine vorhandene
 ZIP- oder JSON-Sicherung aus.
+
+
+## Ausgewählter Export und Import (ab 1.2.11)
+
+Unter **Einstellungen → Sicherung** lassen sich Treffer-Effekte, einzelne Profile
+und Einstellungen getrennt per Checkbox auswählen. Profile enthalten ihren
+Spielverlauf. Effektmedien lassen sich zusätzlich ein- oder ausschließen.
+Die Vorschau nennt Profile, Spiele, Trefferregeln, Medien, Datum und Dateigröße.
+Passwörter, Zugriffsschlüssel und Trainingsfotos sind weiterhin nicht enthalten.
+
+Beim Import werden gleichnamige Profile ohne Beachtung der Groß-/Kleinschreibung
+zugeordnet. Die Vorschau zeigt die betroffenen Namen und verlangt vor dem
+Überschreiben eine Bestätigung. Dabei werden Profildaten und gespeicherter
+Spielverlauf ersetzt; die bestehende lokale Profil-ID bleibt erhalten.
+Nicht ausgewählte Profile bleiben unverändert. Sind lokale Daten seit der
+Vorschau verändert worden, muss die Vorschau erneut geprüft und bestätigt werden.
+
+Neue Teil-Sicherungen haben ZIP-Format 3 und benötigen mindestens DartBrain
+1.2.11. Vorhandene ZIP-Dateien mit Format 2 und ältere JSON-Sicherungen können
+weiterhin eingelesen werden. Die bestehende Freigabe für Einstellungszugriffe
+ist auch für die neuen Funktionen erforderlich.
+
+
+## Handy als weitere Kamera verbinden (ab 1.2.11)
+
+Die Startkarte **Gerät verbinden** öffnet einen QR-Code und einen kopierbaren
+Kopplungslink. Öffne diesen Link auf dem Handy, das als Kamera dienen soll.
+Für jedes weitere Handy öffnest du die Karte erneut oder erzeugst einen neuen
+Code; ein Code kann nur einmal verwendet werden. Bis zu fünf Geräte lassen
+sich gleichzeitig koppeln, beispielsweise drei Handys aus verschiedenen Winkeln.
+
+Der Link öffnet die bereits vorhandene separate Kameraansicht `/scorer`.
+Auf einem neuen Handy beginnt sie mit der Einrichtung von Gerätename, Kamera
+und Erkennung. Danach stehen Kamerawahl, Start/Stopp, Einstellungen und
+Linsenkalibrierung zur Verfügung. Die Dartscheibenerkennung richtet die
+Scheibe im Kamerabild aus. Spielstart, Profile und Statistiken bleiben auf dem
+Hauptgerät. Die Kamera wird erst nach Einrichtung und Freigabe auf dem Handy
+verwendet; ein physisches Gerät und eine erkennbare Scheibe sind hierfür nötig.
+
+Verwende auf dem Handy eine vertrauenswürdige HTTPS-Adresse. Bei Zugriff über
+Home Assistant muss das Handy Home Assistant erreichen und bei Bedarf selbst
+anmelden können. Der QR-Code übernimmt die Adresse, über die du DartBrain
+geöffnet hast; ein lokaler Direktlink benötigt Heimnetz oder VPN.
+
+Ein Reverse-Proxy kann in die HTML-Seite ein Meta-Element mit dem Namen
+`dartbrain-scorer-entry` einsetzen. Sein Inhalt ist ein gleichursprünglicher
+Frontend-Pfad (zum Beispiel `/dartbrain/app`). Der Kopplungslink führt dann
+über diesen Einstieg mit `index=scorer?code=…`, damit das neue Handy seine
+eigene authentifizierte Ingress-Sitzung aufbaut und deren übergeordnete
+Home-Assistant-Seite aktiv bleibt. Ohne dieses Meta-Element verwendet DartBrain
+seinen nativen `/scorer`-Pfad beziehungsweise einen vorhandenen Ingress-Präfix.

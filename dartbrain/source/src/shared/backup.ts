@@ -40,7 +40,20 @@ export interface BackupManifest extends Omit<DartBrainBackup, 'version' | 'asset
   includesMedia: boolean;
   assets: BackupMedia[];
 }
-export type PortableBackup = DartBrainBackup | BackupManifest;
+/** Version 3 marks partial exports explicitly; older apps reject rather than restore omitted sections. */
+export interface SelectiveBackupManifest extends Omit<BackupManifest, 'version' | 'settings'> {
+  version: 3;
+  sections: { effects: boolean; settings: boolean };
+  settings: Partial<BackupSettings>;
+}
+export interface BackupExportSelection { profileIds: string[]; effects: boolean; settings: boolean; includeMedia: boolean }
+export interface BackupCatalog {
+  profiles: Array<{ id: string; name: string; matches: number }>;
+  effectRules: number;
+  mediaCount: number;
+}
+export type ZipBackupManifest = BackupManifest | SelectiveBackupManifest;
+export type PortableBackup = DartBrainBackup | ZipBackupManifest;
 export type BoardBinding = 'this' | 'other' | 'unassigned';
 export type BindingChoice = 'keep' | 'this';
 export interface DisplayNames { owner: string | null; current: string | null }
@@ -61,6 +74,7 @@ export interface BackupPreviewProfile {
   status: 'new' | 'newer' | 'older' | 'same' | 'different' | 'name_conflict';
   suggested: ProfileChoice;
   matches: number;
+  replaceTarget: { id: string; name: string; matches: number } | null;
 }
 export interface BackupPreview {
   revision: string;
@@ -68,6 +82,7 @@ export interface BackupPreview {
   settings: { mqtt: boolean; effects: boolean; training: boolean };
   mediaCount: number;
   missingMedia: number;
+  effectRules: number;
   bindings: { mqtt: BoardBinding; training: BoardBinding };
   names: { mqtt: DisplayNames; training: DisplayNames };
 }
@@ -75,4 +90,6 @@ export interface BackupApplied {
   importedProfiles: number;
   importedMatches: number;
   settingsApplied: boolean;
+  effectsApplied: boolean;
+  replacedProfiles: number;
 }

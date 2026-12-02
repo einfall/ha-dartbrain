@@ -12,15 +12,27 @@ const CODE_PARAM = 'code';
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 
 /**
- * Where a phone should go to pair with this frontend, carrying the code.
- *
- * Built from `window.location.origin`, which is the only address known to work: it is the one this
- * browser actually reached the server on, so it is right behind a reverse proxy, right on a bare
- * IP, and right on a LAN — and needs no deployment setting to say so. The server has no idea what
- * address it is being reached at, and does not need one.
+ * The camera-only entry on this server. Reverse proxies can supply a same-origin frontend route
+ * through a meta tag so a new phone establishes its own authenticated ingress session. Without it,
+ * keep an existing ingress prefix or use the native /scorer entry.
  */
+export function scorerPageUrl(code?: string): string {
+  const current = new URL(window.location.href);
+  const entry = typeof document === 'undefined' ? undefined
+    : document.querySelector<HTMLMetaElement>('meta[name="dartbrain-scorer-entry"]')?.content;
+  if (entry && /^\/(?!\/)[A-Za-z0-9_/-]+$/.test(entry)) {
+    const target = new URL(entry, current.origin);
+    target.searchParams.set('index', 'scorer' + (code ? `?${CODE_PARAM}=${encodeURIComponent(code)}` : ''));
+    return target.href;
+  }
+  const prefix = /^\/api\/ingress\/[^/]+(?=\/|$)/.exec(current.pathname)?.[0] ?? '';
+  const target = new URL(prefix + '/scorer', current.origin);
+  if (code) target.searchParams.set(CODE_PARAM, code);
+  return target.href;
+}
+
 export function pairingUrl(code: string): string {
-  return `${window.location.origin}/scorer?${CODE_PARAM}=${encodeURIComponent(code)}`;
+  return scorerPageUrl(code);
 }
 
 /**

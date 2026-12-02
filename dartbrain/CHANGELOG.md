@@ -1,3 +1,15 @@
+## 1.2.11
+
+- Kompakte, zentrierte Menükarten mit Symbol links neben Titel und Beschreibung.
+- Neue Startkarte „Gerät verbinden“ mit QR-Code für die eigenständige Handy-Kameraansicht.
+- QR-Kopplung unterstützt den authentifizierten Frontend-Einstieg von Reverse-Proxys, ohne die Ingress-Sitzung des Hauptgeräts weiterzugeben.
+- Export und Import mit Checkboxen für Treffer-Effekte, einzelne Profile und Einstellungen.
+- Informationen zu Auswahl, Spielanzahl, Dateigröße, Erstellungszeit und Importergebnis.
+- Gleichnamige Profile werden nach ausdrücklicher Bestätigung einschließlich ihres Spielverlaufs ersetzt; lokale Profil-IDs bleiben erhalten.
+- Teil-Sicherungen verwenden ZIP-Format 3. Bisherige ZIP- und JSON-Sicherungen bleiben importierbar.
+- Nicht ausgewählte Bereiche und Profile bleiben erhalten; Effektmedien werden nur bei Effektauswahl übertragen.
+- Portable Medienpfade für Sicherungen über Home Assistant Ingress.
+
 # Änderungen
 
 ## 1.2.10

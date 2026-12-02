@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { makeBackupArchive, openBackupArchive } from '../../src/client/components/dartbrain/backupArchive';
-import { applyBackup, exportManifest, previewBackup } from '../../src/server/backup';
+import { backupAssetRequestUrl, canonicalBackupAssetUrl, makeBackupArchive, openBackupArchive } from '../../src/client/components/dartbrain/backupArchive';
+import { applyBackup, exportSelectedManifest, exportManifest, previewBackup } from '../../src/server/backup';
 import { cleanUnusedEffects, readEffects, saveEffects } from '../../src/server/effectSettings';
 import { EFFECT_ASSET_GRACE_MS, existingEffectAsset, readEffectAssetForBackup, storeEffectAsset } from '../../src/server/effectAssets';
 import { closeProfileDatabase, findProfile, saveProfile } from '../../src/server/profiles';
@@ -96,4 +96,33 @@ it('retains shared assets, grants a fresh grace period after final unlink or re-
   expect(cleanUnusedEffects()).toBe(0);
   expect(cleanUnusedEffects(Date.now() + EFFECT_ASSET_GRACE_MS + 1000)).toBe(1);
   expect(() => existingEffectAsset(sound.url, 'sound')).toThrow(/gefunden/);
+});
+
+
+it('round-trips an effects-only version 3 ZIP with binary media and rejects malformed selection flags', async () => {
+  const bytes = Buffer.from('ID3-selected-sound');
+  const sound = storeEffectAsset(bytes, 'sound');
+  saveEffects({ rules: [{ id: 'selected', match: { kind: 'field', value: 'T20' }, sound, visual: null }] });
+  saveProfile({ name: 'Excluded' });
+  const manifest = exportSelectedManifest({ profileIds: [], effects: true, settings: false, includeMedia: true });
+  const zip = await makeBackupArchive(manifest, async () => new Blob([bytes]));
+  const opened = await openBackupArchive(zip);
+  expect(opened.backup).toEqual(manifest);
+  expect(Buffer.from(await (await opened.media!(manifest.assets[0])).arrayBuffer())).toEqual(bytes);
+  expect(opened.backup.profiles).toEqual([]);
+  expect(opened.backup.settings.mqtt).toBeUndefined();
+  const damaged = { ...manifest, sections: undefined };
+  const invalid = await makeBackupArchive(damaged as unknown as typeof manifest, async () => new Blob([bytes]));
+  await expect(openBackupArchive(invalid)).rejects.toThrow(/beschädigte/);
+});
+
+
+it('keeps archive media references portable while accepting trusted relative ingress upload URLs', () => {
+  const name = 'a'.repeat(64) + '.mp3';
+  const canonical = '/api/dartbrain/assets/' + name;
+  expect(canonicalBackupAssetUrl('/api/ingress/dartbrain_app' + canonical)).toBe(canonical);
+  expect(canonicalBackupAssetUrl('/api/dartcounter/assets/' + name)).toBe(canonical);
+  expect(backupAssetRequestUrl(canonical)).toBe(canonical);
+  expect(() => canonicalBackupAssetUrl('https://untrusted.test' + canonical)).toThrow();
+  expect(() => canonicalBackupAssetUrl('/api/ingress/app/api/dartbrain/assets/../secret')).toThrow();
 });

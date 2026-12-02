@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { dartbrainDataDir, initializeOperatorKey, loadCameraDebugKey, validOperatorKey } from './dartbrainStorage';
 import { boardBinding, MAX_BACKUP_BYTES } from '../shared/backup';
-import { applyBackup, exportBackup, exportManifest, finishBackupImport, previewBackup } from './backup';
+import { applyBackup, backupCatalog, exportSelectedManifest, exportBackup, exportManifest, finishBackupImport, previewBackup } from './backup';
 import { handleTrainingFrame } from './trainingApi';
 import { saveTrainingSettings, trainingStatus, trainingRevision } from './trainingStore';
 import { refreshTrainingScorers } from './scoringDevices';
@@ -166,10 +166,14 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
       throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
     }
-    if (path === '/backup' || path === '/backup/manifest' || path === '/backup/preview' || path === '/backup/apply') {
+    if (path === '/backup/catalog' || path === '/backup' || path === '/backup/manifest' || path === '/backup/preview' || path === '/backup/apply') {
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
       if (finishBackupImport()) refreshImportedSettings();
-      if (path === '/backup' && req.method === 'GET') {
+      if (path === '/backup/catalog' && req.method === 'GET') {
+        json(res, 200, backupCatalog());
+      } else if (path === '/backup/manifest' && req.method === 'POST') {
+        json(res, 200, exportSelectedManifest(await readJson(req)));
+      } else if (path === '/backup' && req.method === 'GET') {
         res.setHeader('Content-Disposition', 'attachment; filename="DartBrain-Sicherung.json"');
         json(res, 200, exportBackup());
       } else if (path === '/backup/manifest' && req.method === 'GET') {
@@ -179,7 +183,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
         json(res, 200, previewBackup(raw?.backup, ensureBoardKey(req, res)));
       } else if (path === '/backup/apply' && req.method === 'POST') {
         const applied = applyBackup(await readJson(req, MAX_BACKUP_BYTES + 1024 * 1024), ensureBoardKey(req, res));
-        if (applied.settingsApplied) refreshImportedSettings();
+        if (applied.settingsApplied || applied.effectsApplied) refreshImportedSettings();
         json(res, 200, applied);
       } else throw new InputError('Methode für die Sicherung nicht unterstützt.', 405);
     } else if (path === '/board-name' && req.method === 'PUT') {

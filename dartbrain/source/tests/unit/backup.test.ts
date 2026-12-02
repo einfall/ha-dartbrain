@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { applyBackup, exportBackup, finishBackupImport, previewBackup } from '../../src/server/backup';
+import { applyBackup, backupCatalog, exportSelectedManifest, exportBackup, finishBackupImport, previewBackup } from '../../src/server/backup';
 import { closeProfileDatabase, findProfile, profileDatabase, profileHistory, saveProfile } from '../../src/server/profiles';
 import { readEffects, saveEffects } from '../../src/server/effectSettings';
 import { existingEffectAsset, storeEffectAsset } from '../../src/server/effectAssets';
@@ -240,4 +240,91 @@ it('keeps newer known metadata time for identical fields even when only merging 
   p.name = 'Alter Name';
   p.modifiedAt = earlier + 10;
   expect(previewBackup(newer).profiles[0]).toMatchObject({ status: 'older', suggested: 'keep' });
+});
+
+
+it('exports only checked profiles and sections without leaking omitted settings or effects', () => {
+  const ben = saveProfile({ name: 'Ben' });
+  saveProfile({ name: 'Hanna' });
+  saveEffects({ rules: [{ id: 'hit', match: { kind: 'field', value: 'T20' }, visual: { kind: 'giphy', id: 'sample' }, sound: null }], giphyApiKey: 'not-exported' });
+  saveMqttSettings({ ...exportBrokerSettings(), host: 'private-broker', username: 'private-user', password: 'not-exported' }, owner);
+  expect(backupCatalog()).toMatchObject({ effectRules: 1, mediaCount: 0, profiles: [{ name: 'Ben', matches: 0 }, { name: 'Hanna', matches: 0 }] });
+  const backup = exportSelectedManifest({ profileIds: [ben.id], effects: false, settings: false, includeMedia: true });
+  expect(backup).toMatchObject({ version: 3, sections: { effects: false, settings: false }, includesMedia: false, settings: {}, assets: [] });
+  expect(backup.profiles.map(p => p.name)).toEqual(['Ben']);
+  expect(JSON.stringify(backup)).not.toMatch(/private-broker|private-user|not-exported|giphy/);
+  expect(previewBackup(backup).settings).toEqual({ mqtt: false, effects: false, training: false });
+  expect(() => exportSelectedManifest({ profileIds: [bobId], effects: false, settings: false, includeMedia: false })).toThrow(/Profilauswahl/);
+  expect(() => exportSelectedManifest({ profileIds: [], effects: false, settings: false, includeMedia: false })).toThrow(/mindestens/);
+});
+
+it('imports effects and settings independently and preserves local credentials and unselected categories', () => {
+  saveEffects({ rules: [{ id: 'old', match: { kind: 'field', value: 'T20' }, visual: { kind: 'giphy', id: 'sample' }, sound: null }], giphyApiKey: 'keep-this-key' });
+  const effects = exportSelectedManifest({ profileIds: [], effects: true, settings: false, includeMedia: false });
+  const settings = exportSelectedManifest({ profileIds: [], effects: false, settings: true, includeMedia: false });
+  saveEffects({ rules: [], giphyApiKey: 'keep-this-key' });
+  saveMqttSettings({ ...exportBrokerSettings(), topic: 'current/hit', username: 'test-user', password: 'keep-password' }, owner);
+  saveTrainingSettings({ enabled: true }, owner);
+  const current = exportBrokerSettings();
+  const effectResult = applyBackup({ backup: effects, revision: previewBackup(effects).revision, choices: {}, importSettings: false, importEffects: true }, owner);
+  expect(effectResult).toMatchObject({ effectsApplied: true, settingsApplied: false });
+  expect(readEffects().rules[0].id).toBe('old');
+  expect(readEffects().giphyApiKey).toBe('keep-this-key');
+  expect(exportBrokerSettings()).toEqual(current);
+  expect(trainingRevision().enabled).toBe(true);
+  saveEffects({ rules: [], giphyApiKey: 'keep-this-key' });
+  const settingsResult = applyBackup({ backup: settings, revision: previewBackup(settings).revision, choices: {}, importSettings: true, importEffects: false }, owner);
+  expect(settingsResult).toMatchObject({ settingsApplied: true, effectsApplied: false });
+  expect(readEffects().rules).toEqual([]);
+  expect(exportBrokerSettings().topic).toBe(settings.settings.mqtt!.topic);
+  expect(trainingRevision().enabled).toBe(false);
+});
+
+it('replaces same-name people only after confirmation, keeps their IDs, and leaves unchecked people untouched', () => {
+  const ben = saveProfile({ name: 'Ben', avatarId: '1' });
+  const hanna = saveProfile({ name: 'Hanna', avatarId: '2' });
+  const original = exportBackup();
+  original.profiles.find(p => p.id === ben.id)!.matches = [score('old-local')];
+  apply(original, { [ben.id]: 'import', [hanna.id]: 'skip' });
+  const backup = exportSelectedManifest({ profileIds: [ben.id, hanna.id], effects: false, settings: false, includeMedia: false });
+  const incoming = backup.profiles.find(p => p.id === ben.id)!;
+  incoming.id = bobId; incoming.name = 'ben'; incoming.avatarId = '3'; incoming.matches = [score('replacement')];
+  const plan = previewBackup(backup);
+  expect(plan.profiles.find(p => p.id === bobId)?.replaceTarget).toEqual({ id: ben.id, name: 'Ben', matches: 1 });
+  const body = { backup, revision: plan.revision, choices: { [bobId]: 'import', [hanna.id]: 'skip' }, importSettings: false, importEffects: false, replaceProfiles: true };
+  expect(() => applyBackup(body, owner)).toThrow(/bestätigen/);
+  expect(findProfile(ben.id)?.avatarId).toBe('1');
+  expect(profileHistory(ben.id).matches.map(m => m.matchId)).toEqual(['old-local']);
+  expect(applyBackup({ ...body, overwriteConfirmed: true }, owner)).toMatchObject({ importedProfiles: 1, replacedProfiles: 1, importedMatches: 1 });
+  expect(findProfile(bobId)).toBeUndefined();
+  expect(findProfile(ben.id)).toMatchObject({ name: 'ben', avatarId: '3' });
+  expect(profileHistory(ben.id).matches.map(m => m.matchId)).toEqual(['replacement']);
+  expect(findProfile(hanna.id)).toMatchObject({ name: 'Hanna', avatarId: '2' });
+});
+
+it('remaps imported set participants to retained local profile IDs', () => {
+  const ben = saveProfile({ name: 'Ben' });
+  const backup = exportSelectedManifest({ profileIds: [ben.id], effects: false, settings: false, includeMedia: false });
+  backup.profiles[0].id = bobId;
+  backup.profiles[0].matches = [{ ...score('sets'), setResult: { setsToWinMatch: 1, legsToWinSet: 1, players: [
+    { profileId: bobId, legsBySet: [1] }, { guestName: 'Gast', legsBySet: [0] },
+  ] } }];
+  applyBackup({ backup, revision: previewBackup(backup).revision, choices: { [bobId]: 'import' }, replaceProfiles: true,
+    overwriteConfirmed: true, importSettings: false, importEffects: false }, owner);
+  expect(profileHistory(ben.id).matches[0].setResult?.players[0]).toMatchObject({ profileId: ben.id });
+});
+
+it('rejects ambiguous targets, stale confirmations and invalid section metadata before committing replacements', () => {
+  const a = saveProfile({ name: 'Ben' }); const b = saveProfile({ name: 'Hanna' });
+  const backup = exportSelectedManifest({ profileIds: [a.id, b.id], effects: false, settings: false, includeMedia: false });
+  backup.profiles.find(p => p.id === a.id)!.name = 'Hanna';
+  backup.profiles.find(p => p.id === b.id)!.name = 'Anders';
+  const body = { backup, revision: previewBackup(backup).revision, choices: { [a.id]: 'import', [b.id]: 'import' },
+    replaceProfiles: true, overwriteConfirmed: true, importSettings: false, importEffects: false };
+  expect(() => applyBackup(body, owner)).toThrow(/dasselbe lokale Profil/);
+  expect(findProfile(a.id)?.name).toBe('Ben');expect(findProfile(b.id)?.name).toBe('Hanna');
+  saveProfile({ name: 'Hanna neu' }, b.id);
+  expect(() => applyBackup(body, owner)).toThrow(/Vorschau/);
+  for (const damaged of [{ ...backup, sections: undefined }, { ...backup, version: '3' },
+    { ...backup, settings: { mqtt: exportBrokerSettings() } }]) expect(() => previewBackup(damaged)).toThrow();
 });

@@ -1,5 +1,4 @@
-import { MAX_BACKUP_BYTES, type BackupManifest, type BackupMedia, type DartBrainBackup, type PortableBackup } from '../../../shared/backup';
-import { currentEffectAssetUrl } from '../../../shared/dartEffects';
+import { MAX_BACKUP_BYTES, type BackupManifest, type ZipBackupManifest, type BackupMedia, type DartBrainBackup, type PortableBackup } from '../../../shared/backup';
 
 // ZIP method 0 (stored). Audio, GIF and video are already compressed. Using Blob slices keeps
 // working memory bounded by a stream chunk on both sides of the file picker.
@@ -31,13 +30,23 @@ async function checksum(blob: Blob): Promise<number> {
   return (crc ^ -1) >>> 0;
 }
 
-function mediaPath({ url }: BackupMedia): string {
-  const name = /^\/api\/dartbrain\/assets\/([a-f0-9]{64}(?:-[1-9]\d{0,9})?\.(?:gif|mp4|webm|mp3|m4a|ogg|wav))$/.exec(currentEffectAssetUrl(url))?.[1];
-  if (!name) throw invalid();
-  return 'assets/' + name;
+/** Backup files keep canonical URLs even when the UI runs through Home Assistant Ingress. */
+export function canonicalBackupAssetUrl(url: string): string {
+  const match = /^(?:\/api\/ingress\/[^/]+)?\/api\/(?:dartbrain|dartcounter)\/assets\/([a-f0-9]{64}(?:-[1-9]\d{0,9})?\.(?:gif|mp4|webm|mp3|m4a|ogg|wav))$/.exec(url);
+  if (!match) throw invalid();
+  return ['', 'api', 'dartbrain', 'assets', match[1]].join('/');
 }
 
-export async function makeBackupArchive(manifest: BackupManifest, load: (asset: BackupMedia) => Promise<Blob>): Promise<Blob> {
+export function backupAssetRequestUrl(url: string): string {
+  const name = canonicalBackupAssetUrl(url).split('/').at(-1)!;
+  return '/api/dartbrain/assets/' + name;
+}
+
+function mediaPath({ url }: BackupMedia): string {
+  return 'assets/' + canonicalBackupAssetUrl(url).split('/').at(-1)!;
+}
+
+export async function makeBackupArchive(manifest: ZipBackupManifest, load: (asset: BackupMedia) => Promise<Blob>): Promise<Blob> {
   const parts: BlobPart[] = [], directory: BlobPart[] = [];
   let offset = 0, directorySize = 0, count = 0;
   async function entry(path: string, blob: Blob) {
@@ -84,7 +93,7 @@ export interface OpenBackup {
   media?: (asset: BackupMedia) => Promise<Blob>;
 }
 
-async function parseJson(blob: Blob): Promise<DartBrainBackup | BackupManifest> {
+async function parseJson(blob: Blob): Promise<PortableBackup> {
   if (blob.size > MAX_BACKUP_BYTES) throw new Error('Die JSON-Profildaten überschreiten 128 MiB.');
   try { return JSON.parse(await blob.text()); } catch { throw new Error('Die Datei enthält kein gültiges JSON.'); }
 }
@@ -132,7 +141,8 @@ export async function openBackupArchive(file: Blob): Promise<OpenBackup> {
     return entry.blob;
   }
   const backup = await parseJson(await extract(entries.has(MANIFEST) ? MANIFEST : PREVIOUS_MANIFEST));
-  if (backup?.version !== 2 || typeof backup.includesMedia !== 'boolean' || !Array.isArray(backup.assets)) throw invalid();
+  if ((backup?.version !== 2 && backup?.version !== 3) || typeof backup.includesMedia !== 'boolean' || !Array.isArray(backup.assets)) throw invalid();
+  if (backup.version === 3 && (!backup.sections || typeof backup.sections.effects !== 'boolean' || typeof backup.sections.settings !== 'boolean')) throw invalid();
   const expected = backup.includesMedia ? backup.assets.map(mediaPath) : [];
   if (count !== expected.length + 1 || expected.some(name => !entries.has(name))) throw invalid();
   return { backup, media: backup.includesMedia ? asset => extract(mediaPath(asset)) : undefined };

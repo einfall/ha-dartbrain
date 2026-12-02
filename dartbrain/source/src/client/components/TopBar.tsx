@@ -219,8 +219,8 @@ export function TopBar({
       </AppShell.Header>
 
       {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} layoutControls={layoutControls} onClose={() => setSettingsOpen(false)} />}
-      <Modal opened={pairing} onClose={onCancelPairing} title="Pair scoring device" centered size="sm" zIndex={440}>
-        <PairDeviceDialog code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
+      <Modal opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
+        <PairDeviceDialog language={home ? "de" : undefined} pairedCount={devices.length} code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
       </Modal>
     </>
   );

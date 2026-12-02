@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { isAvatarId } from '../shared/avatarCatalog';
 import { BOARD_MAX } from '../shared/boardGeometry';
 import {
-  boardBinding, MAX_BACKUP_BYTES, type BackupManifest, type BackupApplied, type BackupMqtt, type BackupPreview,
+  boardBinding, MAX_BACKUP_BYTES, type BackupManifest, type BackupApplied, type BackupCatalog, type SelectiveBackupManifest, type BackupMqtt, type BackupPreview,
   type BackupPreviewProfile, type BackupProfile, type BackupSettings, type DartBrainBackup, type ProfileChoice,
 } from '../shared/backup';
 import type { EffectAsset } from '../shared/dartEffects';
@@ -46,6 +46,44 @@ export function exportManifest(includesMedia: boolean): BackupManifest {
   const manifest: BackupManifest = { format: 'dartbrain-backup', version: 2, exportedAt: Date.now(),
     profiles: allProfiles(), settings: { effects: { rules }, mqtt: exportBrokerSettings(),
       training: { enabled: trainingRevision().enabled } }, includesMedia,
+    assets: [...assets].map(([url, kind]) => ({ url, kind })) };
+  if (Buffer.byteLength(JSON.stringify(manifest)) > MAX_BACKUP_BYTES) throw new InputError('Die Profildaten überschreiten 128 MiB.', 413);
+  return manifest;
+}
+
+export function backupCatalog(): BackupCatalog {
+  const profiles = profileDatabase().prepare(`SELECT p.id,p.name,COUNT(r.matchId) AS matches FROM profiles p
+    LEFT JOIN results r ON r.profileId=p.id GROUP BY p.id ORDER BY p.nameKey`).all() as unknown as BackupCatalog['profiles'];
+  const { rules } = readEffects();
+  const assets = new Set(rules.flatMap(rule => [rule.sound?.url, rule.visual?.kind === 'asset' ? rule.visual.url : undefined].filter(Boolean)));
+  return { profiles, effectRules: rules.length, mediaCount: assets.size };
+}
+
+export function exportSelectedManifest(input: unknown): SelectiveBackupManifest {
+  const selection = record(input);
+  if (!Array.isArray(selection.profileIds) || !selection.profileIds.every(id => typeof id === 'string') ||
+      new Set(selection.profileIds).size !== selection.profileIds.length ||
+      typeof selection.effects !== 'boolean' || typeof selection.settings !== 'boolean' || typeof selection.includeMedia !== 'boolean')
+    return invalid('Ungültige Exportauswahl.');
+  const ids = new Set(selection.profileIds as string[]);
+  const profiles = allProfiles().filter(p => ids.has(p.id));
+  if (profiles.length !== ids.size) return invalid('Die Profilauswahl hat sich geändert. Bitte neu laden.');
+  if (!ids.size && !selection.effects && !selection.settings) return invalid('Bitte mindestens einen Bereich auswählen.');
+  const settings: Partial<BackupSettings> = {};
+  const assets = new Map<string, MediaKind>();
+  if (selection.effects) {
+    settings.effects = { rules: readEffects().rules };
+    for (const rule of settings.effects.rules) {
+      if (rule.sound) assets.set(rule.sound.url, 'sound');
+      if (rule.visual?.kind === 'asset') assets.set(rule.visual.url, 'visual');
+    }
+  }
+  if (selection.settings) {
+    settings.mqtt = exportBrokerSettings();
+    settings.training = { enabled: trainingRevision().enabled };
+  }
+  const manifest: SelectiveBackupManifest = { format: 'dartbrain-backup', version: 3, exportedAt: Date.now(), profiles, settings,
+    sections: { effects: selection.effects, settings: selection.settings }, includesMedia: selection.effects && selection.includeMedia,
     assets: [...assets].map(([url, kind]) => ({ url, kind })) };
   if (Buffer.byteLength(JSON.stringify(manifest)) > MAX_BACKUP_BYTES) throw new InputError('Die Profildaten überschreiten 128 MiB.', 413);
   return manifest;
@@ -159,14 +197,16 @@ function parseProfile(input: unknown): BackupProfile {
 }
 
 interface ParsedAsset { kind: MediaKind; data?: Buffer; descriptor: EffectAsset }
-interface Parsed { profiles: BackupProfile[]; settings: BackupSettings; assets: Map<string, ParsedAsset>; includesMedia: boolean; fileHash: string }
+interface Parsed { profiles: BackupProfile[]; settings: Partial<BackupSettings>; assets: Map<string, ParsedAsset>; includesMedia: boolean; fileHash: string }
 
 function parseBackup(input: unknown): Parsed {
   const raw = record(input);
   if ((raw.format !== 'dartbrain-backup' && raw.format !== 'dartcounter-backup') ||
-      (raw.version !== 1 && !(raw.version === 2 && typeof raw.includesMedia === 'boolean')) ||
+      (raw.version !== 1 && !((raw.version === 2 || raw.version === 3) && typeof raw.includesMedia === 'boolean')) ||
       !integer(raw.exportedAt) || raw.exportedAt > 8.64e15 || !Array.isArray(raw.profiles) || !Array.isArray(raw.assets))
     return invalid('Diese Datei ist keine unterstützte DartBrain-Sicherung.');
+  const sections = raw.version === 3 ? record(raw.sections) : { effects: true, settings: true };
+  if (typeof sections.effects !== 'boolean' || typeof sections.settings !== 'boolean') return invalid('Ungültige Bereiche in der Sicherung.');
   const profiles = raw.profiles.map(parseProfile);
   if (new Set(profiles.map(p => p.id)).size !== profiles.length || new Set(profiles.map(p => p.name.toLowerCase())).size !== profiles.length)
     return invalid('Die Sicherung enthält doppelte Profil-IDs oder Profilnamen.');
@@ -174,7 +214,7 @@ function parseBackup(input: unknown): Parsed {
   for (const entry of raw.assets) {
     const asset = record(entry);
     if (typeof asset.url !== 'string' || assets.has(asset.url) || (asset.kind !== 'sound' && asset.kind !== 'visual')) return invalid('Ungültiges Effektmedium in der Sicherung.');
-    if (raw.version === 2) {
+    if (raw.version !== 1) {
       const descriptor = effectAssetDescriptor(asset.url, asset.kind);
       assets.set(asset.url, { descriptor, kind: asset.kind });
       continue;
@@ -187,27 +227,33 @@ function parseBackup(input: unknown): Parsed {
     assets.set(asset.url, { descriptor, data, kind: asset.kind });
   }
   const settings = record(raw.settings);
-  const effects = record(settings.effects);
-  const referenced = new Set<string>();
-  const { rules } = validateEffects({ rules: effects.rules, giphyApiKey: '' }, (url, kind) => {
-    const asset = typeof url === 'string' ? assets.get(url) : undefined;
-    if (!asset || asset.kind !== kind) return invalid('In der Sicherung fehlt ein benötigtes Effektmedium.');
-    referenced.add(asset.descriptor.url);
-    return asset.descriptor;
-  });
-  if (referenced.size !== assets.size) return invalid('Die Sicherung enthält Medien ohne zugehörige Trefferregel.');
-  const { enabled } = record(settings.training);
-  if (typeof enabled !== 'boolean') return invalid('Ungültige Einstellungen für Trainingsbilder.');
-  const rawMqtt = record(settings.mqtt);
-  const mqtt = rawMqtt as unknown as BackupMqtt;
-  if (typeof mqtt.visitTopic !== 'string') return invalid('Ungültiges MQTT-Aufnahme-Topic.');
-  let restored: ReturnType<typeof brokerOptionsForRestore>;
-  try { restored = brokerOptionsForRestore(mqtt); } catch (e) { return invalid(e instanceof Error ? e.message : 'Ungültige Brokerdaten.'); }
-  const { host, username, port, tls, topic, visitTopic, needsPassword } = mqtt;
-  const cleaned: BackupSettings = { effects: { rules }, training: { enabled },
-    mqtt: { enabled: mqtt.enabled, host, username, port, tls, topic, visitTopic, needsPassword,
+  const cleaned: Partial<BackupSettings> = {};
+  if (sections.effects) {
+    const effects = record(settings.effects);
+    const referenced = new Set<string>();
+    const { rules } = validateEffects({ rules: effects.rules, giphyApiKey: '' }, (url, kind) => {
+      const asset = typeof url === 'string' ? assets.get(url) : undefined;
+      if (!asset || asset.kind !== kind) return invalid('In der Sicherung fehlt ein benötigtes Effektmedium.');
+      referenced.add(asset.descriptor.url);
+      return asset.descriptor;
+    });
+    if (referenced.size !== assets.size) return invalid('Die Sicherung enthält Medien ohne zugehörige Trefferregel.');
+    cleaned.effects = { rules };
+  } else if (settings.effects !== undefined || assets.size) return invalid('Nicht ausgewählte Treffer-Effekte in der Sicherung.');
+  if (sections.settings) {
+    const { enabled } = record(settings.training);
+    if (typeof enabled !== 'boolean') return invalid('Ungültige Einstellungen für Trainingsbilder.');
+    const mqtt = record(settings.mqtt) as unknown as BackupMqtt;
+    if (typeof mqtt.visitTopic !== 'string') return invalid('Ungültiges MQTT-Aufnahme-Topic.');
+    let restored: ReturnType<typeof brokerOptionsForRestore>;
+    try { restored = brokerOptionsForRestore(mqtt); } catch (e) { return invalid(e instanceof Error ? e.message : 'Ungültige Brokerdaten.'); }
+    const { host, username, port, tls, topic, visitTopic, needsPassword } = mqtt;
+    cleaned.training = { enabled };
+    cleaned.mqtt = { enabled: mqtt.enabled, host, username, port, tls, topic, visitTopic, needsPassword,
       ...(restored.transport && { transport: restored.transport, path: restored.path }),
-      ...(restored.automation && { automation: restored.automation }) } };
+      ...(restored.automation && { automation: restored.automation }) };
+  } else if (settings.mqtt !== undefined || settings.training !== undefined || raw.browserSettings !== undefined)
+    return invalid('Nicht ausgewählte Einstellungen in der Sicherung.');
   const includesMedia = raw.version === 1 || raw.includesMedia === true;
   const fileHash = createHash('sha256').update(JSON.stringify([profiles, cleaned, includesMedia])).digest('hex');
   return { profiles, assets, settings: cleaned, includesMedia, fileHash };
@@ -219,6 +265,7 @@ function conflicts(data: Parsed, local: BackupProfile[], currentBoard: string | 
   const profiles = data.profiles.map((profile): BackupPreviewProfile => {
     const current = byId.get(profile.id);
     const owner = byName.get(profile.name.toLowerCase());
+    const target = owner ?? current;
     let status: BackupPreviewProfile['status'];
     if (owner && owner.id !== profile.id) status = 'name_conflict';
     else if (!current) status = 'new';
@@ -228,6 +275,7 @@ function conflicts(data: Parsed, local: BackupProfile[], currentBoard: string | 
     return { id: profile.id, name: profile.name, modifiedAt: profile.modifiedAt, matches: profile.matches.length,
       hasLocalId: !!current, conflictingName: owner && owner.id !== profile.id ? owner.name : null,
       localName: current?.name ?? owner?.name ?? null, localModifiedAt: (current ?? owner)?.modifiedAt ?? null,
+      replaceTarget: target ? { id: target.id, name: target.name, matches: target.matches.length } : null,
       status, suggested: status === 'new' || status === 'newer' ? 'import' : current ? 'keep' : 'skip' };
   });
   let missingMedia = 0;
@@ -236,8 +284,8 @@ function conflicts(data: Parsed, local: BackupProfile[], currentBoard: string | 
   }
   const names = { mqtt: displayNames(mqttBoardKey(), currentBoard), training: displayNames(trainingRevision().boardKey, currentBoard) };
   const revision = createHash('sha256').update(JSON.stringify([data.fileHash, local, readEffects(), mqttSettingsRevision(), trainingRevision(), missingMedia, names.mqtt.owner, names.training.owner])).digest('hex');
-  return { revision, profiles, settings: { mqtt: true, effects: !missingMedia, training: true },
-    mediaCount: data.includesMedia ? data.assets.size : 0, missingMedia, names, bindings: {
+  return { revision, profiles, settings: { mqtt: !!data.settings.mqtt, effects: !!data.settings.effects && !missingMedia, training: !!data.settings.training },
+    effectRules: data.settings.effects?.rules.length ?? 0, mediaCount: data.includesMedia ? data.assets.size : 0, missingMedia, names, bindings: {
       mqtt: boardBinding(mqttBoardKey(), currentBoard), training: boardBinding(trainingRevision().boardKey, currentBoard),
     } };
 }
@@ -266,14 +314,17 @@ export function finishBackupImport(): boolean {
   if (!row) return false;
   try {
     // Old journals used one board for both integrations. New entries record the two decisions at commit time.
-    const settings = JSON.parse(String(row.settings)) as BackupSettings & {
-      restore?: { mqttBoard: string; trainingBoard: string; effects: boolean };
+    const settings = JSON.parse(String(row.settings)) as Partial<BackupSettings> & {
+      restore?: { mqttBoard: string; trainingBoard: string; effects: boolean; mqtt?: boolean; training?: boolean };
     };
-    const targets = settings.restore ?? { mqttBoard: mqttBoardKey() ?? String(row.boardKey), trainingBoard: trainingRevision().boardKey ?? String(row.boardKey), effects: true };
-    if (targets.effects) saveEffects({ rules: settings.effects.rules });
-    const mqtt = brokerOptionsForRestore(settings.mqtt);
-    saveMqttSettings({ ...mqtt, enabled: !!targets.mqttBoard && mqtt.enabled }, targets.mqttBoard);
-    saveTrainingSettings({ enabled: !!targets.trainingBoard && settings.training.enabled }, targets.trainingBoard);
+    const targets = settings.restore ?? { mqttBoard: mqttBoardKey() ?? String(row.boardKey), trainingBoard: trainingRevision().boardKey ?? String(row.boardKey), effects: true, mqtt: true, training: true };
+    if (targets.effects && settings.effects) saveEffects({ rules: settings.effects.rules });
+    if (targets.mqtt !== false && settings.mqtt) {
+      const mqtt = brokerOptionsForRestore(settings.mqtt);
+      saveMqttSettings({ ...mqtt, enabled: !!targets.mqttBoard && mqtt.enabled }, targets.mqttBoard);
+    }
+    if (targets.training !== false && settings.training)
+      saveTrainingSettings({ enabled: !!targets.trainingBoard && settings.training.enabled }, targets.trainingBoard);
     db.prepare('DELETE FROM backupRestore WHERE id=1').run();
   } catch {
     throw new InputError('Der Import ist vorgemerkt. Einstellungen konnten noch nicht gespeichert werden. Bitte Datenverzeichnis prüfen und erneut versuchen.', 503);
@@ -281,73 +332,124 @@ export function finishBackupImport(): boolean {
   return true;
 }
 
+/** Replace selected people atomically, retaining local IDs for same-name people. */
+function replaceSelectedProfiles(data: Parsed, local: BackupProfile[], decisions: Map<string, ProfileChoice>, confirmed: boolean) {
+  const db = profileDatabase();
+  const byId = new Map(local.map(p => [p.id, p]));
+  const byName = new Map(local.map(p => [p.name.toLowerCase(), p]));
+  const selected = data.profiles.filter(p => decisions.get(p.id) === 'import');
+  const targetFor = (p: BackupProfile) => byName.get(p.name.toLowerCase()) ?? byId.get(p.id);
+  const targets = selected.map(p => targetFor(p)?.id ?? p.id);
+  if (new Set(targets).size !== targets.length) return invalid('Mehrere ausgewählte Profile würden dasselbe lokale Profil überschreiben. Bitte die Auswahl ändern.');
+  const replacedProfiles = selected.filter(p => targetFor(p)).length;
+  if (replacedProfiles && !confirmed) return invalid('Bitte das Überschreiben der ausgewählten Profile und ihres Spielverlaufs bestätigen.');
+  const mapping = new Map(data.profiles.map(p => [p.id, targetFor(p)?.id ?? p.id]));
+  const release = db.prepare("UPDATE profiles SET nameKey='import:' || id WHERE id=?");
+  for (const id of targets) release.run(id);
+  const remove = db.prepare('DELETE FROM results WHERE profileId=?');
+  const put = db.prepare(`INSERT INTO profiles(id,name,nameKey,avatarId,modifiedAt) VALUES (?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name,nameKey=excluded.nameKey,avatarId=excluded.avatarId,modifiedAt=excluded.modifiedAt`);
+  const add = db.prepare('INSERT INTO results(profileId,matchId,finishedAt,result) VALUES (?,?,?,?)');
+  let importedMatches = 0;
+  for (const p of selected) {
+    const id = mapping.get(p.id)!;
+    remove.run(id);
+    put.run(id, p.name, p.name.toLowerCase(), p.avatarId, p.modifiedAt);
+    for (const result of p.matches) {
+      const mapped: ProfileMatchResult = { ...result };
+      if (result.setResult) mapped.setResult = parseSetResult({ ...result.setResult, players: result.setResult.players.map(player =>
+        typeof player.profileId === 'string'
+          ? { profileId: mapping.get(player.profileId) ?? player.profileId, legsBySet: player.legsBySet }
+          : { guestName: player.guestName, legsBySet: player.legsBySet }) }, id, mapped);
+      add.run(id, mapped.matchId, mapped.finishedAt, JSON.stringify(mapped));
+      importedMatches++;
+    }
+  }
+  return { importedProfiles: selected.length, importedMatches, replacedProfiles };
+}
+
 export function applyBackup(input: unknown, boardKey: string): BackupApplied {
   finishBackupImport();
   const body = record(input);
   if (typeof body.revision !== 'string' || typeof body.importSettings !== 'boolean') return invalid('Bitte zuerst die Importvorschau abrufen.');
+  if (body.importEffects !== undefined && typeof body.importEffects !== 'boolean') return invalid('Ungültige Effektauswahl.');
+  if (body.replaceProfiles !== undefined && typeof body.replaceProfiles !== 'boolean') return invalid('Ungültige Profilauswahl.');
+  const importEffects = body.importEffects === undefined ? body.importSettings : body.importEffects;
   const data = parseBackup(body.backup);
   const choices = record(body.choices);
   const ids = new Set(data.profiles.map(p => p.id));
   for (const [id, choice] of Object.entries(choices))
     if (!ids.has(id) || !['keep', 'import', 'skip'].includes(String(choice))) return invalid('Ungültige Auswahl im Profilimport.');
+  if (body.replaceProfiles && data.profiles.some(p => !['import', 'skip'].includes(String(choices[p.id]))))
+    return invalid('Bitte für jedes Profil eine Checkbox-Auswahl treffen.');
   const db = profileDatabase();
   db.exec('BEGIN IMMEDIATE');
-  let importedProfiles = 0, importedMatches = 0;
+  let importedProfiles = 0, importedMatches = 0, replacedProfiles = 0, effectsApplied = false, settingsApplied = false;
   try {
     const local = allProfiles();
     const plan = conflicts(data, local, boardKey);
     if (body.revision !== plan.revision) throw new InputError('Daten oder Sicherung wurden geändert. Bitte die Vorschau neu laden.', 409);
     const known = new Map(local.map(p => [p.id, p]));
     const decisions = new Map(plan.profiles.map(p => [p.id, (choices[p.id] ?? p.suggested) as ProfileChoice]));
-    const imported = data.profiles.filter(p => decisions.get(p.id) === 'import');
-    const requestedNames = new Set(imported.map(p => p.name.toLowerCase()));
-    // All selected renames are one transaction. Release their old keys together so cycles
-    // work and a generated suffix can never take a name requested by another selected row.
-    const releaseName = db.prepare("UPDATE profiles SET nameKey = 'import:' || id WHERE id = ? AND nameKey <> ?");
-    for (const p of imported) releaseName.run(p.id, p.name.toLowerCase());
+    if (body.replaceProfiles) {
+      ({ importedProfiles, importedMatches, replacedProfiles } = replaceSelectedProfiles(data, local, decisions, body.overwriteConfirmed === true));
+    } else {
+      const imported = data.profiles.filter(p => decisions.get(p.id) === 'import');
+      const requestedNames = new Set(imported.map(p => p.name.toLowerCase()));
+      // All selected renames are one transaction. Release their old keys together so cycles
+      // work and a generated suffix can never take a name requested by another selected row.
+      const releaseName = db.prepare("UPDATE profiles SET nameKey = 'import:' || id WHERE id = ? AND nameKey <> ?");
+      for (const p of imported) releaseName.run(p.id, p.name.toLowerCase());
 
-    const rememberTime = db.prepare('UPDATE profiles SET modifiedAt=? WHERE id=?');
-    const put = db.prepare(`INSERT INTO profiles(id,name,nameKey,avatarId,modifiedAt) VALUES (?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET name=excluded.name,nameKey=excluded.nameKey,avatarId=excluded.avatarId,modifiedAt=excluded.modifiedAt`);
-    const add = db.prepare('INSERT INTO results(profileId,matchId,finishedAt,result) VALUES (?,?,?,?) ON CONFLICT(profileId,matchId) DO NOTHING');
-    const enrich = db.prepare("UPDATE results SET result = json_set(result, '$.setResult', json(?)) WHERE profileId=? AND matchId=?");
-    for (const p of data.profiles) {
-      const choice = decisions.get(p.id);
-      const existing = known.get(p.id);
-      if (choice === 'skip' || (choice === 'keep' && !existing)) continue;
-      if (choice === 'import') {
-        const name = availableName(p.name, p.id, requestedNames);
-        const sameFields = existing && existing.name === name && existing.avatarId === p.avatarId;
-        const timestamp = sameFields && (existing.modifiedAt ?? -1) > (p.modifiedAt ?? -1) ? existing.modifiedAt : p.modifiedAt;
-        put.run(p.id, name, name.toLowerCase(), p.avatarId, timestamp);
-        importedProfiles++;
-      } else if (existing && existing.name === p.name && existing.avatarId === p.avatarId &&
-          p.modifiedAt !== null && p.modifiedAt > (existing.modifiedAt ?? -1)) {
-        rememberTime.run(p.modifiedAt, p.id);
-      }
-      const stored = new Map(existing?.matches.map(m => [m.matchId, m]));
-      for (const m of p.matches) {
-        const previous = stored.get(m.matchId);
-        if (!previous) importedMatches += Number(add.run(p.id, m.matchId, m.finishedAt, JSON.stringify(m)).changes);
-        // Only fill a legacy gap when every recorded scalar agrees; conflicting or richer local results win.
-        else if (!previous.setResult && m.setResult && Object.entries(previous).every(([key, value]) => Reflect.get(m, key) === value))
-          enrich.run(JSON.stringify(m.setResult), p.id, m.matchId);
+      const rememberTime = db.prepare('UPDATE profiles SET modifiedAt=? WHERE id=?');
+      const put = db.prepare(`INSERT INTO profiles(id,name,nameKey,avatarId,modifiedAt) VALUES (?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,nameKey=excluded.nameKey,avatarId=excluded.avatarId,modifiedAt=excluded.modifiedAt`);
+      const add = db.prepare('INSERT INTO results(profileId,matchId,finishedAt,result) VALUES (?,?,?,?) ON CONFLICT(profileId,matchId) DO NOTHING');
+      const enrich = db.prepare("UPDATE results SET result = json_set(result, '$.setResult', json(?)) WHERE profileId=? AND matchId=?");
+      for (const p of data.profiles) {
+        const choice = decisions.get(p.id);
+        const existing = known.get(p.id);
+        if (choice === 'skip' || (choice === 'keep' && !existing)) continue;
+        if (choice === 'import') {
+          const name = availableName(p.name, p.id, requestedNames);
+          const sameFields = existing && existing.name === name && existing.avatarId === p.avatarId;
+          const timestamp = sameFields && (existing.modifiedAt ?? -1) > (p.modifiedAt ?? -1) ? existing.modifiedAt : p.modifiedAt;
+          put.run(p.id, name, name.toLowerCase(), p.avatarId, timestamp);
+          importedProfiles++;
+        } else if (existing && existing.name === p.name && existing.avatarId === p.avatarId &&
+            p.modifiedAt !== null && p.modifiedAt > (existing.modifiedAt ?? -1)) {
+          rememberTime.run(p.modifiedAt, p.id);
+        }
+        const stored = new Map(existing?.matches.map(m => [m.matchId, m]));
+        for (const m of p.matches) {
+          const previous = stored.get(m.matchId);
+          if (!previous) importedMatches += Number(add.run(p.id, m.matchId, m.finishedAt, JSON.stringify(m)).changes);
+          // Only fill a legacy gap when every recorded scalar agrees; conflicting or richer local results win.
+          else if (!previous.setResult && m.setResult && Object.entries(previous).every(([key, value]) => Reflect.get(m, key) === value))
+            enrich.run(JSON.stringify(m.setResult), p.id, m.matchId);
+        }
       }
     }
-    if (body.importSettings) {
+    if (body.importSettings || importEffects) {
       const binding = body.bindings === undefined ? {} : record(body.bindings);
       if (Object.entries(binding).some(([key, value]) => !['mqtt', 'training'].includes(key) || !['this', 'keep'].includes(String(value)))) return invalid('Ungültige Zuordnung der Spielanzeige.');
-      if (plan.settings.effects) for (const asset of data.assets.values()) {
+      if (body.importEffects === true && !plan.settings.effects) return invalid('Treffer-Effekte fehlen in der Sicherung oder benötigte Medien sind nicht verfügbar.');
+      effectsApplied = !!importEffects && plan.settings.effects;
+      if (effectsApplied) for (const asset of data.assets.values()) {
         if (asset.data) storeEffectAsset(asset.data, asset.kind);
         else existingEffectAsset(asset.descriptor.url, asset.kind);
       }
       const restore = { mqttBoard: binding.mqtt === 'this' ? boardKey : mqttBoardKey() ?? '',
-        trainingBoard: binding.training === 'this' ? boardKey : trainingRevision().boardKey ?? '', effects: plan.settings.effects };
-      db.exec('CREATE TABLE IF NOT EXISTS backupRestore(id INTEGER PRIMARY KEY, settings TEXT NOT NULL, boardKey TEXT NOT NULL)');
-      db.prepare('INSERT OR REPLACE INTO backupRestore VALUES (1,?,?)').run(JSON.stringify({ ...data.settings, restore }), '');
+        trainingBoard: binding.training === 'this' ? boardKey : trainingRevision().boardKey ?? '', effects: effectsApplied,
+        mqtt: body.importSettings && plan.settings.mqtt, training: body.importSettings && plan.settings.training };
+      settingsApplied = !!(restore.mqtt || restore.training);
+      if (effectsApplied || settingsApplied) {
+        db.exec('CREATE TABLE IF NOT EXISTS backupRestore(id INTEGER PRIMARY KEY, settings TEXT NOT NULL, boardKey TEXT NOT NULL)');
+        db.prepare('INSERT OR REPLACE INTO backupRestore VALUES (1,?,?)').run(JSON.stringify({ ...data.settings, restore }), '');
+      }
     }
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
-  if (body.importSettings) finishBackupImport();
-  return { importedProfiles, importedMatches, settingsApplied: body.importSettings };
+  if (settingsApplied || effectsApplied) finishBackupImport();
+  return { importedProfiles, importedMatches, replacedProfiles, settingsApplied, effectsApplied };
 }

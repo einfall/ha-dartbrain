@@ -451,6 +451,7 @@ export function App() {
               pendingHomeNavigation.current = null;
               navigate('/profiles');
             }}
+            onConnectDevice={devices.startPairing}
             onOpenStatistics={() => {
               pendingHomeNavigation.current = null;
               navigate('/statistics');
