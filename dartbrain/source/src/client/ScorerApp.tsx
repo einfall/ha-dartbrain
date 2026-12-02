@@ -1,3 +1,4 @@
+import {CameraRemoteBridge} from './lib/cameraRemoteBridge';
 import { TrainingFrames } from './vision/trainingFrames';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { MediaSourceStateMessage, ServerMessage } from '../shared/protocol';
@@ -63,14 +64,17 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   // camera goes — including when power management is what turned it off.
   const [cameraActive, setCameraActive] = useState(false);
 
+  const [remoteCamera] = useState(()=>new CameraRemoteBridge());
   const [trainingFrames] = useState(() => new TrainingFrames());
   const link = useScorerLink({ integratedIdentity: embedded, standby, onServerMessage: (msg) => {
-    if (msg.type === 'training_frame_request') {
+    if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.send(message));}
+    else if (msg.type === 'training_frame_request') {
       void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token, msg.beforeToken);
     } else {
       mediaHandler.current?.(msg);
     }
   } });
+  useEffect(()=>{if(!link.connected||link.state?.status!=='active')remoteCamera.setPreview(false);else if(embedded)remoteCamera.setPreview(true);},[embedded,link.connected,link.state?.status,remoteCamera]);
   const trainingContext = link.connected && wantsMedia !== 'disabled' && link.state?.training && link.scoring
     ? link.state.scoringContextId : null;
   useEffect(() => {
@@ -103,6 +107,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
     tier: mediaTier,
     profile: mesh.config?.video ?? null,
     cameraActive,
+    onPreviewChange:active=>remoteCamera.setPreview(active||Boolean(embedded&&link.connected&&link.state?.status==='active')),
   });
   videoControl.current = video.handleControl;
   sourceControl.current = video.handleSourceState;
@@ -114,7 +119,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
     link.setCameraActive(active, error);
   };
   if (embedded) return <IpadCamera
-    link={link} trainingFrames={trainingFrames} stillSource={stillSource}
+    remoteCamera={remoteCamera} link={link} trainingFrames={trainingFrames} stillSource={stillSource}
     onCameraActive={reportCamera} onStop={onStop} awaitingBoardClear={awaitingBoardClear}
     settingsRequest={settingsRequest} cameraOptions={cameraOptions} onRequestDisconnect={onRequestDisconnect}
     onBoardCameraChange={onBoardCameraChange}
@@ -135,6 +140,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   return (
     <>
       <ScorerPage
+        remoteCamera={remoteCamera}
         status={link.status}
         scoring={link.scoring}
         activation={link.activation}

@@ -138,7 +138,7 @@ export default defineConfig({
    * own, which is what `onboarding` below is for.
    */
   projects: [
-    { name: 'app', testIgnore: /media-codec|media-stills|media-video|scorer-onboarding/ },
+    { name: 'app', testIgnore: /media-codec|media-stills|media-video|scorer-onboarding|remote-camera-control/ },
     { name: 'heavy', testMatch: /media-codec|media-stills|media-video/, dependencies: ['app'] },
     // A project of its own, after `heavy`, because it is one file and a project's files are the only
     // thing Playwright will run in parallel here. One file in a project of its own therefore runs
@@ -146,6 +146,8 @@ export default defineConfig({
     // fourth file cost a flake in roughly one run in three, and what failed was `media-stills`,
     // which has nothing to do with it.
     { name: 'onboarding', testMatch: /scorer-onboarding/, dependencies: ['heavy'] },
+    // Three camera runtimes and H.264 need their own turn to preserve scorer heartbeats.
+    { name: 'camera-control', testMatch: /remote-camera-control/, dependencies: ['onboarding'] },
   ],
   // An explicit base URL means somebody else is running the app; there is nothing here to start.
   webServer: process.env.E2E_BASE_URL ? undefined : webServer,

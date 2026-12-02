@@ -171,8 +171,12 @@ export interface MediaPeer {
    */
   scorer?: string;
   scorerId?: string;
+  /** Stable device identity exposed only to the frontend that owns this camera. */
+  deviceId?: string;
   live?: boolean;
   cameraOn?: boolean;
+  /** Own-device camera selected for the owner-only setup preview. */
+  preview?: boolean;
   /**
    * Which side takes the polite role in perfect negotiation. Decided by the server rather than by a
    * rule each client applies, so there is no rule for a client to get wrong.

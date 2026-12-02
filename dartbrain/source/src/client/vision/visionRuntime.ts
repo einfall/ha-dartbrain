@@ -54,7 +54,7 @@ export interface VisionComputeOptions {
 }
 
 export type CameraInfo = CameraChoice;
-type ScanReason = 'training' | 'manual' | 'initial' | 'motion' | 'periodic' | 'activation' | 'after-clear' | 'model-change' | 'after-calibration' | 'zoom-change';
+type ScanReason = 'remote-calibration' | 'training' | 'manual' | 'initial' | 'motion' | 'periodic' | 'activation' | 'after-clear' | 'model-change' | 'after-calibration' | 'zoom-change';
 
 export interface VisionRuntimeOptions {
   video: HTMLVideoElement;
@@ -88,6 +88,9 @@ export interface VisionRuntime {
   setLensCalibration: (value: number) => void;
   setDigitalZoom: (zoom: number) => void;
   readonly lensCalibration: number;
+  readonly digitalZoom: number;
+  readonly inferenceBusy: boolean;
+  setOwnerPreview: (active:boolean) => void;
   setThresholds: (thresholds: { board?: number; tip?: number }) => void;
   setComputeOptions: (options: VisionComputeOptions) => void;
   setPeriodicBoardChecks: (enabled: boolean) => void;
@@ -149,6 +152,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
   let backgroundModel: ReturnType<typeof createBackgroundModel> | null = null;
   let modelKey = 's_960';
   let lensCalibration = 0;
+  let ownerPreview = false;
   let boardThreshold = DEFAULT_BOARD_THRESHOLD;
   let tipThreshold = DEFAULT_TIP_THRESHOLD;
   let busy = false;
@@ -329,7 +333,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     }
     // A manual scan or calibration can follow disarming immediately, while a quiet-board model
     // run is still using the interpreter. Give the requested scan the first fresh frame after it.
-    const calibrating = keepInputFrame;
+    const calibrating = keepInputFrame||reason==='remote-calibration';
     if (referenceCheck) return skip('reference-check');
     if (periodic === undefined && inferring && (inferring.periodic || calibrating)) {
       const previous = inferring;
@@ -668,6 +672,12 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (!camera.active) return null;
       if (!video.videoWidth || !video.videoHeight) return null;
 
+      if(ownerPreview){
+        const source=keepInputFrame&&inputFrame?inputFrame:video;
+        const crop=source===video?getCenterSquareCrop(video,digitalZoom):{cropX:0,cropY:0,cropSize:source.width};
+        const frame=grabFrame(source,{x:crop.cropX,y:crop.cropY,size:crop.cropSize},size,timestampUs,durationUs);
+        return frame?{frame,restingGeometry:null}:null;
+      }
       // One reading of the frame, used by all three of the things that follow: where the shot should
       // point, where the mask's outline lands in it, and what the receiver is told about it. Asking
       // the video element again between them would be asking a moving thing the same question twice.
@@ -734,6 +744,9 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       forgetBoard();
     },
     get lensCalibration() { return lensCalibration; },
+    get digitalZoom() { return digitalZoom; },
+    get inferenceBusy() { return busy||referenceCheck!==null; },
+    setOwnerPreview(active:boolean) {ownerPreview=active;},
     setDigitalZoom(zoom) {
       const next = normalizeDigitalZoom(zoom);
       if (next === digitalZoom) return;

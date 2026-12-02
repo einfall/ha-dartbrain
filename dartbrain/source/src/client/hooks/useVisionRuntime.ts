@@ -209,7 +209,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       // which one opened.
       const saved = loadSettings();
       runtime.setLensCalibration(lensForCamera(saved, info.label));
-      const zoom = recoverLostBoard ? normalizeDigitalZoom(saved.digitalZoomByCamera[info.label] ?? 1) : 1;
+      const zoom = normalizeDigitalZoom(saved.digitalZoomByCamera[info.label] ?? 1);
       runtime.setDigitalZoom(zoom);
       setDigitalZoom(zoom);
       setCameraActive(true);

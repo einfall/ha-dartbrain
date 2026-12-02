@@ -1,6 +1,6 @@
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import { ProfileStatistics } from '../components/profiles/ProfileStatistics';
-import { useEffect, useRef, useState, type RefCallback } from 'react';
+import { useEffect, useRef, useState, type RefCallback,type ReactNode } from 'react';
 import { ActionIcon, Badge, Group, Modal, Paper, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import type { CurrentVisit, DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '../../shared/types';
@@ -33,6 +33,8 @@ import {
 } from '../layout/frontendLayout';
 
 interface MatchScreenProps {
+  cameraPicker?:ReactNode;
+  cameraSelection?:string|null;
   match: MatchState;
   view: ModeView;
   standings: Standings;
@@ -63,6 +65,7 @@ interface MatchScreenProps {
 const HISTORY_ROWS = 12;
 
 export function MatchScreen({
+  cameraPicker,cameraSelection,
   match,
   view,
   standings,
@@ -149,7 +152,7 @@ export function MatchScreen({
       ? { kind: 'history', leg: reviewed.leg, visit: reviewed.index, matchId: match.id, slot, expected }
       : { kind: 'current', turn, slot, expected }, dart)
     : undefined;
-  const showCamera = !reviewed && cameraAvailable && (boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera';
+  const showCamera = !reviewed && cameraAvailable && (cameraSelection!==undefined?!!cameraSelection:(boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera');
   const currentPoints = Number(textOf(view.visitTotal)) || 0;
   const openScoring = view.openScoring ?? (currentDarts.length ? { playerId: currentPlayer.id, points: currentPoints, darts: currentDarts.length } : undefined);
   const autoAdvance = usePlayPreference('advance');
@@ -249,7 +252,7 @@ export function MatchScreen({
       id: 'board',
       autoHeight: portrait,
       content: (
-        <GridBox title="Board" padding="sm" actions={<SegmentedControl size="xs" className="match-board__view-switch" aria-label="Board-Ansicht"
+        <GridBox title="Board" padding="sm" actions={cameraPicker??<SegmentedControl size="xs" className="match-board__view-switch" aria-label="Board-Ansicht"
           value={showCamera ? 'camera' : 'virtual'} data={[{ label: 'Grafik', value: 'virtual' }, { label: 'Live', value: 'camera', disabled: !cameraAvailable || Boolean(reviewed) }]}
           onChange={value => {
             const next = value === 'camera' ? 'camera' : 'virtual';

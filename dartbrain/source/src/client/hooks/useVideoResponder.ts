@@ -24,6 +24,8 @@ interface Options {
   tier: MediaTier;
   profile: VideoProfile | null;
   cameraActive: boolean;
+  /** Switch the runtime full-frame setup preview only for an owner-only source. */
+  onPreviewChange?: (active:boolean)=>void;
 }
 
 export interface VideoOfferStats {
@@ -76,7 +78,8 @@ export function shouldRunVideoPublisher(
   return false;
 }
 
-export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, profile, cameraActive }: Options): VideoResponder {
+export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, profile, cameraActive, onPreviewChange }: Options): VideoResponder {
+  const previewCallback=useRef(onPreviewChange);previewCallback.current=onPreviewChange;
   const [wanted, setWanted] = useState(false);
   const wantedRef = useRef(false);
   const audience = useRef<MediaRole[]>([]);
@@ -243,7 +246,7 @@ export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, 
     if (feedId.current) reconcileOffer(true);
   }, [reachable, flushEnds, reconcileOffer]);
 
-  useEffect(() => () => endOffer(), [endOffer]);
+  useEffect(() => () => {endOffer();previewCallback.current?.(false);}, [endOffer]);
 
   const handleSourceState = useCallback((message: MediaSourceStateMessage) => {
     if (!message.active) {
@@ -251,6 +254,7 @@ export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, 
       wantedRef.current = false;
       setWanted(false);
       endOffer();
+      previewCallback.current?.(false);
       return;
     }
     if (sourceEpoch.current === message.sourceEpoch) {
@@ -259,6 +263,7 @@ export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, 
       return;
     }
     endOffer();
+    previewCallback.current?.(message.previewOnly===true);
     sourceEpoch.current = message.sourceEpoch;
     audience.current = clampAudience(message.audience);
     wantedRef.current = true;

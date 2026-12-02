@@ -1,3 +1,5 @@
+import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
+import {useRemoteCameraRuntime} from '../../hooks/useRemoteCameraRuntime';
 import { Alert, Box, Button, Divider, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
@@ -21,6 +23,7 @@ import type { BoardCameraState } from '../../components/IpadCameraPanel';
 import { playBoardReadySound, unlockEffectSound } from '../../effects/playback';
 
 interface Props {
+  remoteCamera?:CameraRemoteBridge;
   link: ReturnType<typeof useScorerLink>;
   trainingFrames: TrainingFrames;
   stillSource: RefObject<StillSource | null>;
@@ -45,7 +48,7 @@ function cameraMessage(reason: string): string {
   return 'Die Kameraerkennung konnte nicht gestartet werden. ' + reason;
 }
 
-export function IpadCamera({ link, trainingFrames, stillSource, onCameraActive, onStop, awaitingBoardClear, settingsRequest,
+export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onCameraActive, onStop, awaitingBoardClear, settingsRequest,
   cameraOptions, onRequestDisconnect, onBoardCameraChange }: Props) {
   // iPads can identify as desktop Safari. The touch count distinguishes them from a Mac.
   const backgroundInference = /AppleWebKit/.test(navigator.userAgent) &&
@@ -54,6 +57,7 @@ export function IpadCamera({ link, trainingFrames, stillSource, onCameraActive, 
     onTips: link.sendTips,
     trainingFrames, onCameraActive, backgroundInference, recoverLostBoard: true,
   });
+  const {calibrating:remoteCalibrating,calibrationCanvas}=useRemoteCameraRuntime(vision,remoteCamera);
   const { ready, listCameras, start, stop, cameraActive, cameraDeviceId, runtimeRef, digitalZoom, frame } = vision;
   const [compact, setCompact] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,12 +77,12 @@ export function IpadCamera({ link, trainingFrames, stillSource, onCameraActive, 
   useEffect(() => { if (settingsRequest) setTools('settings'); }, [settingsRequest]);
   const fitted = Boolean(vision.frame?.result) && vision.located();
   const cameraState = vision.error || cameraMissing ? 'error' : !cameraActive && !busy ? 'off'
-    : fitted && !busy && !testing && tools !== 'calibration' && link.status === 'active' ? 'ready' : 'searching';
+    : fitted && !busy && !testing && tools !== 'calibration' && !remoteCalibrating && link.status === 'active' ? 'ready' : 'searching';
   const stream = cameraActive ? (vision.refs.video.current?.srcObject as MediaStream | null) : null;
   const cameraLabel = cameraState === 'error' ? (cameraActive ? 'Fehler bei der Erkennung' : 'Kamerafehler')
     : link.status !== 'active' ? (link.status === 'full' ? 'Server ausgelastet' : 'Kamera wird mit dem Server verbunden …')
     : testing ? 'Selbsttest läuft · Erkennung pausiert'
-    : tools === 'calibration' ? 'Kalibrierung läuft · Erkennung pausiert'
+    : tools === 'calibration'||remoteCalibrating ? 'Kalibrierung läuft · Erkennung pausiert'
     : busy ? 'Kamera wird eingerichtet …'
     : !cameraActive ? 'Keine Kamera verbunden'
     : !vision.frame && vision.status?.stage === 'model' ? 'Erkennung startet …'
@@ -90,9 +94,9 @@ export function IpadCamera({ link, trainingFrames, stillSource, onCameraActive, 
     tools !== 'calibration' && vision.located() ? confirmation : undefined;
 
   useEffect(() => {
-    onBoardCameraChange?.({ status: cameraState, label: cameraLabel, scoring, stream, digitalZoom, calibrationConfirmation,
+    onBoardCameraChange?.({ status: cameraState, label: cameraLabel, cameraName:vision.cameraLabel,scoring, stream, digitalZoom, calibrationCanvas,calibrationConfirmation,
       message: vision.error ? cameraMessage(vision.error) : notice || undefined });
-  }, [cameraState, cameraLabel, scoring, stream, digitalZoom, calibrationConfirmation, notice, vision.error, onBoardCameraChange]);
+  }, [cameraState, cameraLabel, vision.cameraLabel,scoring, stream, digitalZoom, calibrationCanvas,calibrationConfirmation, notice, vision.error, onBoardCameraChange]);
 
   useEffect(() => {
     if (frame?.confirmedLens === undefined || !frame.result) return;

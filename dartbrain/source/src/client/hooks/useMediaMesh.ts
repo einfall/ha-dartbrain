@@ -56,6 +56,9 @@ interface Options {
    * Re-sent on every connect, like `activate_devices`, since the server keeps nothing across one.
    */
   boardCamera?: string | null;
+  /** Selected own camera, previewed only to this owner. Does not change sharing nomination. */
+  previewCamera?: string | null;
+  shareMedia?: boolean;
   /** A control-channel message from a peer, with bytes for the kinds that carry them. */
   onControl?: (from: string, message: ControlMessage, payload?: Uint8Array) => void;
   /** One encoded chunk from a peer. */
@@ -89,6 +92,8 @@ export function useMediaMesh(
     declarationVersion = 0,
     declarationReady = true,
     boardCamera = null,
+    previewCamera = null,
+    shareMedia = true,
     onControl,
     onMedia,
     onSourceState,
@@ -218,7 +223,7 @@ export function useMediaMesh(
         setSession(null);
         sessionRef.current = null;
       }
-      sendRef.current({ type: 'media_join', matchId, tier, boardCamera: tier === 'disabled' ? null : boardCamera });
+      sendRef.current({ type: 'media_join', matchId, tier, boardCamera: tier === 'disabled' ? null : boardCamera, previewCamera: tier === 'disabled' ? null : previewCamera, shareMedia });
     } else {
       if (tier === 'disabled') {
         mesh?.closeAll();
@@ -237,6 +242,8 @@ export function useMediaMesh(
     declarationRelease,
     tier,
     boardCamera,
+    previewCamera,
+    shareMedia,
     mesh,
     tapping,
   ]);

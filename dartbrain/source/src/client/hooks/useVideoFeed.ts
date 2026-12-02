@@ -20,6 +20,9 @@ export type VideoFeedStatus = 'offered' | 'waiting' | 'live' | 'stalled' | 'unav
 export interface VideoFeedView {
   feedId: VideoFeedId;
   peerId: string;
+  own?: boolean;
+  scorerId?: string;
+  deviceId?: string;
   playerId?: string;
   /** Match-derived display name. Only an owner's roster names a device, and only its own. */
   label?: string;
@@ -89,6 +92,7 @@ export function labelVideoFeedsForMatch(
     boards.set(boardId, [...(boards.get(boardId) ?? []), player]);
   }
   return feeds.map((feed) => {
+    if(feed.own)return feed;
     const label = feed.playerId ? boardLabel(boards.get(feed.playerId) ?? []) : undefined;
     return label ? { ...feed, label } : feed;
   });
@@ -359,6 +363,10 @@ export function useVideoFeed({ mesh, config, links, receive, anticipate }: Optio
       return {
         feedId: offer.feedId,
         peerId,
+        own:link.peer.own,
+        ...(link.peer.own&&link.peer.deviceId?{deviceId:link.peer.deviceId}:{}),
+        ...(link.peer.own&&link.peer.scorerId?{scorerId:link.peer.scorerId}:{}),
+        ...(link.peer.own&&link.peer.scorer?{label:link.peer.scorer}:{}),
         ...(link.peer.playerId ? { playerId: link.peer.playerId } : {}),
         choice: offer.choice,
         canvas: receiver?.canvas ?? null,

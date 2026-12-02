@@ -524,3 +524,30 @@ and no valid client carries it across the match boundary.
 The E2E diagnostics are enabled only in a development/E2E build with `?e2e=1`. They expose live
 identities, link states, ICE stats, source/feed state, socket replacement, and same-peer fault injection;
 they are absent from production builds.
+
+
+## Own-camera preview and remote adjustment
+
+The match board has an explicit local camera picker. `media_ready.previewCamera` selects one
+claimed device for a private owner-only raw preview, independently of `boardCamera`, which
+retains the public nomination. The device's own live-media opt-in still applies. An own
+roster entry carries its raw `deviceId` only to its owner; `scorerId` retains its existing
+match-pseudonym meaning for dart evidence. Own feeds keep the device name.
+
+A selected private source gets `previewOnly: true` and audience `['owner']`, even when it is
+also nominated publicly. Changing raw/public modes rotates the source epoch and feed UUID,
+so queued raw frames cannot enter the restored public feed. The embedded iPad camera uses
+its direct local stream and frozen calibration canvas rather than a second encoder.
+
+Camera adjustment uses validated, owner-only WebSocket requests addressed to one device ID.
+The server correlates replies to both current socket incarnations and the current claiming
+owner. Model, confidence, digital/hardware zoom and physical-camera selection are applied on
+the target device. The device's existing per-camera storage keeps zoom and lens values.
+Neither media opt-in nor the device's room/board privacy mask can be changed remotely.
+
+Calibration uses the exact frozen model-input square and normalized projected wire geometry.
+Draft lens changes remain separate from the saved lens until commit. Calibration does not
+publish darts. Closing/canceling, losing the preview, changing physical camera/model/zoom or
+losing the controlling connection cancels the draft. A thirty-second lease, renewed by the
+open dialog's reads, also recovers a camera if its cancel packet was lost. OS permissions,
+a closed browser and a sleeping phone still require local attention.

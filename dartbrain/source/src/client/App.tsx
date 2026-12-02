@@ -1,5 +1,9 @@
+import {useCameraControl} from './hooks/useCameraControl';
+import {BoardCameraPicker} from './components/BoardCameraPicker';
+import {RemoteCameraPanel} from './components/RemoteCameraPanel';
+import type {CameraControlStateMessage} from '../shared/cameraControl';
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate, useParams } from 'react-router';
-import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefCallback, type ReactNode } from 'react';
 import { Alert, AppShell, Button, Center, Group, Loader, Modal, Overlay, Stack, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useMatch } from './hooks/useMatch';
@@ -45,6 +49,8 @@ import { CONFIG_DEFAULTS } from '../shared/config';
 const CAMERA_OFF: BoardCameraState = { status: 'off', stream: null };
 
 export function App() {
+  const [selectedCameraKey,setSelectedCameraKey]=useState<string|null>(null);
+  const [cameraControlOpen,setCameraControlOpen]=useState(false);
   const [cameraRequested, setCameraRequested] = useState(false);
   const [boardCameraState, setBoardCameraState] = useState<BoardCameraState>(CAMERA_OFF);
   const [cameraSettingsRequest, setCameraSettingsRequest] = useState(0);
@@ -71,6 +77,7 @@ export function App() {
   // Scoring devices and media both share the match socket, but the socket is created inside
   // useMatch. The refs are what let them be introduced without any of them owning the other.
   const devicesHandler = useRef<((msg: ServerMessage) => void) | null>(null);
+  const cameraControlHandler=useRef<((message:CameraControlStateMessage)=>void)|null>(null);
   const mediaHandler = useRef<((msg: ServerMessage) => void) | null>(null);
 
   const {
@@ -110,6 +117,7 @@ export function App() {
     undoDart,
   } = useMatch((msg) => {
     if (msg.type === 'seat_taken_over' || msg.type === 'match_closed' || msg.type === 'lobby_abandoned') stopIpadCamera();
+    if(msg.type==='camera_control_state')cameraControlHandler.current?.(msg);
     devicesHandler.current?.(msg);
     mediaHandler.current?.(msg);
     handleEffectMessage(msg);
@@ -153,10 +161,11 @@ export function App() {
     setCameraSettingsRequest(value => value + 1);
   };
   const openCameraSettings = () => {
+    if(selectedCameraKey&&cameraInBoard){setCameraControlOpen(true);return;}
     if (cameraInBoard && connected) openBoardCamera();
     else setDeviceSettingsOpen(true);
   };
-  const matchCamera: BoardCameraControl | undefined = cameraInBoard ? {
+  const defaultMatchCamera: BoardCameraControl | undefined = cameraInBoard ? {
     ...(ipadEnabled ? boardCameraState : CAMERA_OFF), onSettings: openBoardCamera,
   } : undefined;
   const ipadAction: IpadCameraAction | undefined = cameraAllowed ? {
@@ -172,6 +181,9 @@ export function App() {
     },
     disabled: !ipadEnabled && !connected,
   } : undefined;
+  const selectedCameraId=selectedCameraKey==='local'?integrated.identity?.deviceId??null:selectedCameraKey;
+  const cameraControl=useCameraControl(send,connected,cameraControlOpen?selectedCameraId:null);
+  cameraControlHandler.current=cameraControl.handleMessage;
   const leaveWithCamera = () => { stopIpadCamera(); leaveMatch(); };
 
   const [wantsMedia, setWantsMedia] = useState(() => loadMediaEnabled());
@@ -203,7 +215,8 @@ export function App() {
   const feedHandler = useRef<((from: string, message: ControlMessage) => void) | null>(null);
   const feedMedia = useRef<((from: string, data: ArrayBuffer) => void) | null>(null);
   const media = useMediaMesh(send, connected, {
-    tier: wantsMedia ? 'video' : 'disabled',
+    tier: wantsMedia||(cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local') ? 'video' : 'disabled',
+    shareMedia:wantsMedia,
     // A match with more than two boards is never given a session, so joining one would only build
     // peer machinery for a roster that is never coming. Respected here as well as enforced there.
     // This is now the only thing `mediaDisabled` does on the client: the screen no longer announces
@@ -211,7 +224,8 @@ export function App() {
     matchId: match?.status === 'in_progress' && !mediaDisabled ? match.id : null,
     declarationVersion: roomGeneration,
     declarationReady: devices.claimsReady,
-    boardCamera,
+    boardCamera:wantsMedia?boardCamera:null,
+    previewCamera:cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local'?selectedCameraKey:null,
     onControl: (from, message, payload) => {
       evidenceHandler.current?.(from, message, payload);
       feedHandler.current?.(from, message);
@@ -236,12 +250,17 @@ export function App() {
     // The server withholds the source directive for a mode that declined video, so there is
     // normally nothing to refuse. Said here as well because this is the side that would have to
     // draw it, and a screen that quietly refuses what it cannot use is worth more than the saving.
-    receive: liveVideoActive && (!oneBoard || isSpectator) && !modeBans(modeDescriptor, 'boardVideo'),
+    receive: liveVideoActive && (!oneBoard || isSpectator || !!selectedCameraKey) && !modeBans(modeDescriptor, 'boardVideo'),
     anticipate: false,
   });
   feedHandler.current = feed.handleControl;
   feedMedia.current = feed.handleMedia;
   const videoFeeds = labelVideoFeedsForMatch(feed.feeds, match);
+  useEffect(()=>{
+    if(!selectedCameraKey||selectedCameraKey==='local')return;
+    const offered=videoFeeds.find(f=>f.own&&f.deviceId===selectedCameraKey&&f.choice==='pending');
+    if(offered)feed.accept(offered.feedId);
+  },[selectedCameraKey,videoFeeds,feed.accept]);
   const displayFeed = { ...feed, feeds: videoFeeds };
 
   const currentBoardId = match?.players.find((p) => p.id === (match.currentVisit?.playerId ?? currentPlayer?.id))?.boardId ?? null;
@@ -266,9 +285,11 @@ export function App() {
   const evidenceImages = evidence.available ? evidence.images : null;
 
   const ownBoardId = match?.players.find((p) => ownPlayerIds.includes(p.id))?.boardId ?? null;
-  const liveFeed = selectVideoFeed(videoFeeds, currentBoardId, ownBoardId, isSpectator);
+  const opponentLiveFeed = selectVideoFeed(videoFeeds, currentBoardId, ownBoardId, isSpectator);
+  const selectedFeed=selectedCameraKey&&selectedCameraKey!=='local'?videoFeeds.find(f=>f.own&&f.deviceId===selectedCameraKey)??null:null;
+  const liveFeed=selectedCameraKey&&selectedCameraKey!=='local'?selectedFeed:opponentLiveFeed;
   const pendingVideoOffer = liveVideoActive
-    ? videoFeeds.find((candidate) => candidate.choice === 'pending') ?? null
+    ? videoFeeds.find((candidate) => !candidate.own && candidate.choice === 'pending') ?? null
     : null;
   const mediaSettingUp = useMatchMediaSetup(
     liveVideoActive ? match!.id : null,
@@ -383,8 +404,31 @@ export function App() {
   const activeCameras = devices.devices.filter(device => device.active && device.online && device.cameraActive && !device.cameraPending);
   const selectedCamera = activeCameras.find(device => device.deviceId === boardCamera)
     ?? (activeCameras.length === 1 ? activeCameras[0] : undefined);
-  const disconnectTarget = ipadEnabled && boardCameraState.stream ? { deviceId: null, label: 'Kamera dieses Geräts' }
+  const privateTarget=selectedCameraKey&&selectedCameraKey!=='local'?devices.devices.find(d=>d.deviceId===selectedCameraKey):undefined;
+  const disconnectTarget = selectedCameraKey==='local'?(ipadEnabled?{deviceId:null,label:'iPad-Kamera'}:null):selectedCameraKey?(privateTarget?{deviceId:privateTarget.deviceId,label:privateTarget.label}:null)
+    : ipadEnabled && boardCameraState.stream ? { deviceId: null, label: 'iPad-Kamera' }
     : selectedCamera ? { deviceId: selectedCamera.deviceId, label: selectedCamera.label } : null;
+  const selectedDevice=devices.devices.find(d=>d.deviceId===selectedCameraId);
+  const localCameraName=boardCameraState.cameraName?'iPad-Kamera · '+boardCameraState.cameraName:'iPad-Kamera';
+  const selectedCameraName=selectedCameraKey==='local'?localCameraName:selectedDevice?.label??'Ausgewählte Kamera';
+  const selectedCameraOnline=connected&&(selectedCameraKey==='local'?!!integrated.identity:selectedDevice?.active&&selectedDevice.online)===true;
+  const closeCameraControl=()=>{
+    if(selectedCameraId)cameraControl.request(selectedCameraId,{kind:'calibration_cancel'});
+    setCameraControlOpen(false);
+  };
+  const selectCamera=(id:string|null)=>{
+    if(cameraControlOpen)closeCameraControl();
+    setSelectedCameraKey(id);
+    if(id==='local'&&!ipadEnabled)setCameraRequested(true);
+  };
+  useEffect(()=>{if(!cameraInBoard){setSelectedCameraKey(null);setCameraControlOpen(false);}},[cameraInBoard]);
+  const cameraChoices=[...(cameraAllowed?[{id:'local',label:localCameraName,available:connected}]:[]),
+    ...devices.devices.filter(d=>d.deviceId!==integrated.identity?.deviceId).map(d=>({id:d.deviceId,label:d.label,available:d.active&&d.online&&d.media==='video',reason:!d.active?'Auf diesem iPad nicht aktiv':!d.online?'Gerät offline':d.media!=='video'?'Live-Medienfreigabe am Gerät aktivieren':undefined}))];
+  const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} onSelect={selectCamera} onSettings={()=>setCameraControlOpen(true)} onManage={()=>setDeviceSettingsOpen(true)}/>:undefined;
+  const matchCamera=selectedCameraKey&&selectedCameraKey!=='local'?{
+    status:(selectedDevice?.cameraError?'error':selectedFeed?.status==='live'?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
+    stream:null,label:selectedCameraName,message:selectedDevice?.cameraError??(selectedDevice?.media!=='video'?'Die Kamera muss Live-Medien freigeben.':undefined),onSettings:()=>setCameraControlOpen(true),
+  }:selectedCameraKey==='local'&&defaultMatchCamera?{...defaultMatchCamera,label:localCameraName,onSettings:()=>setCameraControlOpen(true)}:defaultMatchCamera;
   const cameraOptions = <CameraDeviceOptions connected={connected} pairing={devices.pairing} devices={devices.devices}
     media={media.config?.enabled ? wantsMedia : null} onMediaChange={next => setWantsMedia(saveMediaEnabled(next))}
     boardCamera={boardCamera} onBoardCameraChange={changeBoardCamera} onStartPairing={devices.startPairing}
@@ -502,6 +546,8 @@ export function App() {
 
         <Route path="/match/:id" element={
           <MatchWrapper
+            cameraPicker={boardCameraPicker}
+            cameraSelection={selectedCameraKey}
             boardCameraControl={matchCamera}
             effectHost={mountBoardEffectHost}
             connected={connected}
@@ -524,7 +570,7 @@ export function App() {
             evidence={evidenceImages}
             evidenceTips={evidence.imageTips}
             liveFeed={liveFeed}
-            straightenVideo={straightenVideo}
+            straightenVideo={selectedCameraKey?false:straightenVideo}
             videoOffers={videoFeeds}
             onAcceptVideo={feed.accept}
             onDeclineVideo={feed.decline}
@@ -550,6 +596,12 @@ export function App() {
           {cameraOptions}
         </Stack>
       </Modal>}
+      {cameraControlOpen&&selectedCameraKey&&<RemoteCameraPanel key={selectedCameraId??'local'} label={selectedCameraName}
+        state={selectedCameraId?cameraControl.values[selectedCameraId]?.state:undefined} busy={selectedCameraId?cameraControl.values[selectedCameraId]?.busy??false:false}
+        error={selectedCameraId?cameraControl.values[selectedCameraId]?.error:undefined} online={selectedCameraOnline} feed={selectedFeed}
+        stream={selectedCameraKey==='local'?boardCameraState.stream:undefined} calibrationCanvas={selectedCameraKey==='local'?boardCameraState.calibrationCanvas:undefined}
+        onAction={action=>selectedCameraId&&cameraControl.request(selectedCameraId,action)} onClose={closeCameraControl}
+        onCamera={active=>selectedCameraId&&devices.setCamera(selectedCameraId,active)}/> }
       {disconnectCamera && <Modal opened centered title="Kamera trennen?" size="sm" zIndex={450}
         closeButtonProps={{ 'aria-label': 'Schließen' }} onClose={() => setDisconnectCamera(null)}>
         <Stack>
@@ -643,6 +695,8 @@ function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMa
 }
 
 interface MatchWrapperProps {
+  cameraPicker?:ReactNode;
+  cameraSelection?:string|null;
   boardCameraControl?: BoardCameraControl;
   effectHost: RefCallback<HTMLDivElement>;
   connected: boolean;
@@ -673,7 +727,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-function MatchWrapper({ connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -684,6 +738,8 @@ function MatchWrapper({ connected, match, view, standings, panel, ownPlayerIds, 
       <div inert={!connected}>
         <MatchScreen
           key={match.id}
+          cameraPicker={cameraPicker}
+          cameraSelection={cameraSelection}
           boardCameraControl={boardCameraControl}
           effectHost={effectHost}
           match={match}

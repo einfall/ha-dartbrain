@@ -15,9 +15,11 @@ export interface BoardCameraState {
   status: 'off' | 'searching' | 'ready' | 'error';
   stream: MediaStream | null;
   label?: string;
+  cameraName?:string;
   scoring?: boolean;
   digitalZoom?: number;
   calibrationConfirmation?: BoardCalibrationConfirmation;
+  calibrationCanvas?:HTMLCanvasElement|null;
   message?: string;
 }
 

@@ -671,3 +671,122 @@ describe('the media plane does not spend a player\'s budget', () => {
     releaseRateLimit(user.sessionId, null);
   });
 });
+
+describe('owner-only camera setup preview',()=>{
+  it('offers the selected camera to its owner in a single-board match without publicly nominating it',()=>{
+    const {host,match}=startBoards([['Alice']]);
+    const camera=pairDevice(host,'iPhone rechts');
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:null,previewCamera:camera.deviceId});
+    expect(camera.last('media_source_state')).toMatchObject({active:true,audience:['owner'],previewOnly:true});
+    expect(entryFor(host,camera)).toMatchObject({own:true,scorer:'iPhone rechts',deviceId:camera.deviceId,preview:true,live:false});
+    expect(entryFor(host,camera)?.scorerId).toBeTruthy();
+  });
+
+  it('keeps the public nomination while a different camera is selected and withdraws preview on selection clear',()=>{
+    const {host,camera,match}=startOnline();
+    const extra=pairDevice(host,'Android links');
+    const publicEpoch=camera!.last('media_source_state');
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:camera!.deviceId,previewCamera:extra.deviceId});
+    expect(camera!.last('media_source_state')).toEqual(publicEpoch);
+    expect(extra.last('media_source_state')).toMatchObject({active:true,audience:['owner'],previewOnly:true});
+    expect(entryFor(host,camera!)?.live).toBe(true);
+    expect(entryFor(host,extra)).toMatchObject({live:false,preview:true});
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:camera!.deviceId,previewCamera:null});
+    expect(extra.last('media_source_state')).toMatchObject({active:false});
+    expect(camera!.last('media_source_state')).toEqual(publicEpoch);
+  });
+
+  it('never sends raw setup frames to a previous opponent or spectator audience, including the nominated camera',()=>{
+    const {host,guest,camera,match}=startOnline();
+    const watcher=connect();watcher.send({type:'spectate',id:match.id});
+    watcher.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:null});
+    const normal=camera!.last('media_source_state');
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:camera!.deviceId,previewCamera:camera!.deviceId});
+    const preview=camera!.last('media_source_state');
+    expect(preview).toMatchObject({active:true,audience:['owner'],previewOnly:true});
+    expect(preview?.active&&normal?.active&&preview.sourceEpoch!==normal.sourceEpoch).toBe(true);
+    expect(entryFor(guest,camera!)?.preview).toBeUndefined();
+    expect(entryFor(guest,camera!)?.deviceId).toBeUndefined();
+    expect(entryFor(watcher,camera!)?.deviceId).toBeUndefined();
+    expect(entryFor(watcher,camera!)?.scorer).toBeUndefined();
+    expect(entryFor(host,camera!)?.live).toBe(true);
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:camera!.deviceId,previewCamera:null});
+    const restored=camera!.last('media_source_state');
+    expect(restored).toMatchObject({active:true,audience:['opponent','spectator'],previewOnly:false});
+    expect(restored?.active&&preview?.active&&restored.sourceEpoch!==preview.sourceEpoch).toBe(true);
+  });
+
+  it('rejects another board or spectator trying to select a camera, and respects source video opt-out',()=>{
+    const {host,guest,camera,match}=startOnline();
+    const original=camera!.last('media_source_state');
+    guest.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:null,previewCamera:camera!.deviceId});
+    expect(camera!.last('media_source_state')).toEqual(original);
+    const watcher=connect();watcher.send({type:'spectate',id:match.id});
+    watcher.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:null,previewCamera:camera!.deviceId});
+    expect(camera!.last('media_source_state')).toEqual(original);
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:camera!.deviceId,previewCamera:camera!.deviceId});
+    camera!.send({type:'media_ready',tier:'stills'});
+    expect(camera!.last('media_source_state')).toMatchObject({active:false});
+    expect(entryFor(host,camera!)?.tier).toBe('stills');
+  });
+
+  it('withdraws a selected source when its owner disables media or releases the camera',()=>{
+    const {host,match}=startBoards([['Alice']]);const camera=pairDevice(host,'Phone');
+    const select=()=>host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:null,previewCamera:camera.deviceId});
+    select();host.send({type:'media_join',matchId:match.id,tier:'disabled',boardCamera:null,previewCamera:camera.deviceId});
+    expect(camera.last('media_source_state')).toMatchObject({active:false});
+    select();expect(camera.last('media_source_state')).toMatchObject({active:true,audience:['owner']});
+    host.send({type:'deactivate_device',deviceId:camera.deviceId});
+    expect(camera.last('media_source_state')).toMatchObject({active:false});
+  });
+});
+
+
+describe('private preview does not enable public sharing',()=>{
+  it('keeps a previous public nominee and extra stills cameras out of every other viewer roster',()=>{
+    const {host,guest,camera,match}=startOnline();
+    const phone=pairDevice(host,'Preview phone');const still=pairDevice(host,'Other camera','stills');
+    still.send({type:'scorer_camera',active:true});
+    const watcher=connect();watcher.send({type:'spectate',id:match.id});
+    watcher.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:null});
+    host.send({type:'media_join',matchId:match.id,tier:'video',shareMedia:false,
+      boardCamera:camera!.deviceId,previewCamera:phone.deviceId});
+    expect(camera!.last('media_source_state')).toMatchObject({active:false});
+    expect(phone.last('media_source_state')).toMatchObject({active:true,audience:['owner'],previewOnly:true});
+    expect(entryFor(host,phone)).toMatchObject({own:true,deviceId:phone.deviceId});
+    expect(entryFor(host,camera!)).toBeUndefined();expect(entryFor(host,still)).toBeUndefined();
+    for(const viewer of [guest,watcher]){
+      expect(entryFor(viewer,phone)).toBeUndefined();expect(entryFor(viewer,camera!)).toBeUndefined();expect(entryFor(viewer,still)).toBeUndefined();
+      expect(viewer.roster().some(p=>p.deviceId)).toBe(false);
+    }
+    expect(phone.roster()).toHaveLength(1);expect(entryFor(phone,host)).toMatchObject({own:true,role:'owner'});
+    host.send({type:'media_join',matchId:match.id,tier:'disabled',shareMedia:false,boardCamera:camera!.deviceId,previewCamera:null});
+    expect(phone.last('media_source_state')).toMatchObject({active:false});
+    expect(guest.roster().some(p=>p.kind==='device')).toBe(false);
+  });
+
+  it('withdraws private setup on owner disconnect without reviving an old public nomination',()=>{
+    const {host,guest,camera,match}=startOnline();
+    host.send({type:'media_join',matchId:match.id,tier:'video',shareMedia:false,
+      boardCamera:camera!.deviceId,previewCamera:camera!.deviceId});
+    expect(camera!.last('media_source_state')).toMatchObject({active:true,audience:['owner']});
+    removeClient(host.ws);
+    expect(camera!.last('media_source_state')).toMatchObject({active:false});
+    expect(entryFor(guest,camera!)).toBeUndefined();
+  });
+
+  it('restores public sharing only after an explicit true declaration, with omitted field retaining legacy behavior',()=>{
+    const {host,guest,camera,match}=startOnline();
+    host.send({type:'media_join',matchId:match.id,tier:'video',shareMedia:false,
+      boardCamera:camera!.deviceId,previewCamera:camera!.deviceId});
+    for(const bad of ['false',null,0]){
+      host.send({type:'media_join',matchId:match.id,tier:'video',shareMedia:bad,boardCamera:camera!.deviceId,previewCamera:camera!.deviceId});
+      expect(entryFor(guest,camera!)).toBeUndefined();
+    }
+    host.send({type:'media_join',matchId:match.id,tier:'video',shareMedia:true,boardCamera:camera!.deviceId,previewCamera:null});
+    expect(entryFor(guest,camera!)).toBeDefined();
+    expect(camera!.last('media_source_state')).toMatchObject({active:true,audience:['opponent','spectator']});
+    host.send({type:'media_join',matchId:match.id,tier:'video',boardCamera:camera!.deviceId,previewCamera:null});
+    expect(entryFor(guest,camera!)).toBeDefined();
+  });
+});

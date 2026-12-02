@@ -1,0 +1,85 @@
+import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import type {WebSocket} from 'ws';
+import {registerClient,removeClient,handleMessage} from '../../src/server/wsHandler';
+import {resetDeviceRegistry} from '../../src/server/devices';
+import {resetScoringSessions} from '../../src/server/scoring/store';
+import {releaseRateLimit} from '../../src/server/rateLimit';
+import {validCameraControlAction,validCameraControlSnapshot,type CameraControlSnapshot} from '../../src/shared/cameraControl';
+import {CameraRemoteBridge} from '../../src/client/lib/cameraRemoteBridge';
+import type {ServerMessage} from '../../src/shared/protocol';
+import '../helpers';
+
+let sequence=0;
+const sockets:WebSocket[]=[];
+const sample:CameraControlSnapshot={cameraLabel:'Rear lens',cameraDeviceId:'physical-a',cameraActive:true,cameraResolution:'960×960',cameras:[{deviceId:'physical-a',label:'Rear lens'}],settings:{model:'s_960',digitalZoom:1,hardwareZoom:1,lens:0,boardThreshold:.5,tipThreshold:.5,periodicBoardChecks:false,boardMask:true},capabilities:{hardwareZoom:null,digitalZoomMax:4},calibration:null};
+function connect(){
+ const sessionId='camera-controller-'+(++sequence),received:ServerMessage[]=[];
+ const ws={readyState:1,OPEN:1,send:(text:string)=>received.push(JSON.parse(text))} as unknown as WebSocket;
+ registerClient(ws,{sessionId,lobbyId:null,matchId:null,isSpectator:false,deviceId:null});sockets.push(ws);
+ return {ws,received,send:(message:object)=>{releaseRateLimit(sessionId,null);handleMessage(ws,JSON.stringify(message));},last:<T extends ServerMessage['type']>(type:T)=>received.filter(m=>m.type===type).at(-1) as Extract<ServerMessage,{type:T}>|undefined};
+}
+function pair(){
+ const owner=connect();owner.send({type:'create_pairing_code'});
+ const phone=connect();phone.send({type:'scorer_pair',code:owner.last('pairing_code')!.code});
+ const credentials=phone.last('scorer_paired')!,claim=owner.last('device_paired')!;
+ owner.send({type:'activate_devices',devices:[{deviceId:claim.deviceId,tokenHash:claim.tokenHash,grabbedAt:1}]});
+ return {owner,phone,...credentials,tokenHash:claim.tokenHash};
+}
+beforeEach(()=>{resetDeviceRegistry();resetScoringSessions();});
+afterEach(()=>{for(const socket of sockets.splice(0))removeClient(socket);});
+
+it('relays camera reads to exactly one currently owned socket and relabels its result on the server',()=>{
+ const {owner,phone,deviceId}=pair();
+ owner.send({type:'camera_control',deviceId,requestId:'ipad-read',action:{kind:'read'}});
+ const request=phone.last('camera_control_request')!;expect(request).toBeTruthy();expect(request.requestId).not.toBe('ipad-read');
+ phone.send({type:'camera_control_result',requestId:request.requestId,state:sample});
+ expect(owner.last('camera_control_state')).toMatchObject({deviceId,requestId:'ipad-read',state:sample});
+});
+it('rejects another frontend, fake device replies and privacy-changing settings',()=>{
+ const {owner,phone,deviceId}=pair(),stranger=connect();
+ stranger.send({type:'camera_control',deviceId,requestId:'stolen',action:{kind:'read'}});
+ expect(phone.last('camera_control_request')).toBeUndefined();
+ owner.send({type:'camera_control',deviceId,requestId:'mine',action:{kind:'read'}});
+ const request=phone.last('camera_control_request')!;
+ stranger.send({type:'camera_control_result',requestId:request.requestId,state:sample});
+ expect(owner.last('camera_control_state')).toBeUndefined();
+ owner.send({type:'camera_control',deviceId,requestId:'privacy',action:{kind:'settings',patch:{boardMask:false}}});
+ expect(owner.last('camera_control_state')).toMatchObject({requestId:'privacy',error:expect.any(String)});
+ expect(phone.received.filter(m=>m.type==='camera_control_request')).toHaveLength(1);
+});
+it('drops replies after ownership transfer and after a camera socket is replaced',()=>{
+ const {owner,phone,deviceId,tokenHash,token}=pair();
+ owner.send({type:'camera_control',deviceId,requestId:'old-owner',action:{kind:'read'}});
+ const first=phone.last('camera_control_request')!;
+ const next=connect();next.send({type:'activate_devices',devices:[{deviceId,tokenHash,grabbedAt:2}]});
+ phone.send({type:'camera_control_result',requestId:first.requestId,state:sample});
+ expect(owner.last('camera_control_state')).toBeUndefined();expect(next.last('camera_control_state')).toBeUndefined();
+ next.send({type:'camera_control',deviceId,requestId:'old-socket',action:{kind:'read'}});
+ const second=phone.last('camera_control_request')!;
+ const replacement=connect();replacement.send({type:'scorer_hello',deviceId,token,name:'Replacement'});
+ phone.send({type:'camera_control_result',requestId:second.requestId,state:sample});
+ expect(next.last('camera_control_state')).toBeUndefined();
+});
+it('returns an error for malformed device state instead of exposing it to UI array operations',()=>{
+ const {owner,phone,deviceId}=pair();owner.send({type:'camera_control',deviceId,requestId:'bad-state',action:{kind:'read'}});
+ phone.send({type:'camera_control_result',requestId:phone.last('camera_control_request')!.requestId,state:{...sample,cameras:'invalid'}});
+ expect(owner.last('camera_control_state')).toMatchObject({requestId:'bad-state',error:expect.any(String)});
+ expect(owner.last('camera_control_state')!.state).toBeUndefined();
+});
+it('validates controls and bounds camera geometry and numeric capabilities',()=>{
+ expect(validCameraControlSnapshot(sample)).toBe(true);
+ expect(validCameraControlSnapshot({...sample,settings:{...sample.settings,lens:NaN}})).toBe(false);
+ expect(validCameraControlSnapshot({...sample,calibration:{active:true,lens:0,originalLens:0,canCompute:true,rings:[[[NaN,0]]],radials:[],keypoints:[]}})).toBe(false);
+ for(const action of [{kind:'settings',patch:{digitalZoom:Infinity}},{kind:'calibration_preview',value:101},{kind:'settings',patch:{media:'video'}}])expect(validCameraControlAction(action)).toBe(false);
+ expect(validCameraControlAction({kind:'settings',patch:{digitalZoom:2,tipThreshold:.7}})).toBe(true);
+});
+it('cancels queued commands and late responses when a preview or connection is revoked',async()=>{
+ const bridge=new CameraRemoteBridge(),send=vi.fn();let finish!:(s:CameraControlSnapshot)=>void;
+ const handler=vi.fn(()=>new Promise<CameraControlSnapshot>(resolve=>{finish=resolve;}));
+ bridge.register(handler,vi.fn());bridge.setPreview(true);
+ bridge.receive({type:'camera_control_request',requestId:'first',action:{kind:'read'}},send);
+ bridge.receive({type:'camera_control_request',requestId:'second',action:{kind:'settings',patch:{digitalZoom:2}}},send);
+ await Promise.resolve();bridge.setPreview(false);finish(sample);
+ await new Promise(resolve=>setTimeout(resolve,0));
+ expect(handler).toHaveBeenCalledTimes(1);expect(send).not.toHaveBeenCalled();
+});

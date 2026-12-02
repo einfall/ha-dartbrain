@@ -308,6 +308,11 @@ describe('live board selection', () => {
     expect(selectVideoFeed(feeds, 'p1', 'p1', false)).toBeNull();
   });
 
+  it('keeps the selected own camera name and identity instead of replacing it with player names',()=>{
+    const camera={...feed('p1'),own:true,deviceId:'my-phone',label:'iPhone rechts'};
+    expect(labelVideoFeedsForMatch([camera],{players:[{id:'p1',name:'Alice',boardId:'p1'}]})[0]).toMatchObject({deviceId:'my-phone',label:'iPhone rechts'});
+  });
+
   it('names a board after everybody who throws at it', () => {
     const online = {
       players: [

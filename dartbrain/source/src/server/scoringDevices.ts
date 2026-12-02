@@ -1,3 +1,4 @@
+import { validCameraControlAction,validCameraControlSnapshot } from '../shared/cameraControl';
 // The scoring-device half of the socket layer.
 //
 // A scoring device is a phone pointed at the board. It pairs with a frontend, publishes what its
@@ -584,4 +585,35 @@ function bindDeviceSocket(ws: WebSocket, client: Client, deviceId: string): bool
   deviceSockets.set(deviceId, ws);
   publishScorerState(deviceId);
   return true;
+}
+
+
+// A command is addressed to one live socket incarnation and one current claiming owner.
+const cameraControlPending=new Map<string,{owner:string;ownerSocket:WebSocket;deviceId:string;deviceSocket:WebSocket;requestId:string;expires:number}>();
+function pruneCameraControls(){for(const [id,p] of cameraControlPending)if(p.expires<Date.now()||ownerOf(p.deviceId)!==p.owner||deviceSockets.get(p.deviceId)!==p.deviceSocket)cameraControlPending.delete(id);}
+export function handleCameraControl(ws:WebSocket,msg:any):void{
+ pruneCameraControls();const client=getClient(ws);
+ if(!client||client.deviceId||typeof msg.deviceId!=='string'||typeof msg.requestId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(msg.requestId))return;
+ const device=devicesForSession(client.sessionId).find(d=>d.deviceId===msg.deviceId);
+ const socket=deviceSockets.get(msg.deviceId);
+ const error=(message:string)=>send(ws,{type:'camera_control_state',deviceId:msg.deviceId,label:device?.label??'',requestId:msg.requestId,error:message});
+ if(!validCameraControlAction(msg.action)){error('Ungültige Kameraeinstellung.');return;}
+ if(!device||ownerOf(msg.deviceId)!==client.sessionId){error('Diese Kamera ist dieser Spielanzeige nicht zugeordnet.');return;}
+ if(!socket||!device.online){error('Die Kamera ist nicht verbunden.');return;}
+ if(msg.action.kind!=='read'&&msg.action.kind!=='calibration_cancel'&&device.media==='disabled'){error('Diese Kamera hat keine Medienfreigabe.');return;}
+ if([...cameraControlPending.values()].some(p=>p.owner===client.sessionId&&p.requestId===msg.requestId))return;
+ if([...cameraControlPending.values()].filter(p=>p.owner===client.sessionId&&p.deviceId===msg.deviceId).length>=4){error('Die Kamera bearbeitet noch eine Anfrage.');return;}
+ const id=randomUUID();cameraControlPending.set(id,{owner:client.sessionId,ownerSocket:ws,deviceId:msg.deviceId,deviceSocket:socket,requestId:msg.requestId,expires:Date.now()+15000});
+ send(socket,{type:'camera_control_request',requestId:id,action:msg.action});
+}
+export function handleCameraControlResult(ws:WebSocket,msg:any):void{
+ pruneCameraControls();if(typeof msg.requestId!=='string')return;
+ const p=cameraControlPending.get(msg.requestId);if(!p||p.deviceSocket!==ws||getClient(ws)?.deviceId!==p.deviceId)return;
+ cameraControlPending.delete(msg.requestId);
+ if(ownerOf(p.deviceId)!==p.owner||findSessionSocket(p.owner)!==p.ownerSocket)return;
+ const device=devicesForSession(p.owner).find(d=>d.deviceId===p.deviceId);if(!device)return;
+ const error=typeof msg.error==='string'?msg.error.slice(0,250):undefined;
+ const state=msg.state;
+ if(state!==undefined&&!validCameraControlSnapshot(state)){send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,error:'Die Kamera hat ungültige Einstellungen gemeldet.'});return;}
+ send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,...(error?{error}:{}),...(state?{state}:{})});
 }

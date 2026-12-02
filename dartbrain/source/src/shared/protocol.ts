@@ -1,3 +1,4 @@
+import type { CameraControlRequest, CameraControlDeviceRequest, CameraControlDeviceResult, CameraControlStateMessage } from './cameraControl';
 import type { DartHitEvent } from './dartEvents';
 import type { GameEvent } from './gameEvents';
 import type { DartThrow, MatchSettings, Lobby, MatchState, ModePanel, ModeView } from './types';
@@ -296,6 +297,10 @@ export interface MediaJoinMessage {
   matchId: string;
   tier: MediaTier;
   boardCamera: string | null;
+  /** Owner-only camera setup preview, independent from public board sharing. */
+  previewCamera?: string | null;
+  /** Public camera/still sharing. Private owner preview may keep transport enabled while false. */
+  shareMedia?: boolean;
 }
 
 /** Stop taking part. Every peer holding a link to this one is told by the roster it gets next. */
@@ -317,6 +322,8 @@ export interface MediaSignalMessage {
 }
 
 export type ClientMessage =
+  | CameraControlRequest
+  | CameraControlDeviceResult
   | CreateLobbyMessage
   | JoinLobbyMessage
   | AddLocalPlayerMessage
@@ -629,6 +636,8 @@ export type MediaSourceStateMessage =
       active: true;
       sourceEpoch: string;
       audience: MediaRole[];
+      /** Full-frame setup preview; source audience is owner only. */
+      previewOnly?: boolean;
     }
   | {
       type: 'media_source_state';
@@ -645,6 +654,8 @@ export interface MediaSignalRelayMessage {
 }
 
 export type ServerMessage =
+  | CameraControlDeviceRequest
+  | CameraControlStateMessage
   | { type: 'game_event'; event: GameEvent }
   | { type: 'effects_changed' }
   | { type: 'local_match_left'; matchId: string }

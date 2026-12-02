@@ -1,0 +1,113 @@
+import {useEffect,useRef,useState} from 'react';
+import type { CameraControlAction,CameraControlSnapshot } from '../../shared/cameraControl';
+import {validCameraControlAction} from '../../shared/cameraControl';
+import type {Point2D,Keypoint} from '../../shared/vision/types';
+import type {useVisionRuntime} from './useVisionRuntime';
+import {CameraRemoteBridge} from '../lib/cameraRemoteBridge';
+import {computeDistortionCorrectedSpider} from '../vision/lensGeometry';
+import {sliderValueToLensK1} from '../../shared/vision/lensDistortion';
+import {MAX_DIGITAL_ZOOM} from '../vision/frame';
+import {loadSettings} from '../lib/scorerStorage';
+
+type Vision=ReturnType<typeof useVisionRuntime>;
+const rounded=(n:number)=>Math.round(n*10000)/10000;
+const simplify=(points:Point2D[],maximum:number)=>points.filter((_,i)=>i===points.length-1||i%Math.max(1,Math.ceil(points.length/maximum))===0).map(([x,y])=>[rounded(x),rounded(y)] as Point2D);
+
+/** Wait for the previous scan, then require a newly completed calibration frame, never a cache. */
+export async function freshCalibrationFrame(runtime:Pick<NonNullable<Vision['runtimeRef']['current']>,'inferenceBusy'|'setKeepInputFrame'|'infer'>,
+ readFrame:()=>Vision['frameRef']['current'],stillCurrent:()=>boolean,timeoutMs=8000){
+ const deadline=Date.now()+timeoutMs;
+ const check=()=>{if(!stillCurrent())throw new Error('Die ausgewählte Kamera hat sich geändert. Kalibriere sie erneut.');};
+ while(runtime.inferenceBusy){check();if(Date.now()>=deadline)throw new Error('Die Kamera ist noch ausgelastet. Kalibrierung erneut starten.');await new Promise(resolve=>setTimeout(resolve,20));}
+ check();
+ // Discard any old calibration square before asking for the current model/zoom input.
+ runtime.setKeepInputFrame(false);runtime.setKeepInputFrame(true);
+ const previous=readFrame();let timeout:ReturnType<typeof setTimeout>|undefined;
+ try{
+  await Promise.race([runtime.infer('remote-calibration'),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Die Kamera hat kein neues Kalibrierungsbild geliefert.')),Math.max(1,deadline-Date.now()));})]);
+ }finally{clearTimeout(timeout);}
+ check();const frame=readFrame();
+ if(!frame||frame===previous)throw new Error('Die Kamera hat kein neues Kalibrierungsbild geliefert.');
+ return frame;
+}
+
+/** Runs on the selected camera, so settings and calibration never leave that device's storage. */
+export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|undefined){
+ const current=useRef(vision);current.current=vision;
+ const calibration=useRef<{originalLens:number;lens:number;keypoints:Keypoint[];wasArmed:boolean;cameraLabel:string;cameraDeviceId:string|undefined;model:string;zoom:number;runtime:NonNullable<Vision['runtimeRef']['current']>}|null>(null);
+ const [calibrating,setCalibrating]=useState(false);
+ const [calibrationCanvas,setCalibrationCanvas]=useState<HTMLCanvasElement|null>(null);
+ useEffect(()=>{
+  if(!bridge)return;
+  let lease:ReturnType<typeof setTimeout>|undefined;
+  const matches=(active:NonNullable<typeof calibration.current>)=>active.runtime.camera.active&&active.runtime.camera.label===active.cameraLabel&&active.runtime.camera.settings.deviceId===active.cameraDeviceId&&active.runtime.modelKey===active.model&&active.runtime.digitalZoom===active.zoom;
+  const cancel=()=>{
+   clearTimeout(lease);
+   const active=calibration.current;if(!active)return;
+   calibration.current=null;
+   const same=matches(active);
+   if(same)active.runtime.setLensCalibration(active.originalLens);active.runtime.setKeepInputFrame(false);
+   if(same&&active.wasArmed)active.runtime.motion.arm();
+   setCalibrating(false);setCalibrationCanvas(null);
+  };
+  const renewLease=()=>{clearTimeout(lease);if(calibration.current)lease=setTimeout(cancel,30000);};
+  const snapshot=():CameraControlSnapshot=>{
+   const v=current.current,r=v.runtimeRef.current,s=loadSettings();
+   if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
+   const active=calibration.current;
+   const projection=active?computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),s.boardThreshold,true):null;
+   return {cameraLabel:r.camera.label,cameraDeviceId:v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
+    cameras:v.cameras.map(c=>({deviceId:c.deviceId,label:c.label})),settings:{model:r.modelKey==='s_1280'?'s_1280':'s_960',digitalZoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),
+     lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask},
+    capabilities:{hardwareZoom:r.camera.zoomRange(),digitalZoomMax:MAX_DIGITAL_ZOOM},
+    calibration:active?{active:true,lens:active.lens,originalLens:active.originalLens,canCompute:projection!.canCompute,
+     rings:projection!.rings.map(p=>simplify(p,32)),radials:projection!.radials.map(p=>simplify(p,4)),keypoints:active.keypoints.slice(0,32).map(k=>k.map(rounded))}:null};
+  };
+  const capture=async()=>{
+   const active=calibration.current;if(!active)return;
+   const frame=await freshCalibrationFrame(active.runtime,()=>current.current.frameRef.current,()=>calibration.current===active&&matches(active));
+   if(calibration.current!==active)return;
+   if(!matches(active)){cancel();throw new Error('Die ausgewählte Kamera hat sich geändert. Kalibriere sie erneut.');}
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=active.runtime.inputSize;
+   if(!active.runtime.drawInputFrame(canvas.getContext('2d')!,canvas.width))throw new Error('Die Kamera hat kein Kalibrierungsbild geliefert.');
+   active.keypoints=frame.keypoints;setCalibrationCanvas(canvas);
+  };
+  const handle=async(action:CameraControlAction,isCurrent:()=>boolean):Promise<CameraControlSnapshot>=>{
+   const ensureCurrent=()=>{if(!isCurrent())throw new Error('Die Kameraverbindung hat sich geändert.');};
+   ensureCurrent();
+   if(calibration.current&&!matches(calibration.current))cancel();
+   if(!validCameraControlAction(action))throw new Error('Ungültige Kameraeinstellung.');
+   const v=current.current,r=v.runtimeRef.current;if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
+   if(action.kind==='read'){renewLease();await v.listCameras(false);return snapshot();}
+   if(action.kind==='calibration_cancel'){cancel();return snapshot();}
+   if(!bridge.preview)throw new Error('Öffne zuerst die private Livevorschau dieser Kamera.');
+   if(!r.camera.active)throw new Error('Starte zuerst die ausgewählte Kamera.');
+   if(action.kind==='settings'){
+    if(calibration.current)throw new Error('Kalibrierung zuerst übernehmen oder abbrechen.');
+    const p=action.patch;
+    if(p.cameraDeviceId!==undefined){const list=await v.listCameras(false);ensureCurrent();if(!list.some(c=>c.deviceId===p.cameraDeviceId))throw new Error('Diese Kamera ist auf dem Gerät nicht verfügbar.');await v.start(p.cameraDeviceId);ensureCurrent();}
+    if(p.digitalZoom!==undefined)v.updateDigitalZoom(p.digitalZoom);
+    if(p.hardwareZoom!==undefined){if(!r.camera.zoomRange())throw new Error('Das Gerät unterstützt keinen optischen Zoom.');await v.applyZoom(p.hardwareZoom);ensureCurrent();}
+    if(p.boardThreshold!==undefined||p.tipThreshold!==undefined)v.setThresholds({board:p.boardThreshold,tip:p.tipThreshold});
+    if(p.periodicBoardChecks!==undefined)v.setPeriodicBoardChecks(p.periodicBoardChecks);
+    if(p.model!==undefined)await v.setModel(p.model);
+   }else if(action.kind==='calibration_begin'){
+    if(!calibration.current){calibration.current={originalLens:r.lensCalibration,lens:r.lensCalibration,keypoints:[],wasArmed:r.motion.isArmed(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId,model:r.modelKey,zoom:r.digitalZoom,runtime:r};r.motion.disarm();r.setKeepInputFrame(true);setCalibrating(true);try{await capture();}catch(error){cancel();throw error;}}
+   }else if(action.kind==='calibration_capture')await capture();
+   else if(action.kind==='calibration_preview'){
+    if(!calibration.current)throw new Error('Starte zuerst die Kalibrierung.');
+    calibration.current.lens=action.value;
+   }else if(action.kind==='calibration_commit'){
+    const active=calibration.current;if(!active)throw new Error('Keine Kalibrierung aktiv.');
+    const fit=computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),loadSettings().boardThreshold,true);
+    if(!fit.canCompute)throw new Error('Die gesamte Scheibe muss für die Kalibrierung erkennbar sein.');
+    v.setLens(active.lens);clearTimeout(lease);calibration.current=null;r.setKeepInputFrame(false);setCalibrating(false);setCalibrationCanvas(null);
+    if(active.wasArmed)r.motion.arm();void r.scanBoard('after-calibration');
+   }
+   renewLease();return snapshot();
+  };
+  bridge.register(handle,cancel,active=>current.current.runtimeRef.current?.setOwnerPreview(active));
+  return ()=>{bridge.register(null,null);cancel();};
+ },[bridge]);
+ return {calibrating,calibrationCanvas};
+}

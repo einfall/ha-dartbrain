@@ -123,3 +123,32 @@ heruntergeladenes ZIP liegt außerhalb der Sammlung und bleibt ebenfalls erhalte
 Diese Ausbaustufe erstellt noch keine eigenen Erkennungsmodelle. Zuerst müssen Zuordnung
 und Korrekturen mit echten Würfen und den tatsächlich verwendeten Kameras geprüft werden.
 Die Originalmodelle 960 und 1280 px bleiben auswählbar und unverändert.
+
+
+## Kameras vom iPad einstellen (ab 1.4.0)
+
+Das Kamera-Symbol im Kopf der Board-Karte öffnet die Auswahl **Grafik**, **iPad-Kamera**
+und der hier verwendeten Handy-Kameras. Die iPad-Kamera zeigt zusätzlich den Namen der
+angeschlossenen USB- oder eingebauten Kamera. Handy-Namen werden im eigenen Kamerafenster
+vergeben. Die gewählte Perspektive und die Schaltfläche für ihre Einstellungen tragen
+denselben Gerätenamen.
+
+**Kameraeinstellungen** zeigt das Bild der ausgewählten Kamera und deren unterstützte
+Bedienelemente: digitaler Zoom, gegebenenfalls optischer Zoom, Auswahl einer Kamera auf
+diesem Gerät, Modell, Mindestkonfidenzen und regelmäßige Scheibenprüfung. Für die
+Linsenkalibrierung wird ein exakt zu den Hilfslinien passender Bildausschnitt eingefroren.
+**Kalibrierung übernehmen** speichert auf diesem Kameragerät; **Kalibrierung abbrechen**
+verwirft den Entwurf. Die anderen Kameras behalten ihre eigenen Werte. Während der
+Kalibrierung liefert diese Kamera keine Spielwürfe.
+
+Auf jedem Handy muss die DartBrain-Kameraansicht geöffnet und mit dieser Spielanzeige
+gekoppelt sein. Kamerazugriff und Live-Medien müssen dort erlaubt sein. Betriebssystem-
+Berechtigungen und ein geschlossener oder vom Betriebssystem angehaltener Browser lassen
+sich vom iPad aus nicht freischalten. Eine Verbindung über den normalen HTTPS-Einstieg
+wird weiterhin benötigt.
+
+Die eigene Vorschau bleibt privat und ist von der für Mitspieler oder Zuschauer
+nominierten Board-Kamera getrennt. Wird gerade diese Kamera privat eingestellt, wird
+ihr Livebild währenddessen nur der eigenen Spielanzeige angeboten. Beim Verlassen der
+Vorschau wird die vorherige öffentliche Auswahl wieder verwendet. Abbruch, Verlust der
+Vorschau oder Verbindungswechsel beenden einen offenen Kalibrierungsentwurf.

@@ -1,3 +1,11 @@
+## 1.4.0
+
+- Kamera-Symbol an der Boardansicht zur Auswahl von Grafik, iPad-/USB-Kamera und gekoppelten Handy-Kameras.
+- Private Vorschau und Kameraeinstellungen direkt an der Spielanzeige, mit eindeutigem Gerätenamen im Bild und in der Kalibrierung.
+- Digitaler Zoom, unterstützter optischer Zoom, Kameraauswahl, Modell und Erkennungseinstellungen wirken nur auf das gewählte Gerät.
+- Eigene Linsenkalibrierung je Kamera mit eingefrorenem Originalausschnitt, Vorschau, Übernehmen und Abbrechen. Kalibrierungsbilder verändern die Spielwertung nicht.
+- Kalibrierungen und Zoom bleiben im jeweiligen Kameragerät gespeichert. Die private Vorschau ändert die öffentliche Board-Kameraauswahl nicht.
+
 ## 1.3.2
 
 - Schließt ein bereits erreichtes Bildziel nach einem Serverneustart als pausierte Aufnahme ab. Bereits gespeicherte Perspektiven bleiben erhalten; eine unterbrochene letzte Übertragung blockiert keine Statusanzeige.

@@ -1,3 +1,5 @@
+import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
+import {useRemoteCameraRuntime} from '../../hooks/useRemoteCameraRuntime';
 import type { TrainingFrames } from '../../vision/trainingFrames';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -37,6 +39,7 @@ import { LatencyMeter, type LatencySnapshot } from '../../lib/latencyMeter';
 import { SettingsIcon } from '../../components/AppIcons';
 
 interface ScorerPageProps {
+  remoteCamera?:CameraRemoteBridge;
   status: ScorerLinkStatus;
   /** A match is running that this device feeds. What its power management turns on. */
   scoring: boolean;
@@ -85,6 +88,7 @@ type View = 'scoring' | 'calibration' | 'onboarding';
 
 /** The scoring screen: what this device is looking at, and what the match it feeds looks like. */
 export function ScorerPage({
+  remoteCamera,
   status,
   scoring,
   activation,
@@ -117,6 +121,7 @@ export function ScorerPage({
 
   const vision = useVisionRuntime({ onTips: onTipsWithMeter, onCameraActive, trainingFrames });
 
+  const {calibrating:remoteCalibrating}=useRemoteCameraRuntime(vision,remoteCamera);
   // Expose the still-request callback for the parent.
   // Deliberately NOT in an effect — the parent reads it during render (same as stillSource).
   if (latencyMeterRef) {
@@ -201,7 +206,7 @@ export function ScorerPage({
   }, []);
 
   const power = useScorerPower({
-    scoring,
+    scoring:scoring||remoteCalibrating,
     activation,
     cameraActive: vision.cameraActive,
     // Minutes are what a person sets; milliseconds are what the timers run on. The overrides exist

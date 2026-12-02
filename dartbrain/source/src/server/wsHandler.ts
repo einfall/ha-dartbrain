@@ -74,6 +74,8 @@ import {
   handleCreatePairingCode,
   handleDeactivateDevice,
   handlePowerOffDevice,
+  handleCameraControl,
+  handleCameraControlResult,
   handleScorerCamera,
   handleScorerHello,
   handleScorerName,
@@ -298,7 +300,7 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
   // `media_` is the one prefix both kinds speak, and that costs nothing here: a media handler is not
   // a gameplay handler, and every one of them is gated on the sender's roster — which the server
   // computed itself, and which a scoring device has no way to talk itself into.
-  const isScorerMessage = msg.type.startsWith('scorer_');
+  const isScorerMessage = msg.type.startsWith('scorer_')||msg.type==='camera_control_result';
   const isMediaMessage = msg.type.startsWith('media_');
   if (client?.deviceId && !isScorerMessage && !isMediaMessage) return;
   if (isScorerMessage && !client?.deviceId && msg.type !== 'scorer_pair' && msg.type !== 'scorer_hello') return;
@@ -404,6 +406,10 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
     case 'scorer_name':
       handleScorerName(ws, msg);
       break;
+    case 'camera_control':
+      handleCameraControl(ws,msg);break;
+    case 'camera_control_result':
+      handleCameraControlResult(ws,msg);break;
     case 'scorer_camera':
       handleScorerCamera(ws, msg);
       break;

@@ -55,19 +55,19 @@ export function reportInternalStun(): void {
   }
 }
 
-interface SourceSlot {
-  /** The nominated board camera: the only device this board may publish live video from. */
-  deviceId: string | null;
+interface SourceState {
+  deviceId: string;
   sourcePeerId: string | null;
   sourceEpoch: string | null;
   socket: WebSocket | null;
-  /**
-   * The session of the board's owner while it shares media, else null. Its other scorers join for
-   * stills only while this is set, and like the nomination it outlives the owner's socket, so a
-   * reload does not drop them. Held here rather than looked up in the match so that finding a
-   * device's matches never has to read one.
-   */
+  previewOnly?: boolean;
+}
+interface SourceSlot {
+  /** Public board nomination is independent from this owner's local camera preview. */
+  deviceId: string | null;
+  previewDeviceId: string | null;
   sharedBy: string | null;
+  previewBy: string | null;
 }
 
 interface MatchMediaSession {
@@ -77,6 +77,7 @@ interface MatchMediaSession {
   participantSlots: Set<string>;
   declarations: Set<string>;
   sources: Map<string, SourceSlot>;
+  activeSources: Map<string, SourceState>;
   /**
    * What this match's game mode declined. Read from the mode once, when the session is made: a
    * match never changes mode, so asking again could only ever produce the same answer or drift.
@@ -86,6 +87,7 @@ interface MatchMediaSession {
 
 interface FrontendJoin {
   matchId: string;
+  sessionId: string;
   tier: MediaTier;
   slotId: string | null;
   spectator: boolean;
@@ -104,7 +106,7 @@ const bindings = new Map<WebSocket, PeerBinding>();
 const published = new Map<WebSocket, string>();
 
 function blankSource(): SourceSlot {
-  return { deviceId: null, sourcePeerId: null, sourceEpoch: null, socket: null, sharedBy: null };
+  return { deviceId: null, previewDeviceId: null, sharedBy: null, previewBy: null };
 }
 
 /** Create the one media incarnation belonging to this match. Lobbies never call this. */
@@ -124,6 +126,7 @@ export function startMediaForMatch(match: MatchState): void {
     participantSlots: slots,
     declarations: new Set(),
     sources: new Map([...slots].map((slot) => [slot, blankSource()])),
+    activeSources: new Map(),
     // A mode this build does not have bans nothing, which is the same answer as a mode that
     // declared nothing. Neither is a reason to withhold a feature.
     bans: getMode(match.settings.mode)?.bansMedia ?? [],
@@ -134,7 +137,7 @@ export function startMediaForMatch(match: MatchState): void {
 export function finishMediaForMatch(matchId: string): void {
   const session = sessions.get(matchId);
   if (!session) return;
-  for (const source of session.sources.values()) deactivateSource(session, source);
+  for (const source of session.activeSources.values()) deactivateSource(session, source);
   for (const [ws, binding] of [...bindings]) {
     if (binding.matchId !== matchId) continue;
     send(ws, {
@@ -176,13 +179,18 @@ export function releaseMediaState(ws: WebSocket): void {
   const bindingMatch = removeBinding(ws);
   if (bindingMatch) affected.add(bindingMatch);
   const join = frontendJoins.get(ws);
-  if (join) affected.add(join.matchId);
+  if (join) {
+    affected.add(join.matchId);
+    // Setup preview belongs to the live owner UI, not to persistent public source intent.
+    const source=join.slotId?sessions.get(join.matchId)?.sources.get(join.slotId):undefined;
+    if(source&&source.previewBy===join.sessionId){source.previewDeviceId=null;source.previewBy=null;}
+  }
   frontendJoins.delete(ws);
 
   if (deviceTiers.has(ws)) {
     deviceTiers.delete(ws);
     for (const session of sessions.values()) {
-      for (const source of session.sources.values()) {
+      for (const source of session.activeSources.values()) {
         if (source.socket === ws) affected.add(session.matchId);
       }
     }
@@ -201,8 +209,12 @@ interface Participant {
   /** Devices only: scorer identity and label, live nomination, and camera readiness. */
   label?: string;
   scorerId?: string;
+  deviceId?: string;
   live?: boolean;
   cameraOn?: boolean;
+  preview?: boolean;
+  /** Setup-only participant with no public still/video sharing. */
+  ownerOnly?: boolean;
 }
 
 interface Pairing { a: Participant; b: Participant }
@@ -231,7 +243,7 @@ function audienceFor(session: MatchMediaSession): MediaRole[] {
   return session.participantSlots.size > 1 ? ['opponent', 'spectator'] : ['spectator'];
 }
 
-function deactivateSource(session: MatchMediaSession, source: SourceSlot): void {
+function deactivateSource(session: MatchMediaSession, source: SourceState): void {
   if (source.socket) {
     send(source.socket, {
       type: 'media_source_state', matchId: session.matchId, meshId: session.meshId, active: false,
@@ -242,7 +254,7 @@ function deactivateSource(session: MatchMediaSession, source: SourceSlot): void 
   source.socket = null;
 }
 
-function syncSource(session: MatchMediaSession, source: SourceSlot, participant?: Participant): void {
+function syncSource(session: MatchMediaSession, source: SourceState, participant: Participant, preview: boolean): void {
   // A mode that declined board video is refused here rather than anywhere further down: no active
   // directive means the camera never mints a feed id and never offers one, so nothing to decline
   // and nothing encoded. The device keeps its place in every roster, which is what leaves stills,
@@ -253,15 +265,17 @@ function syncSource(session: MatchMediaSession, source: SourceSlot, participant?
     if (source.sourceEpoch || source.socket) deactivateSource(session, source);
     return;
   }
-  if (source.sourcePeerId !== participant.peerId || source.socket !== participant.ws || !source.sourceEpoch) {
+  if (source.sourcePeerId !== participant.peerId || source.socket !== participant.ws || !source.sourceEpoch || source.previewOnly !== preview) {
     if (source.socket && source.socket !== participant.ws) deactivateSource(session, source);
     source.sourcePeerId = participant.peerId;
     source.sourceEpoch = crypto.randomUUID();
     source.socket = participant.ws;
+    source.previewOnly=preview;
   }
   send(participant.ws, {
     type: 'media_source_state', matchId: session.matchId, meshId: session.meshId,
-    active: true, sourceEpoch: source.sourceEpoch, audience: audienceFor(session),
+    active: true, sourceEpoch: source.sourceEpoch, audience: preview ? ['owner'] : audienceFor(session),
+    previewOnly: preview,
   });
 }
 
@@ -289,10 +303,23 @@ function planFor(session: MatchMediaSession): { participants: Participant[]; pai
     (join.spectator ? spectators : users).push(peer);
   }
 
+  const desired = new Map<string, {participant:Participant;preview:boolean}>();
   for (const [slotId, source] of session.sources) {
-    const { members, nominee } = boardDevices(session, slotId, source);
+    const { members, nominee, preview } = boardDevices(session, slotId, source);
     devices.push(...members);
-    syncSource(session, source, nominee);
+    if (nominee && source.deviceId) desired.set(source.deviceId,{participant:nominee,preview:false});
+    // Selection overrides the audience, never the public nomination. A raw calibration frame
+    // must not be delivered to an opponent who previously accepted the board feed.
+    if (preview && source.previewDeviceId) desired.set(source.previewDeviceId,{participant:preview,preview:true});
+  }
+  for(const [id,source] of session.activeSources) {
+    if(desired.has(id))continue;
+    deactivateSource(session,source);session.activeSources.delete(id);
+  }
+  for(const [id,{participant,preview}] of desired) {
+    let source=session.activeSources.get(id);
+    if(!source){source={deviceId:id,sourcePeerId:null,sourceEpoch:null,socket:null};session.activeSources.set(id,source);}
+    syncSource(session,source,participant,preview);
   }
 
   const admitted = spectators.slice(0, MEDIA_VIEWERS_PER_ROOM);
@@ -315,10 +342,10 @@ function planFor(session: MatchMediaSession): { participants: Participant[]; pai
     for (let j = i + 1; j < users.length; j++) pair(users[i], users[j]);
   }
   for (const device of devices) {
-    for (const user of users) if (user.slotId !== device.slotId) pair(device, user);
+    for (const user of users) if (!device.ownerOnly && user.slotId !== device.slotId) pair(device, user);
   }
   for (const spectator of admitted) for (const user of users) pair(spectator, user);
-  for (const spectator of admitted) for (const device of devices) pair(spectator, device);
+  for (const spectator of admitted) for (const device of devices) if(!device.ownerOnly)pair(spectator, device);
 
   return { participants: [...users, ...admitted, ...devices], pairs };
 }
@@ -337,8 +364,9 @@ function boardDevices(
   session: MatchMediaSession,
   slotId: string,
   source: SourceSlot,
-): { members: Participant[]; nominee?: Participant } {
+): { members: Participant[]; nominee?: Participant; preview?: Participant } {
   const views = source.sharedBy ? devicesForSession(source.sharedBy) : [];
+  const previewViews=source.previewBy?devicesForSession(source.previewBy):[];
   const admit = (deviceId: string, label: string, cameraOn: boolean): Participant | undefined => {
     const ws = scorerSocket(deviceId);
     const tier = ws ? deviceTiers.get(ws) ?? 'disabled' : 'disabled';
@@ -349,8 +377,10 @@ function boardDevices(
       tier: tier as Exclude<MediaTier, 'disabled'>,
       label,
       scorerId: scorerId(session.matchId, deviceId),
+      deviceId,
       live: deviceId === source.deviceId && tier === 'video' && !session.bans.includes('boardVideo'),
       cameraOn,
+      preview: deviceId === source.previewDeviceId,
     };
   };
 
@@ -360,12 +390,20 @@ function boardDevices(
   const nominee = source.deviceId
     ? admit(source.deviceId, nomineeView?.label ?? scorerLabel(source.deviceId), nomineeView?.cameraActive ?? false)
     : undefined;
+  const previewView = previewViews.find(view=>view.deviceId===source.previewDeviceId);
+  const preview=source.previewDeviceId&&source.previewDeviceId!==source.deviceId&&previewView?.online
+    ? admit(source.previewDeviceId,previewView.label,previewView.cameraActive)
+    : source.previewDeviceId===source.deviceId?nominee:undefined;
+  if(preview){
+    const sharedView=views.find(view=>view.deviceId===preview.deviceId);
+    preview.ownerOnly=preview!==nominee&&!(sharedView?.online&&sharedView.cameraActive);
+  }
   const others = views
-    .filter((view) => view.deviceId !== source.deviceId && view.online && view.cameraActive)
+    .filter((view) => view.deviceId !== source.deviceId && view.deviceId !== source.previewDeviceId && view.online && view.cameraActive)
     .sort((a, b) => a.label.localeCompare(b.label))
     .map((view) => admit(view.deviceId, view.label, true))
     .filter((member) => member !== undefined);
-  return { members: nominee ? [nominee, ...others] : others, nominee };
+  return { members: [...(nominee?[nominee]:[]),...(preview&&preview!==nominee?[preview]:[]),...others], nominee, preview };
 }
 
 function rosterFor(self: Participant, pairs: Pairing[]): MediaPeer[] {
@@ -383,7 +421,7 @@ function rosterFor(self: Participant, pairs: Pairing[]): MediaPeer[] {
       ...(other.playerId ? { playerId: other.playerId } : {}),
       // Only the owner learns which of its scorers is which. Nobody else needs a device's name.
       ...(own && other.kind === 'device'
-        ? { scorer: other.label, scorerId: other.scorerId, live: other.live, cameraOn: other.cameraOn }
+        ? { scorer: other.label, scorerId: other.scorerId, deviceId:other.deviceId, live: other.live, cameraOn: other.cameraOn, ...(other.preview?{preview:true}:{}) }
         : {}),
       polite: self.peerId < other.peerId,
       send: !other.spectator && self.kind !== 'device',
@@ -446,7 +484,7 @@ function matchesUsingDevice(deviceId: string): string[] {
   const owner = isCameraActive(deviceId) ? ownerOf(deviceId) : null;
   const affected = new Set(owner ? matchesSharedBy(owner) : []);
   for (const session of sessions.values()) {
-    if ([...session.sources.values()].some((source) => source.deviceId === deviceId)) {
+    if ([...session.sources.values()].some((source) => (source.deviceId === deviceId || source.previewDeviceId === deviceId))) {
       affected.add(session.matchId);
     }
   }
@@ -457,7 +495,7 @@ function matchesUsingDevice(deviceId: string): string[] {
 function matchesSharedBy(sessionId: string): string[] {
   const affected: string[] = [];
   for (const session of sessions.values()) {
-    if ([...session.sources.values()].some((source) => source.sharedBy === sessionId)) {
+    if ([...session.sources.values()].some((source) => (source.sharedBy === sessionId || source.previewBy === sessionId))) {
       affected.push(session.matchId);
     }
   }
@@ -550,9 +588,10 @@ export function handleMediaLeave(ws: WebSocket): void {
   join.tier = 'disabled';
   if (join.slotId) {
     const source = session.sources.get(join.slotId)!;
-    deactivateSource(session, source);
     source.deviceId = null;
+    source.previewDeviceId = null;
     source.sharedBy = null;
+    source.previewBy = null;
   }
   removeBinding(ws);
   publishSession(session.matchId);
@@ -563,10 +602,8 @@ export function withdrawMediaDevice(deviceId: string): void {
   for (const session of sessions.values()) {
     let changed = false;
     for (const source of session.sources.values()) {
-      if (source.deviceId !== deviceId) continue;
-      deactivateSource(session, source);
-      source.deviceId = null;
-      changed = true;
+      if (source.deviceId === deviceId) {source.deviceId = null;changed = true;}
+      if (source.previewDeviceId === deviceId) {source.previewDeviceId = null;source.previewBy=null;changed = true;}
     }
     if (changed) publishSession(session.matchId);
   }
@@ -582,12 +619,12 @@ export function revalidateMediaDeviceOwner(deviceId: string, newOwnerSessionId: 
     if (!match) continue;
     let changed = false;
     for (const [slotId, source] of session.sources) {
-      if (source.deviceId !== deviceId) continue;
+      if (source.deviceId !== deviceId && source.previewDeviceId !== deviceId) continue;
       const stillOwnsSlot =
         match.players.find((player) => player.id === slotId)?.sessionId === newOwnerSessionId;
       if (stillOwnsSlot) continue;
-      deactivateSource(session, source);
-      source.deviceId = null;
+      if(source.deviceId===deviceId)source.deviceId=null;
+      if(source.previewDeviceId===deviceId){source.previewDeviceId=null;source.previewBy=null;}
       changed = true;
     }
     if (changed) publishSession(session.matchId);
@@ -606,14 +643,15 @@ export function handleMediaJoin(ws: WebSocket, msg: any): void {
   const slotId = slotForFrontend(match, client);
   if (!client.isSpectator && !slotId) return;
   if (slotId) session.declarations.add(slotId);
-  frontendJoins.set(ws, { matchId: match.id, tier, slotId, spectator: client.isSpectator });
+  frontendJoins.set(ws, { matchId: match.id, sessionId:client.sessionId, tier, slotId, spectator: client.isSpectator });
   if (tier === 'disabled') removeBinding(ws);
   else ensureBinding(ws, session);
 
   if (slotId) {
     const source = session.sources.get(slotId)!;
-    source.sharedBy = tier === 'disabled' ? null : client.sessionId;
-    const requested = tier === 'disabled' ? null : msg.boardCamera;
+    const sharing=tier!=='disabled'&&(msg.shareMedia===undefined||msg.shareMedia===true);
+    source.sharedBy = sharing ? client.sessionId : null;
+    const requested = sharing ? msg.boardCamera : null;
     // The current source was already validated for this immutable participant slot. A replacement
     // frontend may re-declare that exact choice before activate_devices has moved the transient
     // claim to its new session id; clearing it in that window would stop an otherwise healthy
@@ -623,10 +661,10 @@ export function handleMediaJoin(ws: WebSocket, msg: any): void {
       && (source.deviceId === requested || ownerOf(requested) === client.sessionId)
       ? requested
       : null;
-    if (source.deviceId !== valid) {
-      deactivateSource(session, source);
-      source.deviceId = valid;
-    }
+    source.deviceId = valid;
+    const preview=tier==='disabled'?null:msg.previewCamera;
+    source.previewDeviceId=typeof preview==='string'&&ownerOf(preview)===client.sessionId?preview:null;
+    source.previewBy=source.previewDeviceId?client.sessionId:null;
   }
   publishSession(match.id);
 }
