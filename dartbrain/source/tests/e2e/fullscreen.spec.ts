@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './dartbrain-fixtures';
 
 /**
  * The fullscreen toggle, on both apps.
@@ -19,6 +20,7 @@ async function isFullscreen(page: Page): Promise<boolean> {
 test.describe('full screen', () => {
   test('the frontend toggles into it and back out', async ({ page }) => {
     await page.goto('/');
+    await page.getByRole('button', { name: 'Spielen', exact: true }).click();
 
     const button = page.getByTestId('fullscreen');
     await expect(button).toBeVisible();
@@ -37,6 +39,7 @@ test.describe('full screen', () => {
     // Android's back gesture and the Escape key both leave full screen without telling anyone, and
     // a button that has to be pressed twice afterwards is worse than no button.
     await page.goto('/');
+    await page.getByRole('button', { name: 'Spielen', exact: true }).click();
     const button = page.getByTestId('fullscreen');
 
     await button.click();

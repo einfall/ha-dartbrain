@@ -38,7 +38,7 @@ export function RemoteCameraPanel({label,state,busy,error,online,feed,stream,cal
    <Text fw={700}>{label}</Text>
    <Text size="sm">{state?.cameraLabel??'Kamera wird abgefragt'}{state?.cameraResolution?' · '+state.cameraResolution:''}</Text>
    <Preview source={calibration?.active&&calibrationCanvas?calibrationCanvas:feed?.canvas} stream={stream} zoom={zoom} calibration={calibration}/>
-   <Text size="xs">Vorschau und Änderungen gelten für {label}.</Text>
+   <Text size="xs">{calibration?.active ? 'Kalibrierungs-Standbild. „Kalibrierungsbild erneuern“ nimmt ein aktuelles Bild auf.' : 'Livebild'} · {label}</Text>
    </Stack><Stack>
    <Group><Button variant="default" disabled={!online||busy} onClick={()=>onCamera(!state?.cameraActive)}>{state?.cameraActive?'Kamera beenden':'Kamera starten'}</Button>
     <Button variant="subtle" disabled={!online||busy} onClick={()=>onAction({kind:'read'})}>Aktualisieren</Button></Group>

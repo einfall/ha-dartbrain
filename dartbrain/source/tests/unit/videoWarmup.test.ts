@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   processPredictions: vi.fn(),
 }));
 vi.mock('../../src/client/vision/camera', () => ({
-  createCamera: () => mocks.camera, listCameras: vi.fn(), preferredCamera: vi.fn(),
+  createCamera: () => mocks.camera, listCameras: vi.fn(), preferredCamera: vi.fn(), waitForFreshCameraFrame: vi.fn(async () => {}),
 }));
 vi.mock('../../src/client/vision/model', () => ({ loadModel: mocks.loadModel, unloadModel: vi.fn() }));
 vi.mock('../../src/client/vision/backgroundModel', () => ({ createBackgroundModel: mocks.createBackgroundModel }));
@@ -260,9 +260,11 @@ describe('camera still warm-up', () => {
   it('finishes an old interpreter read before replacing it for another model', async () => {
     const gate = deferred();
     const events: string[] = [];
+    let reading = false;
     mocks.loadModel.mockImplementation(async (url: string) => {
       events.push(url);
       return { run: async () => {
+        reading = true;
         await gate.promise;
         events.push('read finished');
         return { outputs: [[], []], preprocessMode: 'test' };
@@ -271,6 +273,7 @@ describe('camera still warm-up', () => {
     const { runtime } = harness();
     await runtime.start('usb');
     const read = runtime.infer();
+    await vi.waitFor(() => expect(reading).toBe(true));
     await runtime.stop();
     runtime.setModel('s_1280');
     const restart = runtime.start('usb');

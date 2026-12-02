@@ -190,3 +190,37 @@ test('keeps an offline selected camera identified and never applies its controls
   await closeSettings(usb);
  }finally{await phone.context.close();}
 });
+
+
+test('recovers a paused inference video, verifies the empty board and refreshes the calibration still',async({page,context},info)=>{
+ test.setTimeout(120000);
+ await startUsbMatch(page,context);
+ await selectCamera(page,USB_LABEL);
+ const source=page.getByTestId('ipad-camera-preview');
+ await showScene(page,'darts');
+ await expect(page.getByRole('button',{name:/Wurf 3 korrigieren:/})).toBeVisible({timeout:30000});
+ await page.getByRole('button',{name:'Weiter',exact:true}).click();
+ await expect(page.locator('[data-waiting="true"]')).toBeVisible();
+ await source.evaluate((v:HTMLVideoElement)=>v.pause());
+ await showScene(page,'empty');
+ await expect.poll(()=>source.evaluate((v:HTMLVideoElement)=>v.paused)).toBe(false);
+ await expect(page.locator('[data-waiting="true"]')).toHaveCount(0,{timeout:15000});
+ const slots=await page.locator('[data-visit-slot]').allTextContents();
+ const dialog=await openSettings(page,USB_LABEL);
+ await dialog.getByRole('button',{name:'Kalibrierung starten',exact:true}).click();
+ await expect(dialog.getByText(/Kalibrierungs-Standbild/)).toBeVisible();
+ const pixels=()=>dialog.getByTestId('camera-settings-preview').locator('canvas').evaluate((c:HTMLCanvasElement)=>c.toDataURL());
+ const empty=await pixels();
+ await showScene(page,'darts');
+ await dialog.getByRole('button',{name:'Kalibrierungsbild erneuern',exact:true}).click();
+ await expect.poll(pixels).not.toBe(empty);
+ const darts=await pixels();
+ await source.evaluate((v:HTMLVideoElement)=>v.pause());
+ await showScene(page,'empty');
+ await dialog.getByRole('button',{name:'Kalibrierungsbild erneuern',exact:true}).click();
+ await expect.poll(pixels).not.toBe(darts);
+ expect(await page.locator('[data-visit-slot]').allTextContents()).toEqual(slots);
+ await dialog.screenshot({path:info.outputPath('fresh-calibration-still.png')});
+ await dialog.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
+ await closeSettings(dialog);
+});

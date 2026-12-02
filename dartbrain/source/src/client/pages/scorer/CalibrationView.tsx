@@ -5,6 +5,7 @@ import { sliderValueToLensK1 } from '../../../shared/vision/lensDistortion';
 import type { Keypoint } from '../../../shared/vision/types';
 import type { useVisionRuntime } from '../../hooks/useVisionRuntime';
 import { Slider } from './Slider';
+import { freshCalibrationFrame } from '../../hooks/useRemoteCameraRuntime';
 import { AppCard } from '../../components/AppCard';
 import { SquareViewport } from './SquareCameraViewport';
 
@@ -64,17 +65,18 @@ export function CalibrationView({ vision, onClose, language, allowSupportedFit }
       return;
     }
     setMessage(german ? 'Bild wird aufgenommen …' : 'Capturing a frame…');
-    runtime.setKeepInputFrame(true);
-    await runtime.infer();
-
-    const ctx = canvas.current?.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, STILL_SIZE, STILL_SIZE);
-    const drawn = runtime.drawInputFrame(ctx, STILL_SIZE);
-    const found = vision.frameRef.current?.keypoints ?? [];
-    setKeypoints(found);
-    setMessage(drawn ? null : (german ? 'Kein Bild vorhanden. Nimm ein neues Bild auf.' : 'No frame yet — try again.'));
+    try {
+      const frame = await freshCalibrationFrame(runtime, () => vision.frameRef.current, () => runtime.camera.active);
+      const ctx = canvas.current?.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, STILL_SIZE, STILL_SIZE);
+      if (!runtime.drawInputFrame(ctx, STILL_SIZE)) throw new Error(german ? 'Kein aktuelles Kalibrierungsbild vorhanden.' : 'No fresh calibration picture.');
+      setKeypoints(frame.keypoints);
+      setMessage(null);
+    } catch (error) {
+      setKeypoints([]);
+      setMessage(error instanceof Error ? error.message : 'Kein aktuelles Kamerabild.');
+    }
   }, [vision.runtimeRef, vision.frameRef, german]);
 
   // Motion is paused while calibrating: an inference firing underneath would replace the frame the

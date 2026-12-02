@@ -1,3 +1,9 @@
+## 1.6.1
+
+- iPad-Browser behalten beim Vollbildknopf die gesamte Spieloberfläche inline; kein Wechsel in den schwarzen nativen Videoplayer. Bei nicht verfügbarem/abgelehntem Desktop-Vollbild bleibt eine fensterfüllende Ansicht bedienbar.
+- Pausierte Kameravideos werden nach Browser-/Vollbildwechseln wieder angestoßen. Jede Erkennung und Kalibrierung benötigt ein neu geliefertes Kamerabild; ein stehen gebliebenes Video wird mit Hinweis abgewiesen, statt alte Darts oder eine vermeintlich leere Scheibe auszuwerten.
+- Kalibrierungsvorschauen sind ausdrücklich als Standbild gekennzeichnet; Erneuern prüft ein frisches Bild. Videopause und Wiederanlauf werden ohne Zugangsdaten protokolliert.
+
 ## 1.6.0
 
 - Checkout startet sofort genau eine zufällig gewählte passende Treffer-/Rundenregel und daraus genau ein GIF. Runden-, Satz- und Spielereignisse wiederholen denselben Checkout-Effekt nicht beim Weitergehen.

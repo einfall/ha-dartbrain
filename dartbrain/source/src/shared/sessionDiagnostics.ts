@@ -10,11 +10,11 @@ const events = new Set([
   'vision.scan-skipped', 'vision.model-status', 'vision.error', 'vision.motion-settled',
   'vision.tip-report', 'camera.track', 'camera.stop', 'camera.model-selected',
   'camera.calibration-confirmed', 'frame.dart-still', 'frame.dart-still.error',
-  'capture.telemetry-dropped',
+  'capture.telemetry-dropped', 'video.resume-requested',
 ]);
 const fields = new Set([
   'scanId', 'reason', 'decision', 'model', 'from', 'to', 'calibrating', 'waitingForClear',
-  'hasFreshBoardFit', 'width', 'height', 'readyState', 'videoTime', 'cameraSession',
+  'hasFreshBoardFit', 'width', 'height', 'readyState', 'paused', 'videoTime', 'cameraSession',
   'boardThreshold', 'tipThreshold', 'lensCalibration', 'digitalZoom', 'located',
   'geometrySource', 'geometryConfirmed', 'failure', 'ms', 'accelerator', 'preprocessMode',
   'confidentBoardPoints', 'emptyBoardVerified', 'name', 'constraint', 'status', 'tips',

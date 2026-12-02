@@ -75,6 +75,58 @@ export function waitForCameraFrame(video: HTMLVideoElement, signal?: AbortSignal
   });
 }
 
+/** Require a newly decoded picture, not just readyState left over from a paused video. */
+export function waitForFreshCameraFrame(video: HTMLVideoElement, timeoutMs = 2000): Promise<void> {
+  const source = video.srcObject;
+  const time = video.currentTime;
+  const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
+  return new Promise((resolve, reject) => {
+    let callback: number | undefined;
+    let settled = false;
+    const ready = () => video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2;
+    const cleanup = () => { settled = true; clearTimeout(deadline); clearInterval(poll); if (callback !== undefined) video.cancelVideoFrameCallback?.(callback); };
+    const fail = (error: Error) => { cleanup(); reject(error); };
+    const done = () => { cleanup(); resolve(); };
+    const check = () => {
+      if (settled) return;
+      if (video.srcObject !== source || !source) { fail(new Error('Die Kameraverbindung hat sich geändert.')); return; }
+      if (ready() && (video.currentTime > time || frames !== undefined && (video.getVideoPlaybackQuality?.().totalVideoFrames ?? frames) > frames)) done();
+    };
+    const deadline = setTimeout(() => fail(new Error('Kein aktuelles Kamerabild. Kamera starten oder Verbindung prüfen.')), timeoutMs);
+    const poll = setInterval(check, 25);
+    if (video.requestVideoFrameCallback) {
+      const next = (_now: number, metadata: VideoFrameCallbackMetadata) => {
+        if (settled) return;
+        if (video.srcObject !== source) { check(); return; }
+        if (ready() && metadata.mediaTime > time) done();
+        else callback = video.requestVideoFrameCallback(next);
+      };
+      callback = video.requestVideoFrameCallback(next);
+    }
+    if (video.paused) void video.play().catch(() => fail(new Error('Die Kamerawiedergabe ist pausiert. Kamera erneut starten.')));
+  });
+}
+
+/** A browser fullscreen/visibility transition may pause the inference element while its mirror keeps playing. */
+function keepCameraPlaying(video: HTMLVideoElement): () => void {
+  if (typeof document === 'undefined') return () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+  const resume = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (disposed || document.hidden || !video.srcObject || !video.paused) return;
+      cameraDiagnostic('video.resume-requested', { paused: true, videoTime: video.currentTime });
+      void video.play().catch(() => { /* The next scan reports an actionable fresh-frame error. */ });
+    }, 100);
+  };
+  const events = ['pause', 'webkitendfullscreen'];
+  for (const event of events) video.addEventListener(event, resume);
+  document.addEventListener('visibilitychange', resume);
+  document.addEventListener('fullscreenchange', resume);
+  return () => { disposed = true; clearTimeout(timer); for (const event of events) video.removeEventListener(event, resume); document.removeEventListener('visibilitychange', resume); document.removeEventListener('fullscreenchange', resume); };
+}
+
 /**
  * Constraints the browser does not agree on.
  *
@@ -211,6 +263,7 @@ function requestCamera(constraints: MediaStreamConstraints, signal: AbortSignal)
 }
 
 export function createCamera({ video }: { video: HTMLVideoElement }): Camera {
+  let stopKeepingPlayback: (() => void) | undefined;
   let stream: MediaStream | null = null;
   let track: MediaStreamTrack | null = null;
   let label = '';
@@ -245,7 +298,10 @@ export function createCamera({ video }: { video: HTMLVideoElement }): Camera {
         const { width, height, frameRate, facingMode } = track?.getSettings?.() ?? {};
         return { label: label.slice(0, 80), width, height, frameRate, facingMode, muted: track?.muted };
       });
+      video.muted = true; video.playsInline = true;
+      video.setAttribute?.('webkit-playsinline', '');
       video.srcObject = stream;
+      stopKeepingPlayback = keepCameraPlaying(video);
       stopWatchingPreview = watchCameraPreview(video, track);
       // A stalled play() promise must not keep the camera controls busy indefinitely.
       void traceCameraStep('video.play', () => video.play()).catch(() => { /* The preview may still fill in. */ });
@@ -267,6 +323,7 @@ export function createCamera({ video }: { video: HTMLVideoElement }): Camera {
 
   function stop() {
     generation++;
+    stopKeepingPlayback?.(); stopKeepingPlayback = undefined;
     startup?.abort(new Error('Camera startup cancelled.'));
     startup = null;
     stopWatchingPreview?.();

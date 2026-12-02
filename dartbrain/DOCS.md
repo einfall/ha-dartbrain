@@ -259,3 +259,25 @@ Kamerageräte erhalten dadurch keinen Zugriff auf diese Sammlung. Allgemeine
 Einstellungen, Importe, Serversteuerung und Operatorrechte bleiben separat geschützt.
 Das ersetzt keine fehlende Medienfreigabe der Kamera. Originalfotos, ursprüngliche
 Vorhersagen und mitgelieferte Modelle werden durch diese Änderung nicht ersetzt.
+
+
+## Vollbild und aktuelle Kamerabilder (ab 1.6.1)
+
+Auf dem iPad nutzt der Vollbildknopf eine fensterfüllende Spielansicht und öffnet
+keinen nativen Videoplayer. Browserleisten können dabei sichtbar bleiben. Der
+Knopf beziehungsweise Escape beendet diese Ansicht; auf Desktop-Browsern bleibt
+das normale Dokument-Vollbild verfügbar. Wird es abgelehnt, greift die
+fensterfüllende Ansicht als Rückfall.
+
+Nach einer Browserpause wird die laufende Kamera-Wiedergabe wieder angestoßen.
+Jede Erkennung wartet auf ein neues Videobild. Bleibt die Quelle stehen, erscheint
+„Kein aktuelles Kamerabild“, und dieses alte Bild wird weder gewertet noch als
+leere Scheibe gemeldet. Die normalen Sicherheitsprüfungen für eine leere Scheibe
+bleiben erhalten; keine erzwungene Leerfreigabe und keine zusätzlichen Fehlwürfe.
+
+Die Kalibrierung arbeitet ausdrücklich mit einem **Standbild** der ausgewählten
+Kamera, damit Bild und grüne Linien zusammenpassen. **Kalibrierungsbild erneuern**
+fordert ein frisches Bild an. Wenn die Kamera keines liefert, wird das gemeldet;
+alte Koordinaten werden nicht als neue Messung ausgegeben. Kamera/USB-Verbindung
+prüfen und gegebenenfalls Kamera beenden/starten, falls der Browser die Wiedergabe
+nicht wieder aufnimmt. Nach dem Update DartBrain auf dem iPad neu laden.

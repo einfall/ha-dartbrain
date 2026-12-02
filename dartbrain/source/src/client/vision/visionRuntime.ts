@@ -15,7 +15,7 @@ import { createBackgroundModel } from './backgroundModel';
 import { getCenterSquareCrop, normalizeDigitalZoom } from './frame';
 import { postprocess } from './postprocess';
 import { createMotionDetector, type MotionDetector, type MotionReport } from './motion';
-import { createCamera, listCameras, preferredCamera, type Camera, type CameraChoice } from './camera';
+import { createCamera, waitForFreshCameraFrame, listCameras, preferredCamera, type Camera, type CameraChoice } from './camera';
 import { boardKeypointsAtConfidence, processPredictions, sameBoardImage, type BoardDetectionFailure, type PipelineResult } from './predictionPipeline';
 import { DEFAULT_BOARD_THRESHOLD, DEFAULT_TIP_THRESHOLD } from '../../shared/vision/constants';
 import type { TrainingFrames } from './trainingFrames';
@@ -369,11 +369,13 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     if (scanId) cameraDiagnostic('vision.scan-start', {
       scanId, reason, cameraSession: session, calibrating, waitingForClear, hasFreshBoardFit, model: modelKey,
       boardThreshold, tipThreshold, lensCalibration, digitalZoom, width: video.videoWidth, height: video.videoHeight,
-      readyState: video.readyState, videoTime: video.currentTime,
+      readyState: video.readyState, paused: video.paused, videoTime: video.currentTime,
     });
     try {
       const runner = await ensureModel();
       if (backgroundInference && session !== cameraSession) return decision('camera-changed');
+      await waitForFreshCameraFrame(video);
+      if (session !== cameraSession) return decision('camera-changed');
       const size = inputSize();
       const selectedModel = modelKey;
       const calibratedLens = lensCalibration;
