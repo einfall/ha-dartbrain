@@ -78,11 +78,13 @@ test('shows the last played date from a real completed match in profiles and sta
   await expect(page.getByRole('button', { name: 'Alice neu öffnen', exact: true }).locator('time')).toHaveAttribute('datetime', iso);
   await page.getByRole('button', { name: 'Zurück zur Startseite', exact: true }).click();
   await page.getByRole('button', { name: 'Statistiken', exact: true }).click();
-  await page.getByLabel('Spieler', { exact: true }).selectOption(created.id);
-  await expect(page.locator('.profile-statistics').getByTestId('profile-last-played').locator('time')).toHaveAttribute('datetime', iso);
+  const selectedTab = page.getByRole('tab', { name: 'Alice neu', exact: true });
+  await selectedTab.click();
+  await expect(selectedTab).toHaveAttribute('aria-selected', 'true');
+  await expect(selectedTab.getByTestId('profile-last-played').locator('time')).toHaveAttribute('datetime', iso);
   await page.reload();
-  await page.getByLabel('Spieler', { exact: true }).selectOption(created.id);
-  await expect(page.locator('.profile-statistics').getByTestId('profile-last-played').locator('time')).toHaveAttribute('datetime', iso);
+  await selectedTab.click();
+  await expect(selectedTab.getByTestId('profile-last-played').locator('time')).toHaveAttribute('datetime', iso);
   await page.screenshot({ path: testInfo.outputPath('statistics-last-played.png') });
 });
 

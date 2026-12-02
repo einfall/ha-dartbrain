@@ -439,3 +439,13 @@ wird. Älteste Log-Einträge werden bereinigt; SQLite-Seiten und laufende Transa
 können kurzfristig zusätzlichen Platz benötigen. Originalbilder, gesicherte Datensätze,
 Modelle und Spielarchive werden dadurch nicht gelöscht. Die native App-Sicherung enthält
 das lokale Diagnoseverzeichnis; der JSONL-Export eignet sich für eine gezielte Analyse.
+
+
+## Spielerauswahl in Statistiken (ab 1.5.2)
+
+Unter **Statistiken** stehen die Profile als Karten mit Avatar, Name und letztem
+Spieldatum nebeneinander. Die markierte Karte bestimmt die Statistik darunter.
+Passen nicht alle Profile nebeneinander, nach links/rechts wischen oder die
+Seitenpunkte antippen. Das Blättern allein wechselt die ausgewählte Statistik
+nicht; dazu die gewünschte Profilkarte antippen. Mit Tastatur wählen die Pfeile
+links/rechts sowie Pos1/Ende ein Profil und bringen es ins Bild.

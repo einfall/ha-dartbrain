@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ActionIcon, Alert, Button, Group, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Button, Group, Modal, Paper, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { mostRecentProfileGame, type LocalProfile, type ProfileHistory } from '../../../shared/profiles';
 import { PageHeader } from '../PageHeader';
 import { LastPlayed } from './LastPlayed';
 import { AvatarPicker, ProfileAvatar } from './AvatarPicker';
 import { ProfileStatistics } from './ProfileStatistics';
+import { ProfileStatisticsSelector } from './ProfileStatisticsSelector';
 import { ProfileNumbers } from './ProfileOverview';
 import { profileRequest, useProfileResource } from './profileApi';
 import './profileViews.css';
@@ -35,12 +36,9 @@ export function PlayerStatisticsPage() {
     <PageHeader title="Statistiken" onBack={() => navigate('/')} backLabel="Zurück zur Startseite" />
     {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result
       ? <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
-      : selected ? <>
-        <NativeSelect label="Spieler" value={selected.id} maw={360}
-          data={players.map(player => ({ value: player.id, label: player.name }))}
-          onChange={event => setSelectedId(event.currentTarget.value)} />
-        <ProfileStatistics key={selected.id} profile={selected} />
-      </> : <Text c="dimmed">Noch keine Spielerprofile angelegt.</Text>}
+      : selected ? <ProfileStatisticsSelector profiles={players} selected={selected} onSelect={setSelectedId}>
+        <ProfileStatistics key={selected.id} profile={selected} showIdentity={false} />
+      </ProfileStatisticsSelector> : <Text c="dimmed">Noch keine Spielerprofile angelegt.</Text>}
   </Stack>;
 }
 

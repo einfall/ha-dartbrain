@@ -1,3 +1,8 @@
+## 1.5.2
+
+- Statistiken: Spielerauswahl als Profilkarten mit Avatar, Name und letztem Spieldatum nebeneinander; responsive Seiten mit Wischgeste und Seitenpunkten statt Dropdown.
+- Markierte Profilkarte bestimmt die angezeigte Statistik; Tastatursteuerung mit Pfeilen, Pos1 und Ende. Profil- und Spielstatistikdialoge behalten ihren eigenen Kopf.
+
 ## 1.5.1
 
 - Restpunkte bleiben auch in kompakten Spielerkarten mit Avatar und Checkout-Hinweis sichtbar, einschließlich der Zuschaueransicht.

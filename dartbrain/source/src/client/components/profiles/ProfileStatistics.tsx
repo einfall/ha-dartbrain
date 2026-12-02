@@ -37,8 +37,8 @@ interface LiveProfile {
   standings: Standings;
 }
 
-export function ProfileStatistics({ profile, onBack, live }: {
-  profile: LocalProfile; onBack?: () => void; live?: LiveProfile;
+export function ProfileStatistics({ profile, onBack, live, showIdentity = true }: {
+  profile: LocalProfile; onBack?: () => void; live?: LiveProfile; showIdentity?: boolean;
 }) {
   const revision = live ? live.match.id + '/' + live.match.status : undefined;
   const { result, retry } = useProfileResource<ProfileHistory>(profile.id, revision);
@@ -48,7 +48,7 @@ export function ProfileStatistics({ profile, onBack, live }: {
   ) : null;
   return (
     <Stack className="profile-statistics">
-      <Group wrap="nowrap" gap="sm">
+      {showIdentity && <Group wrap="nowrap" gap="sm">
         {!live && onBack && <Button variant="subtle" size="compact-sm" aria-label="Zurück" onClick={onBack}>←</Button>}
         <ProfileAvatar avatarId={current.avatarId} name={current.name} size={48} />
         <div>
@@ -56,7 +56,7 @@ export function ProfileStatistics({ profile, onBack, live }: {
           <Text c="dimmed" size="xs">Spielerstatistik</Text>
           <LastPlayed lastPlayedAt={'data' in result ? mostRecentProfileGame(result.data.matches) : current.lastPlayedAt} />
         </div>
-      </Group>
+      </Group>}
       <StatisticsTabs profile={current} matches={'data' in result ? result.data.matches : []} live={live} archiveStatus={archiveStatus} />
       {live && onBack && <Button variant="default" onClick={onBack} style={{ alignSelf: 'flex-start' }}>Schließen</Button>}
     </Stack>
