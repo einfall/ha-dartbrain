@@ -218,3 +218,15 @@ Passen nicht alle Profile nebeneinander, nach links/rechts wischen oder die
 Seitenpunkte antippen. Das Blättern allein wechselt die ausgewählte Statistik
 nicht; dazu die gewünschte Profilkarte antippen. Mit Tastatur wählen die Pfeile
 links/rechts sowie Pos1/Ende ein Profil und bringen es ins Bild.
+
+
+## Lokale Partie im Hauptmenü beenden (ab 1.5.3)
+
+Neben **Spiel fortsetzen** und **Spiel beobachten** steht **Spiel beenden**.
+Der Dialog nennt die Mitspieler der gewählten Partie. **Abbrechen** schließt ihn
+ohne Änderung. **Ja, Spiel beenden** bricht nur diese Partie für alle Mitspieler
+ab; es gibt dafür keinen Sieg und keine Niederlage. Gespeicherte Bilder und Logs
+bleiben erhalten. Die Partie ist danach nicht mehr fortsetzbar. Auch eine auf
+einer anderen Anzeige laufende lokale Partie kann über die freigegebene
+DartBrain-Oberfläche beendet werden; eine Zuschauerverbindung allein verleiht
+keine Berechtigung zum Abbruch.

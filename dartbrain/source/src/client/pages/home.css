@@ -80,3 +80,7 @@
   .home-actions .home-action > span:nth-child(2) { font-size: 1.0625rem; }
   .home-actions .home-action__icon svg { width: 34px; height: 34px; }
 }
+
+
+.home-watch-actions { flex: 1 1 20rem; min-width: 0; justify-content: flex-end; }
+.home-watch-actions > * { flex: 1 1 10rem; }

@@ -29,12 +29,12 @@ export function recoverLocalMatches(matches: Map<string, MatchState>): void {
 
 export function checkpointLocalMatch(
   match: MatchState,
-  { predecessor = predecessors.get(match.id), departingSession }: { predecessor?: string; departingSession?: string } = {},
+  { predecessor = predecessors.get(match.id), departingSession, revokeAllSeats = false }: { predecessor?: string; departingSession?: string; revokeAllSeats?: boolean } = {},
 ): void {
   if (!match.localMatch || !predecessor) return;
   db?.prepare(`INSERT INTO local_matches(id, predecessor, state, seats) VALUES (?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET state = excluded.state, seats = excluded.seats`)
-    .run(match.id, predecessor, JSON.stringify(match), JSON.stringify(snapshotSeats(match.id).filter(([, seat]) => seat.sessionId !== departingSession)));
+    .run(match.id, predecessor, JSON.stringify(match), JSON.stringify(revokeAllSeats ? [] : snapshotSeats(match.id).filter(([, seat]) => seat.sessionId !== departingSession)));
   predecessors.set(match.id, predecessor);
 }
 

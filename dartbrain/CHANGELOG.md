@@ -1,3 +1,8 @@
+## 1.5.3
+
+- Hauptmenü: Spiel beenden neben Fortsetzen/Beobachten, auch für laufende lokale Partien anderer Anzeigen, mit benanntem Bestätigungsdialog.
+- Bestätigter Abbruch beendet nur die gewählte Partie ohne Sieg/Niederlage, entfernt Fortsetzen-Zugänge und stoppt deren Wertung; vorhandene Bilder und Diagnoseprotokolle bleiben erhalten.
+
 ## 1.5.2
 
 - Statistiken: Spielerauswahl als Profilkarten mit Avatar, Name und letztem Spieldatum nebeneinander; responsive Seiten mit Wischgeste und Seitenpunkten statt Dropdown.

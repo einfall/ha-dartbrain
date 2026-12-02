@@ -24,7 +24,8 @@ import { myinstantsAudioUrl, searchMyinstants } from './myinstants';
 import { previewOnlineSound } from './onlineSoundPreview';
 import { searchVoicy, voicyAudioUrl } from './voicy';
 import { readGiphyEmbed } from './giphyEmbed';
-import { watchableMatches } from './watchableMatches';
+import { unavailableLocalResumeIds, watchableMatches } from './watchableMatches';
+import { endLocalMatchFromHome } from './wsHandler';
 import { cleanUnusedEffects, readEffects, saveEffects } from './effectSettings';
 import { initializeMqtt, mqttBoardKey, mqttSettingsRevision, readMqttSettings, saveMqttSettings, testMqttSettings } from './mqtt';
 import { allClients, send } from './connections';
@@ -155,7 +156,12 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     }
     if (path === '/watchable-matches' && req.method === 'GET') {
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
-      json(res, 200, { matches: watchableMatches() });
+      const requested = url.searchParams.get('resumeIds');
+      const resumeIds = requested ? requested.split(',') : [];
+      if (resumeIds.length > 100 || resumeIds.some(id => !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))) {
+        throw new InputError('Ungültige Liste gespeicherter Spielsessions.');
+      }
+      json(res, 200, { matches: watchableMatches(), unavailableResumeIds: unavailableLocalResumeIds(resumeIds) });
       return true;
     }
     const profileRoute = /^\/profiles(?:\/([^/]+))?$/.exec(path);
@@ -185,6 +191,17 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     }
     if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
       throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
+    }
+    const endLocalRoute = /^\/local-matches\/([^/]+)\/end$/.exec(path);
+    if (endLocalRoute) {
+      if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
+      if (req.method !== 'POST') throw new InputError('Methode zum Beenden der Partie nicht unterstützt.', 405);
+      const matchId = endLocalRoute[1];
+      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(matchId)) throw new InputError('Ungültige Spielsession.');
+      const input = await readJson(req, 1024) as { confirm?: unknown } | null;
+      if (!input || input.confirm !== true) throw new InputError('Das Beenden der Partie muss bestätigt werden.');
+      json(res, 200, endLocalMatchFromHome(matchId));
+      return true;
     }
     if (await handleSessionLogApi(req, res, path, url, refreshTrainingScorers)) return true;
     if(await handleCollectionApi(req,res,path,url))return true;

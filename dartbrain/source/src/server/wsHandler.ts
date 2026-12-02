@@ -1,4 +1,5 @@
-import { logSessionEvent } from './sessionLog';
+import { logMatchMutation, logSessionEvent } from './sessionLog';
+import { InputError } from './effectAssets';
 // The gameplay half of the socket layer: lobbies, matches, spectating, re-matches, and the routing
 // that every message arrives through.
 //
@@ -45,7 +46,7 @@ import {
   finishMediaForMatch,
 } from './media';
 import { dropScoringSessions } from './scoring/store';
-import { grantSeat, heldSeat, holdsSeat, redeemSeat, revokeSeat, seatForToken, seatedPlayerIds, updateSeat, type Seat } from './seats';
+import { dropSeats, grantSeat, heldSeat, holdsSeat, redeemSeat, revokeSeat, seatForToken, seatedPlayerIds, updateSeat, type Seat } from './seats';
 import { allModes, describeMode, getMode } from './modes/types';
 import { canAddRoom } from './capacity';
 import { SUMMARY_TTL_MS, setLifecycleHandlers, touch, type LifecycleHandlers } from './lifecycle';
@@ -1222,23 +1223,54 @@ function leaveMatch(_ws: WebSocket, client: Client): void {
 }
 
 /** Commit the state and any seat revocation together before changing the live room. */
-function commitRoomChange(match: MatchState, next: MatchState, departingSession?: string): void {
-  checkpointLocalMatch(next, { departingSession });
+function commitRoomChange(match: MatchState, next: MatchState, departingSession?: string, revokeAllSeats = false): void {
+  checkpointLocalMatch(next, { departingSession, revokeAllSeats });
   Object.assign(match, next);
-  if (departingSession) revokeSeat(match.id, departingSession);
+  if (revokeAllSeats) dropSeats(match.id);
+  else if (departingSession) revokeSeat(match.id, departingSession);
 }
 
 /** Departure and idle cancellation settle the match through the same summary and archive path. */
-function endMatch(match: MatchState, winnerId: string | null, next = { ...match }, departingSession?: string): void {
+function endMatch(match: MatchState, winnerId: string | null, next = { ...match }, departingSession?: string, revokeAllSeats = false): void {
   next.status = 'finished';
   next.winnerId = winnerId;
   next.finishedAt = Date.now();
   touch(next, SUMMARY_TTL_MS);
-  commitRoomChange(match, next, departingSession);
+  commitRoomChange(match, next, departingSession, revokeAllSeats);
   archiveApiMatch(match);
   archivePlayerResults(match);
   dropScoringSessions(match.id);
   finishMediaForMatch(match.id);
+}
+
+/**
+ * A trusted operator explicitly ends one household game from Home, without taking its seat.
+ * Persist the cancellation and empty credentials together before changing any live room state.
+ * Already requested training uploads retain their original game/session association and may finish.
+ */
+export function endLocalMatchFromHome(matchId: string): { ended: true; matchId: string } {
+  const match = getMatch(matchId);
+  if (!match) throw new InputError('Diese Partie ist nicht mehr verfügbar.', 404);
+  if (!match.localMatch || match.apiManaged) throw new InputError('Nur lokale Partien können hier beendet werden.', 409);
+  if (match.status !== 'in_progress') {
+    // Retrying the same confirmed cancellation after a lost response must not apply it twice.
+    if (match.winnerId === null && match.players.every(player => match.departed.includes(player.id))) {
+      return { ended: true, matchId };
+    }
+    throw new InputError('Diese Partie ist bereits abgeschlossen.', 409);
+  }
+  const devices = devicesScoringInto(matchId);
+  const before = { ...match };
+  const next = { ...match,
+    departed: match.players.map(player => player.id),
+    rematchVotes: Object.fromEntries(match.players.map(player => [player.id, 'declined' as const])),
+  };
+  endMatch(match, null, next, undefined, true);
+  logMatchMutation(before, match, 'home-confirmed');
+  logSessionEvent(matchId, 'match.ended-from-home', 'game', { reason: 'home-confirmed', winnerId: null });
+  broadcastToMatch(matchId, matchMessage('match_finished', match));
+  publishScorerStateFor(devices);
+  return { ended: true, matchId };
 }
 
 function leaveLobby(ws: WebSocket, client: Client): void {

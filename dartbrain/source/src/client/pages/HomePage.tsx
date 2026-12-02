@@ -1,11 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Alert, Button, Container, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
+import { Alert, Button, Container, Group, Modal, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { DartBrainSettings } from '../components/dartbrain/DartBrainSettings';
 import { CameraIcon, DartboardIcon, PlayersIcon, SettingsIcon, StatisticsIcon } from '../components/AppIcons';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import type { BoardCameraState, IpadCameraAction } from '../components/IpadCameraPanel';
 import type { RecentLocalMatch } from '../../shared/recentMatch';
-import { savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
+import { forgetSavedLocalMatch, savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
 import { useWatchableMatches } from '../hooks/useWatchableMatches';
 import { ObserveGameButton } from '../components/ObserveGameButton';
 import './home.css';
@@ -35,7 +35,41 @@ export function HomePage({
   const [recent, setRecent] = useState<RecentLocalMatch | null>();
   const [recentError, setRecentError] = useState(false);
   const [, refresh] = useState(0);
-  const watchable = useWatchableMatches(connected);
+  const savedGames = savedLocalMatches();
+  const watchable = useWatchableMatches(connected, [...savedGames.map(game => game.matchId), ...(activeMatch ? [activeMatch.id] : [])]);
+  useEffect(() => {
+    for (const id of watchable.unavailableResumeIds) forgetSavedLocalMatch(id);
+  }, [watchable.unavailableResumeIds]);
+  const [endTarget, setEndTarget] = useState<{ id: string; players: string } | null>(null);
+  const [endBusy, setEndBusy] = useState(false);
+  const [endError, setEndError] = useState('');
+  const [endedIds, setEndedIds] = useState<Set<string>>(() => new Set());
+  function askToEnd(game: { id: string; players: string }) {
+    setEndError('');
+    setEndTarget(game);
+  }
+  async function endGame() {
+    if (!endTarget || endBusy || !connected) return;
+    const target = endTarget;
+    setEndBusy(true);
+    setEndError('');
+    try {
+      const response = await fetch('/api/dartbrain/local-matches/' + encodeURIComponent(target.id) + '/end', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }), signal: AbortSignal.timeout(10_000),
+      });
+      const result = await response.json().catch(() => null) as { ended?: boolean; matchId?: string; error?: string } | null;
+      if (!response.ok) throw new Error(typeof result?.error === 'string' ? result.error : 'Das Spiel konnte nicht beendet werden.');
+      if (result?.ended !== true || result.matchId !== target.id) throw new Error('Das Beenden wurde nicht bestätigt. Bitte erneut prüfen.');
+      forgetSavedLocalMatch(target.id);
+      setEndedIds(ids => new Set(ids).add(target.id));
+      setEndTarget(null);
+      refresh(value => value + 1);
+    } catch (failure) {
+      setEndError(failure instanceof Error && !['TimeoutError', 'AbortError', 'TypeError'].includes(failure.name)
+        ? failure.message : 'Das Beenden konnte nicht bestätigt werden. Bitte den Spielstatus prüfen und erneut versuchen.');
+    } finally { setEndBusy(false); }
+  }
   useEffect(() => {
     const onStorage = () => refresh(value => value + 1);
     window.addEventListener('storage', onStorage);
@@ -55,13 +89,14 @@ export function HomePage({
       .catch(() => { if (!request.signal.aborted) setRecentError(true); });
     return () => request.abort();
   }, [connected]);
-  const resumable = savedLocalMatches().filter(saved => saved.matchId !== activeMatch?.id).map(saved => ({
+  const resumable = savedGames.filter(saved => saved.matchId !== activeMatch?.id).map(saved => ({
     id: saved.matchId,
     players: saved.players,
     resume: () => onResumeLocalMatch(saved),
   }));
   if (activeMatch) resumable.unshift(activeMatch);
-  const discoverable = watchable.matches.filter(match => !resumable.some(saved => saved.id === match.id));
+  const visibleResumable = resumable.filter(game => !endedIds.has(game.id) && !watchable.unavailableResumeIds.includes(game.id));
+  const discoverable = watchable.matches.filter(match => !endedIds.has(match.id) && !resumable.some(saved => saved.id === match.id));
 
   return (
     <Container size={1240} className="home-page" py={{ base: 'lg', sm: 'xl' }}>
@@ -70,23 +105,29 @@ export function HomePage({
         {error && !notice && <Alert color="red" role="alert">{error}</Alert>}
         <div className="home-dashboard">
           <Stack className="home-navigation" gap="sm" component="nav" aria-label="Hauptmenü">
-            {resumable.map(game => <Stack key={game.id} gap={4} className="home-resumable-session">
+            {visibleResumable.map(game => <Stack key={game.id} gap={4} className="home-resumable-session" data-testid={'home-game-' + game.id}>
               <Text fw={600} size="sm">{game.players}</Text>
               <Group className="home-session-actions" gap="sm">
                 <Button size="md" variant="light" onClick={game.resume} disabled={!connected}>Spiel fortsetzen</Button>
                 <ObserveGameButton id={game.id} available={connected && !watchable.error &&
                   watchable.matches.some(match => match.id === game.id && match.ownerOnline)} />
+                <Button size="md" variant="outline" color="red" disabled={!connected || endBusy}
+                  onClick={() => askToEnd(game)}>Spiel beenden</Button>
               </Group>
             </Stack>)}
             {discoverable.length > 0 && <Paper className="home-watch-list" withBorder p="md" radius="lg" bg="var(--dartbrain-surface)" component="section" aria-label="Laufende Spiele beobachten">
               <Stack gap="sm">
                 <Text fw={700}>Spiel beobachten</Text>
-                {discoverable.map(game => <Group key={game.id} justify="space-between" gap="sm">
+                {discoverable.map(game => <Group key={game.id} justify="space-between" gap="sm" data-testid={'home-game-' + game.id}>
                   <Stack gap={2} style={{ flex: '1 1 10rem', minWidth: 0 }}>
                     <Text fw={600} size="sm" style={{ overflowWrap: 'anywhere' }}>{game.players.join(' · ')}</Text>
                     <Text size="xs" c="dimmed">{game.ownerOnline ? 'Spielanzeige verbunden' : 'Wartet auf die Spielanzeige'}</Text>
                   </Stack>
-                  <ObserveGameButton id={game.id} available={connected && game.ownerOnline && !watchable.error} />
+                  <Group className="home-watch-actions" gap="xs">
+                    <ObserveGameButton id={game.id} available={connected && game.ownerOnline && !watchable.error} />
+                    <Button size="md" variant="outline" color="red" disabled={!connected || endBusy}
+                      onClick={() => askToEnd({ id: game.id, players: game.players.join(' · ') })}>Spiel beenden</Button>
+                  </Group>
                 </Group>)}
                 <Text size="xs" c="dimmed">Öffnet einen eigenen Zuschauertab mit Live-Spielstand und Board. Kamerabilder erscheinen bei freigegebenen Medien.</Text>
               </Stack>
@@ -117,6 +158,20 @@ export function HomePage({
         </div>
       </Stack>
       {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
+      {endTarget && <Modal opened centered title="Spiel beenden?" onClose={() => { if (!endBusy) setEndTarget(null); }}
+        closeOnEscape={!endBusy} closeOnClickOutside={!endBusy} withCloseButton={!endBusy}>
+        <Stack gap="md">
+          <Text fw={700} style={{ overflowWrap: 'anywhere' }}>{endTarget.players}</Text>
+          <Text>Diese laufende Partie wird für alle Mitspieler abgebrochen. Sie zählt für niemanden als Sieg oder Niederlage.</Text>
+          <Text size="sm" c="dimmed">Gespeicherte Bilder und Logs bleiben erhalten.</Text>
+          {endError && <Alert color="red" role="alert">{endError}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" data-autofocus disabled={endBusy} onClick={() => setEndTarget(null)}>Abbrechen</Button>
+            <Button color="red" loading={endBusy} disabled={!connected}
+              onClick={() => void endGame()}>Ja, Spiel beenden</Button>
+          </Group>
+        </Stack>
+      </Modal>}
     </Container>
   );
 }
