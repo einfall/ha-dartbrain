@@ -47,7 +47,7 @@ export interface CameraControlSnapshot {
   calibration: CameraCalibrationState|null;
 }
 export interface CameraControlRequest {type:'camera_control';deviceId:string;requestId:string;action:CameraControlAction}
-export interface CameraControlDeviceRequest {type:'camera_control_request';requestId:string;action:CameraControlAction}
+export interface CameraControlDeviceRequest {type:'camera_control_request';requestId:string;action:CameraControlAction;previewToken?:string}
 export interface CameraControlDeviceResult {type:'camera_control_result';requestId:string;state?:CameraControlSnapshot;error?:string}
 export interface CameraControlStateMessage {type:'camera_control_state';deviceId:string;label:string;requestId:string;state?:CameraControlSnapshot;error?:string}
 
@@ -77,7 +77,7 @@ export function validCameraControlSnapshot(value:unknown):value is CameraControl
   !Array.isArray(s.cameras)||s.cameras.length>32||!s.cameras.every(c=>c&&string(c.deviceId)&&string(c.label)))return false;
  if(s.previewError!==undefined&&!string(s.previewError,250))return false;
  const preview=s.previewFrame;
- if(preview!==undefined&&(!preview||!finiteRange(preview.capturedAt,1,Number.MAX_SAFE_INTEGER)||!string(preview.image,10000)||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(preview.image)))return false;
+ if(preview!==undefined&&(!preview||!finiteRange(preview.capturedAt,1,Number.MAX_SAFE_INTEGER)||!string(preview.image,10000)||!(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(preview.image)||/^\/api\/dartbrain\/camera-preview\/[a-f0-9-]{36}$/.test(preview.image))))return false;
  const settings=s.settings,caps=s.capabilities;
  if(!settings||!caps||!['s_960','s_1280'].includes(settings.model)||!finiteRange(settings.digitalZoom,1,4)||!finiteRange(settings.hardwareZoom,0,1000)||
   !finiteRange(settings.lens,-100,100)||!finiteRange(settings.boardThreshold,0,1)||!finiteRange(settings.tipThreshold,0,1)||typeof settings.periodicBoardChecks!=='boolean'||typeof settings.boardMask!=='boolean'||!finiteRange(caps.digitalZoomMax,1,4))return false;

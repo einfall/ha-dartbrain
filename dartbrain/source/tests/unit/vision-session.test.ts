@@ -461,3 +461,19 @@ describe('ScoringSession — alongside manual scoring', () => {
     expect(h.session.trackedDarts).toBe(1);
   });
 });
+
+describe('ScoringSession — verified empty at checkout confirmation', () => {
+  it.each([false,true])('preserves the two-camera empty quorum unless a new nonempty report is pending (%s)', nonempty => {
+    const h = harness({localMatch:true,settings:{startScore:40,doubleOut:true,legsToWinSet:2}});
+    h.session.setCameraActive('cam-b',true);
+    h.see('cam-a',tip(D20));h.see('cam-b',tip(D20));
+    expect(h.match.currentVisit?.locked).toBe(true);
+    h.see('cam-a');h.see('cam-b');
+    expect(h.match.currentVisit?.locked).toBe(true);
+    h.see('cam-a',...(nonempty?[tip(D20)]:[]));
+    h.manualSubmit();
+    expect(h.match.legs).toHaveLength(1);
+    expect(h.match.cameraBoardsAwaitingClear?.includes('p1')??false).toBe(nonempty);
+    h.session.stop();
+  });
+});

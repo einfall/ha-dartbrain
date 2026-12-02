@@ -74,7 +74,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    if(!active.runtime.drawInputFrame(canvas.getContext('2d')!,canvas.width))throw new Error('Die Kamera hat kein Kalibrierungsbild geliefert.');
    active.keypoints=frame.keypoints;setCalibrationCanvas(canvas);
   };
-  const handle=async(action:CameraControlAction,isCurrent:()=>boolean):Promise<CameraControlSnapshot>=>{
+  const handle=async(action:CameraControlAction,isCurrent:()=>boolean,previewToken?:string):Promise<CameraControlSnapshot>=>{
    const ensureCurrent=()=>{if(!isCurrent())throw new Error('Die Kameraverbindung hat sich geändert.');};
    ensureCurrent();
    if(calibration.current&&!matches(calibration.current))cancel();
@@ -92,6 +92,19 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
      ensureCurrent();
      if(video.srcObject!==stream||!r.camera.active)throw new Error('Die Kameraverbindung hat sich geändert.');
      const canvas=document.createElement('canvas');let image:string|undefined;
+     if(previewToken&&/^[a-f0-9-]{36}$/.test(previewToken)){
+      canvas.width=canvas.height=calibration.current?r.inputSize:Math.min(r.inputSize,960);
+      const context=canvas.getContext('2d')!;
+      if(calibration.current){if(!r.drawInputFrame(context,canvas.width))throw new Error('Das Kalibrierungsbild fehlt.');}
+      else{const crop=getCenterSquareCrop(video,r.digitalZoom);context.drawImage(video,crop.cropX,crop.cropY,crop.cropSize,crop.cropSize,0,0,canvas.width,canvas.height);}
+      const jpeg=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
+      ensureCurrent();if(!jpeg||jpeg.size>2*1024*1024)throw new Error('Das Kamerabild konnte nicht vorbereitet werden.');
+      const url='/api/dartbrain/camera-preview/'+previewToken;
+      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:jpeg,credentials:'same-origin',signal:AbortSignal.timeout(6000)});
+      ensureCurrent();if(!response.ok)throw new Error('Die private Bildübertragung ist fehlgeschlagen.');
+      bridge.setControlPreview(true);clearTimeout(previewLease);previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
+      return {...state,previewFrame:{image:url,capturedAt:Date.now()}};
+     }
      // Stay below the existing 16-KiB WebSocket limit, including calibration and names.
      for(const [size,quality] of [[256,.6],[224,.48],[192,.4],[128,.35],[96,.3]]){
       canvas.width=canvas.height=size;

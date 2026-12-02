@@ -1,3 +1,10 @@
+## 1.6.5
+
+- Private iPhone-Vorschau ohne VideoEncoder jetzt über einen geschützten JPEG-Bildweg mit bis zu 960 px für das Board und der Modellauflösung für die Kalibrierung. Einmalige, kurzlebige Upload-Freigaben; Abruf nur durch die weiterhin zugeordnete Spielanzeige. Keine größeren WebSocket-Nachrichten und keine dauerhafte Bildspeicherung.
+- Ausgewählte Handykameras erscheinen auch ohne WebRTC-Stream im Board. Unterbrochene/veraltete Bilder werden als wartend angezeigt statt unbemerkt auf die Scheibengrafik umzuschalten. Funktionierende Videostreams bleiben bevorzugt.
+- Bust und Checkout haben Vorrang vor Feld-, Double-, Triple- und anderen Rundenregeln. Bust startet sofort beim entscheidenden Wurf und wird bei Weiter nicht wiederholt; je Ereignis weiterhin nur ein zufällig ausgewähltes GIF.
+- Beim Rundenwechsel bleibt eine von allen Kameras bestätigte leere Scheibe freigegeben, auch wenn bereits das nächste leere Berichtsfenster begonnen hat. Neue Nichtleermeldungen sperren weiterhin; keine Kamera wird aus der Leerprüfung ausgeschlossen.
+
 ## 1.6.4
 
 - Externe Handykameras erhalten den Leerprüfzustand ihres eigenen Boards und prüfen nach Weiter erneut, auch ohne Bewegung oder aktivierte regelmäßige Scheibenprüfung. Frische Nichtleermeldungen widerrufen ältere Leermeldungen; alle aktiven Kameras bleiben erforderlich.

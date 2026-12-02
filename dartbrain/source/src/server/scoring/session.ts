@@ -108,7 +108,7 @@ export class ScoringSession {
 
   /** Drop any partly collected report from the old turn before passing the board on. */
   afterManualSubmit(previous: MatchState, next: MatchState): MatchState {
-    const alreadyEmpty = !this.windows.pending && this.allEmpty()
+    const alreadyEmpty = !this.windows.hasNonEmptyPending && this.allEmpty()
       && (!previous.currentVisit || previous.currentVisit.confirmCameraMisses || Boolean(pendingCheckout(previous)));
     this.windows.stop();
     if (alreadyEmpty) return next;

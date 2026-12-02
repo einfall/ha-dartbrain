@@ -5,6 +5,7 @@ import type { VideoFeedId } from '../../shared/media';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import type { BoardGeometry } from '../../shared/vision/feedGeometry';
 import { Dartboard } from './Dartboard';
+import { RemoteBoardImage, type RemoteBoardPreview } from './RemoteBoardImage';
 import { LiveBoardFeed } from './LiveBoardFeed';
 import { VideoFeedControls } from './VideoFeedControls';
 import { BoardCalibrationOverlay, type BoardCalibrationConfirmation } from './BoardCalibrationOverlay';
@@ -24,6 +25,9 @@ interface VirtualBoardProps {
   liveBoard?: LiveBoardView | null;
   localStream?: MediaStream | null;
   localZoom?: number;
+  remotePreview?: RemoteBoardPreview;
+  cameraLabel?: string;
+  cameraPending?: boolean;
   calibrationConfirmation?: BoardCalibrationConfirmation;
   /** This browser's own choice to see a remote board square-on. Nothing is sent or asked for it. */
   straightenVideo?: boolean;
@@ -42,6 +46,7 @@ export function VirtualBoard({
   liveBoard,
   localStream,
   localZoom,
+  remotePreview, cameraLabel, cameraPending,
   calibrationConfirmation,
   straightenVideo = false,
   videoOffers = [],
@@ -51,15 +56,15 @@ export function VirtualBoard({
 }: VirtualBoardProps) {
   return (
     <Box className="frontend-board-area">
-      <Dartboard darts={darts} onDartClick={onAddDart} disabled={disabled || !!localStream || darts.length >= dartsPerVisit}>
-        {localStream ? <LocalBoardVideo stream={localStream} zoom={localZoom} calibrationConfirmation={calibrationConfirmation} /> : liveBoard && (
+      <Dartboard darts={darts} onDartClick={onAddDart} disabled={disabled || !!localStream || !!liveBoard || !!cameraPending || darts.length >= dartsPerVisit}>
+        {localStream ? <LocalBoardVideo stream={localStream} zoom={localZoom} calibrationConfirmation={calibrationConfirmation} /> : liveBoard ? (
           <LiveBoardFeed
             source={liveBoard.canvas}
             label={liveBoard.label}
             restingGeometry={liveBoard.restingGeometry}
             straighten={straightenVideo}
           />
-        )}
+        ) : cameraPending ? <RemoteBoardImage frame={remotePreview} label={cameraLabel} /> : null}
         {effectHost && <div ref={effectHost} />}
         <VideoFeedControls feeds={videoOffers} onAccept={onAcceptVideo} onDecline={onDeclineVideo} />
       </Dartboard>

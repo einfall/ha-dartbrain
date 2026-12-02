@@ -4,6 +4,7 @@ import type { MatchState, ScoreResult } from './types';
 export interface DartHitEvent extends ScoreResult {
   event_type: 'dart_hit';
   checkout?: true;
+  bust?: true;
   match_id: string;
   player_id: string;
   dart_id: string;

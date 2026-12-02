@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { dartbrainDataDir, initializeOperatorKey, loadCameraDebugKey, validOperatorKey } from './dartbrainStorage';
 import { boardBinding, MAX_BACKUP_BYTES } from '../shared/backup';
 import { applyBackup, backupCatalog, exportSelectedManifest, exportBackup, exportManifest, finishBackupImport, previewBackup } from './backup';
+import { handleCameraPreview } from './cameraPreview';
 import { handleTrainingFrame } from './trainingApi';
 import {handleCollectionApi} from './trainingCollectionApi';
 import {onCollectionChanged,migrateOriginalArchive} from './trainingCollection';
@@ -136,6 +137,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
   try {
     const url = new URL(requestUrl, 'http://localhost');
     const path = url.pathname.slice(legacyProfile ? '/api/dartcounter'.length : prefix.length);
+    if (await handleCameraPreview(req, res, path)) return true;
     if (path === '/camera-debug') {
       await logCameraDiagnostic(req, res);
       return true;

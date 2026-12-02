@@ -1,7 +1,7 @@
 import type { CameraControlAction,CameraControlDeviceRequest,CameraControlDeviceResult,CameraControlSnapshot } from '../../shared/cameraControl';
 
 export class CameraRemoteBridge {
- private handler:((action:CameraControlAction,isCurrent:()=>boolean)=>Promise<CameraControlSnapshot>)|null=null;
+ private handler:((action:CameraControlAction,isCurrent:()=>boolean,previewToken?:string)=>Promise<CameraControlSnapshot>)|null=null;
  private previewSetter:((active:boolean)=>void)|null=null;
  private cancel:(()=>void)|null=null;
  private queue=Promise.resolve();
@@ -9,7 +9,7 @@ export class CameraRemoteBridge {
  private mediaPreview=false;
  private controlPreview=false;
  preview=false;
- register(handler:((action:CameraControlAction,isCurrent:()=>boolean)=>Promise<CameraControlSnapshot>)|null,cancel:(()=>void)|null,previewSetter:((active:boolean)=>void)|null=null){this.handler=handler;this.cancel=cancel;this.previewSetter=previewSetter;previewSetter?.(this.preview);}
+ register(handler:((action:CameraControlAction,isCurrent:()=>boolean,previewToken?:string)=>Promise<CameraControlSnapshot>)|null,cancel:(()=>void)|null,previewSetter:((active:boolean)=>void)|null=null){this.handler=handler;this.cancel=cancel;this.previewSetter=previewSetter;previewSetter?.(this.preview);}
  private applyPreview(){const active=this.mediaPreview||this.controlPreview;if(active===this.preview)return;this.preview=active;this.previewSetter?.(active);if(!active)this.invalidate();}
  setPreview(active:boolean){this.mediaPreview=active;this.applyPreview();}
  setControlPreview(active:boolean){this.controlPreview=active;this.applyPreview();}
@@ -20,7 +20,7 @@ export class CameraRemoteBridge {
    if(generation!==this.generation)return;
    try{
     if(!this.handler)throw new Error('Die Kamera ist noch nicht bereit.');
-    const state=await this.handler(request.action,()=>generation===this.generation);
+    const state=await this.handler(request.action,()=>generation===this.generation,request.previewToken);
     if(generation===this.generation)send({type:'camera_control_result',requestId:request.requestId,state});
    }catch(error){if(generation===this.generation)send({type:'camera_control_result',requestId:request.requestId,error:error instanceof Error?error.message:'Kameraeinstellung fehlgeschlagen.'});}
   });

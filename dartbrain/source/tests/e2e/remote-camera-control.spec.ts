@@ -242,15 +242,23 @@ test('private iPhone settings work without VideoEncoder and both cameras must fr
   const dialog=await openSettings(page,'iPhone ohne Encoder',true);
   const photo=dialog.getByTestId('camera-settings-fallback');
   await expect(photo).toBeVisible({timeout:15000});
-  await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThanOrEqual(960);
   expect(await phone.page.evaluate(()=>typeof VideoEncoder)).toBe('undefined');
   await adjust(dialog,'Kamera-Zoom','ArrowRight',1.05);
   await lens(dialog,1,phone.page,page);
   await expect(photo).toBeVisible({timeout:15000});
-  await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThanOrEqual(960);
   await dialog.screenshot({path:info.outputPath('iphone-compatible-private-preview.png')});
   expect(await phone.page.evaluate(()=>(window as unknown as {__cameraBytes:number}).__cameraBytes)).toBeLessThan(16*1024);
   await closeSettings(dialog);
+  const livePhoto=page.getByTestId('remote-board-preview');
+  await expect(livePhoto).toBeVisible({timeout:15000});
+  await expect(page.locator('.match-board__recognition')).not.toContainText('Keine automatische Erkennung');
+  await expect.poll(()=>livePhoto.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThanOrEqual(960);
+  const stranger=await browser.newContext({baseURL});
+  try { const response=await stranger.request.get((await livePhoto.getAttribute('src'))!);expect(response.status()).toBe(403); }
+  finally {await stranger.close();}
+  await page.screenshot({path:info.outputPath('iphone-board-live-fallback.png')});
   // The phone's ordinary quiet-board checks stay off. Awaiting-clear must reach it via scorer_state.
   await phone.page.evaluate(()=>{const r=(window as unknown as {__scorer:{setPeriodicBoardChecks:(enabled:boolean)=>void;motion:{arm:()=>void}}}).__scorer;r.setPeriodicBoardChecks(false);r.motion.arm();});
   await selectCamera(page,'Grafik');

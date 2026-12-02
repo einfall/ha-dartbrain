@@ -3,6 +3,7 @@ import {useCameraControl} from './hooks/useCameraControl';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
 import {RemoteCameraPanel} from './components/RemoteCameraPanel';
 import { SpectateStatus } from './components/SpectateStatus';
+import type {RemoteBoardPreview} from './components/RemoteBoardImage';
 import type {CameraControlStateMessage} from '../shared/cameraControl';
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate, useParams } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback, type ReactNode } from 'react';
@@ -180,8 +181,6 @@ export function App() {
     disabled: !ipadEnabled && !connected,
   } : undefined;
   const selectedCameraId=selectedCameraKey==='local'?integrated.identity?.deviceId??null:selectedCameraKey;
-  const cameraControl=useCameraControl(send,connected,cameraControlOpen?selectedCameraId:null);
-  cameraControlHandler.current=cameraControl.handleMessage;
   const leaveWithCamera = () => { stopIpadCamera(); leaveMatch(); };
 
   const [wantsMedia, setWantsMedia] = useState(() => loadMediaEnabled());
@@ -286,6 +285,8 @@ export function App() {
   const opponentLiveFeed = selectVideoFeed(videoFeeds, currentBoardId, ownBoardId, isSpectator);
   const selectedFeed=selectedCameraKey&&selectedCameraKey!=='local'?videoFeeds.find(f=>f.own&&f.deviceId===selectedCameraKey)??null:null;
   const liveFeed=selectedCameraKey&&selectedCameraKey!=='local'?selectedFeed:opponentLiveFeed;
+  const cameraControl=useCameraControl(send,connected,cameraControlOpen||selectedCameraKey&&selectedCameraKey!=='local'&&selectedFeed?.status!=='live'?selectedCameraId:null);
+  cameraControlHandler.current=cameraControl.handleMessage;
   const pendingVideoOffer = liveVideoActive
     ? videoFeeds.find((candidate) => !candidate.own && candidate.choice === 'pending') ?? null
     : null;
@@ -437,9 +438,10 @@ export function App() {
   const cameraChoices=[...(cameraAllowed?[{id:'local',label:localCameraName,available:connected}]:[]),
     ...devices.devices.filter(d=>d.deviceId!==integrated.identity?.deviceId).map(d=>({id:d.deviceId,label:d.label,available:d.active&&d.online&&d.media==='video',reason:!d.active?'Auf diesem iPad nicht aktiv':!d.online?'Gerät offline':d.media!=='video'?'Live-Medienfreigabe am Gerät aktivieren':undefined}))];
   const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} onSelect={selectCamera} onSettings={()=>setCameraControlOpen(true)} onManage={()=>setDeviceSettingsOpen(true)}/>:undefined;
+  const remotePreview=selectedCameraKey&&selectedCameraKey!=='local'?cameraControl.values[selectedCameraKey]?.state?.previewFrame:undefined;
   const matchCamera=selectedCameraKey&&selectedCameraKey!=='local'?{
-    status:(selectedDevice?.cameraError?'error':selectedFeed?.status==='live'?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
-    stream:null,label:selectedCameraName,message:selectedDevice?.cameraError??(selectedDevice?.media!=='video'?'Die Kamera muss Live-Medien freigeben.':undefined),onSettings:()=>setCameraControlOpen(true),
+    status:(selectedDevice?.cameraError?'error':selectedFeed?.status==='live'||remotePreview&&Date.now()-remotePreview.capturedAt<5000?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
+    stream:null,label:selectedCameraName,scoring:Boolean(selectedDevice?.active&&selectedDevice.online&&selectedDevice.cameraActive),message:selectedDevice?.cameraError??(selectedDevice?.media!=='video'?'Die Kamera muss Live-Medien freigeben.':undefined),onSettings:()=>setCameraControlOpen(true),
   }:selectedCameraKey==='local'&&defaultMatchCamera?{...defaultMatchCamera,label:localCameraName,onSettings:()=>setCameraControlOpen(true)}:defaultMatchCamera;
   const cameraOptions = <CameraDeviceOptions connected={connected} pairing={devices.pairing} devices={devices.devices}
     media={media.config?.enabled ? wantsMedia : null} onMediaChange={next => setWantsMedia(saveMediaEnabled(next))}
@@ -562,6 +564,7 @@ export function App() {
           <MatchWrapper
             cameraPicker={boardCameraPicker}
             cameraSelection={selectedCameraKey}
+            remotePreview={remotePreview}
             boardCameraControl={matchCamera}
             effectHost={mountBoardEffectHost}
             connected={connected}
@@ -728,6 +731,7 @@ function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMa
 interface MatchWrapperProps {
   cameraPicker?:ReactNode;
   cameraSelection?:string|null;
+  remotePreview?: RemoteBoardPreview;
   boardCameraControl?: BoardCameraControl;
   effectHost: RefCallback<HTMLDivElement>;
   connected: boolean;
@@ -760,7 +764,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -773,6 +777,7 @@ function MatchWrapper({ cameraPicker,cameraSelection,connected, match, view, sta
           key={match.id}
           cameraPicker={cameraPicker}
           cameraSelection={cameraSelection}
+          remotePreview={remotePreview}
           boardCameraControl={boardCameraControl}
           effectHost={effectHost}
           match={match}

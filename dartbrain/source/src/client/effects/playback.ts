@@ -23,7 +23,8 @@ export function matchEffect(rules: readonly EffectRule[], label: string, points:
 
 /** A celebration chooses one matching rule; a rule with several GIFs separately chooses one visual. */
 export function gameEffect(rules: readonly EffectRule[], triggers: readonly string[], random = Math.random): EffectRule | undefined {
-  const candidates = rules.filter(rule => rule.enabled !== false && rule.match.kind === 'game' && triggers.includes(rule.match.value));
+  const priority = triggers.find(trigger => trigger === 'checkout' || trigger === 'bust');
+  const candidates = rules.filter(rule => rule.enabled !== false && rule.match.kind === 'game' && (priority ? rule.match.value === priority : triggers.includes(rule.match.value)));
   return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
 }
 

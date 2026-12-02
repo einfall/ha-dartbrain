@@ -70,6 +70,7 @@ export class ThrowWindows {
   }
 
   get pending(): boolean { return this.open !== null; }
+  get hasNonEmptyPending(): boolean { return [...(this.open?.buffer.values() ?? [])].some(report => report.tips.length > 0); }
 
   stop(): void {
     if (this.open) clearTimeout(this.open.timer);

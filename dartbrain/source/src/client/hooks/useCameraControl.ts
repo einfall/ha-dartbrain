@@ -31,7 +31,9 @@ export function useCameraControl(send:(message:object)=>void,connected:boolean,t
     if(!waiting||waiting.deviceId!==message.deviceId)return;
     clearTimeout(waiting.timer);pending.current.delete(message.requestId);
     setValues(all=>{
-      const previous=all[message.deviceId]?.state;let state=message.state??previous;
+      const previous=all[message.deviceId]?.state;
+      // Freshness belongs to arrival on this display, not a possibly skewed phone clock.
+      let state=message.state?{...message.state,...(message.state.previewFrame?{previewFrame:{...message.state.previewFrame,capturedAt:Date.now()}}:{})}:previous;
       if(state&&previous?.previewFrame&&!state.previewFrame&&!state.previewError&&
         previous.cameraDeviceId===state.cameraDeviceId&&Boolean(previous.calibration?.active)===Boolean(state.calibration?.active)&&waiting.action.kind!=='calibration_capture')state={...state,previewFrame:previous.previewFrame};
       return {...all,[message.deviceId]:{state,error:message.error,busy:false}};

@@ -1,6 +1,7 @@
-import { pendingCheckout } from './match';
+import { pendingCheckout, pendingBust } from './match';
 import { logMatchMutation, logSessionEvent, sessionLoggingEnabled } from './sessionLog';
 import { sanitizeSessionDiagnostic } from '../shared/sessionDiagnostics';
+import { registerCameraPreview } from './cameraPreview';
 import { validCameraControlAction,validCameraControlSnapshot } from '../shared/cameraControl';
 // The scoring-device half of the socket layer.
 //
@@ -330,19 +331,23 @@ export function commitScoredMatch(match: MatchState, edit?: 'correction' | 'undo
     const owner = player?.sessionId && findSessionSocket(player.sessionId);
     return owner ? getClient(owner)?.boardKey : undefined;
   };
+  const bust = pendingBust(match);
+  const alreadyBusted = previous.currentVisit?.id === match.currentVisit?.id && pendingBust(previous);
   for (const hit of addedDartHits(previous, match)) {
     if (hit.source === 'manual') cameraScoringDiagnostic('score.manual-dart', { dartId: hit.dart_id, dart: hit.dart_number, score: hit.label, points: hit.points });
-    const checkoutHit = pendingCheckout(match)?.winningDartId === hit.dart_id ? { ...hit, checkout: true as const } : hit;
+    const checkoutHit = pendingCheckout(match)?.winningDartId === hit.dart_id ? { ...hit, checkout: true as const }
+      : bust && match.currentVisit?.darts.at(-1)?.id === hit.dart_id ? { ...hit, bust: true as const } : hit;
     publishDartEvent(checkoutHit, boardKeyFor(hit.player_id));
     broadcastToMatch(match.id, { type: 'dart_hit', hit: checkoutHit });
   }
+  if (bust && !alreadyBusted && match.currentVisit) publishGameEvent(match, mqttBoard, 'bust', match.currentVisit.playerId, { leg: match.legs.length + 1, reason: 'bust' });
   const visit = finalizedVisitEvent(previous, match);
   if (visit) {
     cameraScoringDiagnostic('score.visit-finalized', () => ({ leg: visit.leg_number, visit: visit.visit_number, points: visit.total_points,
       voided: visit.voided, legFinished: visit.leg_finished, matchFinished: visit.match_finished,
       darts: visit.darts.map(dart => ({ dartId: dart.dart_id, score: dart.label, points: dart.credited_points, corrected: dart.corrected })) }));
     publishDartEvent(visit, boardKeyFor(visit.player_id));
-    if (visit.void_reason === 'bust') publishGameEvent(match, mqttBoard, 'bust', visit.player_id, { leg: visit.leg_number, reason: 'bust' });
+    if (visit.void_reason === 'bust' && !pendingBust(previous)) publishGameEvent(match, mqttBoard, 'bust', visit.player_id, { leg: visit.leg_number, reason: 'bust' });
     if (visit.leg_finished) {
       const winner = match.legs.at(-1)?.winnerId;
       if (winner) {
@@ -651,7 +656,9 @@ export function handleCameraControl(ws:WebSocket,msg:any):void{
  if([...cameraControlPending.values()].some(p=>p.owner===client.sessionId&&p.requestId===msg.requestId))return;
  if([...cameraControlPending.values()].filter(p=>p.owner===client.sessionId&&p.deviceId===msg.deviceId).length>=4){error('Die Kamera bearbeitet noch eine Anfrage.');return;}
  const id=randomUUID();cameraControlPending.set(id,{owner:client.sessionId,ownerSocket:ws,deviceId:msg.deviceId,deviceSocket:socket,requestId:msg.requestId,expires:Date.now()+15000});
- send(socket,{type:'camera_control_request',requestId:id,action:msg.action});
+ const board=client.boardKey;
+ if(msg.action.kind==='preview'&&board)registerCameraPreview(id,board,msg.deviceId,()=>ownerOf(msg.deviceId)===client.sessionId&&deviceSockets.get(msg.deviceId)===socket&&findSessionSocket(client.sessionId)===ws&&socket.readyState===socket.OPEN&&ws.readyState===ws.OPEN&&devicesForSession(client.sessionId).some(d=>d.deviceId===msg.deviceId&&d.online&&d.media!=='disabled'),()=>cameraControlPending.has(id));
+ send(socket,{type:'camera_control_request',requestId:id,action:msg.action,...(msg.action.kind==='preview'&&board?{previewToken:id}:{})});
 }
 export function handleCameraControlResult(ws:WebSocket,msg:any):void{
  pruneCameraControls();if(typeof msg.requestId!=='string')return;
@@ -661,6 +668,7 @@ export function handleCameraControlResult(ws:WebSocket,msg:any):void{
  const device=devicesForSession(p.owner).find(d=>d.deviceId===p.deviceId);if(!device)return;
  const error=typeof msg.error==='string'?msg.error.slice(0,250):undefined;
  const state=msg.state;
+ if(typeof state?.previewFrame?.image==='string'&&state.previewFrame.image.startsWith('/api/')&&state.previewFrame.image!=='/api/dartbrain/camera-preview/'+msg.requestId){send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,error:'Die Bildreferenz gehört zu einer anderen Kameraanfrage.'});return;}
  if(state!==undefined&&!validCameraControlSnapshot(state)){send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,error:'Die Kamera hat ungültige Einstellungen gemeldet.'});return;}
  send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,...(error?{error}:{}),...(state?{state}:{})});
 }

@@ -6,7 +6,7 @@ import type {VideoFeedView} from '../hooks/useVideoFeed';
 function Preview({source,stream,zoom=1,calibration,fallback}:{source?:HTMLCanvasElement|null;stream?:MediaStream|null;zoom?:number;calibration?:CameraControlSnapshot['calibration'];fallback?:CameraControlSnapshot['previewFrame']}){
  const canvas=useRef<HTMLCanvasElement>(null),video=useRef<HTMLVideoElement>(null);
  const [fresh,setFresh]=useState(false);
- useEffect(()=>{setFresh(Boolean(fallback));const timer=setTimeout(()=>setFresh(false),5000);return()=>clearTimeout(timer);},[fallback]);
+ useEffect(()=>{const remaining=fallback?Math.max(0,5000-(Date.now()-fallback.capturedAt)):0;setFresh(remaining>0);const timer=setTimeout(()=>setFresh(false),remaining);return()=>clearTimeout(timer);},[fallback]);
  useEffect(()=>{
   if(!stream||!video.current)return;const element=video.current;element.srcObject=stream;void element.play().catch(()=>{});
   return()=>{element.srcObject=null;};
@@ -40,7 +40,7 @@ export function RemoteCameraPanel({label,state,busy,error,online,feed,stream,cal
    <Stack pos={{base:'static',sm:'sticky'}} top={0} style={{alignSelf:'start'}}>
    <Text fw={700}>{label}</Text>
    <Text size="sm">{state?.cameraLabel??'Kamera wird abgefragt'}{state?.cameraResolution?' · '+state.cameraResolution:''}</Text>
-   <Preview source={calibration?.active&&calibrationCanvas?calibrationCanvas:feed?.status==='live'?feed.canvas:null} stream={stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame}/>
+   <Preview source={calibration?.active?calibrationCanvas??null:feed?.status==='live'?feed.canvas:null} stream={stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame}/>
    <Text size="xs">{calibration?.active ? 'Kalibrierungs-Standbild. „Kalibrierungsbild erneuern“ nimmt ein aktuelles Bild auf.' : state?.previewFrame&&!feed?.canvas&&!stream ? 'Private Live-Vorschau · regelmäßig aktualisiert' : 'Livebild'} · {label}</Text>
    </Stack><Stack>
    <Group><Button variant="default" disabled={!online||busy} onClick={()=>onCamera(!state?.cameraActive)}>{state?.cameraActive?'Kamera beenden':'Kamera starten'}</Button>

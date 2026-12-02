@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchEffect } from '../../src/client/effects/playback';
+import { gameEffect, matchEffect } from '../../src/client/effects/playback';
 import { validateEffects } from '../../src/server/effectSettings';
 import type { EffectRule } from '../../src/shared/dartEffects';
 
@@ -54,4 +54,15 @@ describe('per-dart effects', () => {
       expect(() => check([{ ...selection, visual: { kind: 'giphy', ids } }])).toThrow(/GIPHY-Auswahl/);
     }
   });
+});
+
+it('gives checkout and bust absolute priority and selects just one matching terminal rule', () => {
+  const checkout: EffectRule = {...field, id:'checkout', match:{kind:'game',value:'checkout'}};
+  const other: EffectRule = {...checkout,id:'checkout-2'};
+  const leg: EffectRule = {...field, id:'leg', match:{kind:'game',value:'leg_won'}};
+  const bust: EffectRule = {...field, id:'bust', match:{kind:'game',value:'bust'}};
+  expect(gameEffect([leg,checkout,other], ['checkout','leg_won'],()=>0)).toBe(checkout);
+  expect(gameEffect([leg,checkout,other], ['checkout','leg_won'],()=>.99)).toBe(other);
+  expect(gameEffect([leg], ['checkout','leg_won'])).toBeUndefined();
+  expect(gameEffect([leg,bust], ['bust','leg_won'])).toBe(bust);
 });

@@ -12,6 +12,7 @@ import type { VideoFeedId } from '../../shared/media';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
 import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitHistoryDialog';
+import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
 import { VirtualBoard } from '../components/VirtualBoard';
 import type { BoardCameraControl } from '../components/IpadCameraPanel';
 import { savePlayPreference, useEffectDisplay, usePlayPreference } from '../lib/playPreferences';
@@ -34,6 +35,7 @@ import {
 interface MatchScreenProps {
   cameraPicker?:ReactNode;
   cameraSelection?:string|null;
+  remotePreview?: RemoteBoardPreview;
   match: MatchState;
   view: ModeView;
   standings: Standings;
@@ -66,7 +68,7 @@ interface MatchScreenProps {
 const HISTORY_ROWS = 12;
 
 export function MatchScreen({
-  cameraPicker,cameraSelection,
+  cameraPicker,cameraSelection,remotePreview,
   match,
   view,
   standings,
@@ -123,7 +125,7 @@ export function MatchScreen({
     visitKey: turnKeyOf(match),
     onSubmit: onSubmitVisit,
   });
-  const liveBoard = liveFeed?.canvas ? {
+  const liveBoard = liveFeed?.status === 'live' && liveFeed.canvas ? {
     canvas: liveFeed.canvas,
     // Carried rather than read: the geometry belongs to the feed and changes with its frames, so it
     // travels as the getter the feed exposes and not as a value captured by this render.
@@ -155,7 +157,7 @@ export function MatchScreen({
       ? { kind: 'history', leg: reviewed.leg, visit: reviewed.index, matchId: match.id, slot, expected }
       : { kind: 'current', turn, slot, expected }, dart)
     : undefined;
-  const showCamera = !reviewed && cameraAvailable && (cameraSelection!==undefined?!!cameraSelection:(boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera');
+  const showCamera = !reviewed && (cameraSelection !== undefined ? !!cameraSelection : cameraAvailable && (boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera');
   const currentPoints = Number(textOf(view.visitTotal)) || 0;
   const openScoring = view.openScoring ?? (currentDarts.length ? { playerId: currentPlayer.id, points: currentPoints, darts: currentDarts.length } : undefined);
   const autoAdvance = usePlayPreference('advance');
@@ -272,6 +274,9 @@ export function MatchScreen({
             liveBoard={showCamera ? liveBoard : null}
             localStream={showCamera ? boardCameraControl?.stream : null}
             localZoom={boardCameraControl?.digitalZoom}
+            remotePreview={remotePreview}
+            cameraPending={showCamera}
+            cameraLabel={boardCameraControl?.label}
             calibrationConfirmation={boardCameraControl?.calibrationConfirmation}
             straightenVideo={straightenVideo}
             videoOffers={videoOffers}
@@ -442,8 +447,8 @@ const cameraLabels = {
 function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear }: {
   camera: BoardCameraControl; visit: CurrentVisit | null | undefined; dartsPerVisit: number; awaitingClear: boolean;
 }) {
-  const waiting = awaitingClear && Boolean(camera.stream) && camera.status !== 'error';
-  const label = waiting && camera.status === 'ready' ? cameraLabels.ready : camera.label ?? cameraLabels[camera.status];
+  const waiting = awaitingClear && Boolean(camera.stream || camera.scoring) && camera.status !== 'error';
+  const label = camera.label ?? cameraLabels[camera.status];
   const dartCount = visit?.darts.length ?? 0;
   const last = visit?.darts.at(-1);
   const recorded = last

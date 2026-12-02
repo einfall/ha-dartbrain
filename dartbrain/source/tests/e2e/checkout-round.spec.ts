@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { networkInterfaces } from 'node:os';
 import { test, operatorKey } from './dartbrain-fixtures';
-import { clickT20, clickT19, clickD12, submitVisit, setupLocalMatch } from './appHelpers';
+import { clickT20, clickT19, clickD12, clickD20, submitVisit, setupLocalMatch } from './appHelpers';
 
 const gif = Buffer.from('R0lGODlhAgACAIEAAAAA/wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAKAAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBKAABACwAAAAAAgACAIEAgAAAAAAAAAAAAAAIBgABCAQQEAA7', 'base64');
 for (let i=0;i<gif.length-7;i++) if(gif[i]===0x21&&gif[i+1]===0xf9&&gif[i+2]===4)gif.writeUInt16LE(150,i+4);
@@ -25,6 +25,7 @@ test('plays one random checkout effect immediately, then shows this round and wa
   const current=await page.request.get('/api/dartbrain/effects');
   const saved=await page.request.put('/api/dartbrain/effects',{headers:{Authorization:'Bearer '+operatorKey,'If-Match':current.headers().etag},data:{giphyApiKey:'',rules:[
     {id:'checkout',match:{kind:'game',value:'checkout'},sound:null,visual:{kind:'giphy',ids:['CheckoutA','CheckoutB']}},
+    {id:'double',match:{kind:'ring',value:'D'},sound:null,visual:{kind:'giphy',ids:['DoubleA','DoubleB']}},
     {id:'leg',match:{kind:'game',value:'leg_won'},sound:null,visual:{kind:'giphy',ids:['LegA','LegB']}},
   ]}});expect(saved.ok()).toBe(true);
   await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}});
@@ -46,7 +47,7 @@ test('plays one random checkout effect immediately, then shows this round and wa
   await win();
   // No Weiter press: the hit itself starts exactly one random rule and one selected GIF.
   await expect(effect).toBeVisible();
-  await expect(effect.locator('img').first()).toHaveAttribute('src',/(Leg|Checkout)[AB]/);
+  await expect(effect.locator('img').first()).toHaveAttribute('src',/Checkout[AB]/);
   await expect(round).toHaveCount(0);
   await expect(round).toBeVisible({timeout:15000});
   await expect(effect).toHaveCount(0);
@@ -119,4 +120,35 @@ test('creates and resumes an own collection from a non-admin LAN playing display
     await expect(page.getByRole('dialog',{name:'Bildsammlung und Modelltraining'}).getByText(/^iPad-Test ·/)).toBeVisible();
     expect((await page.request.get('/api/dartbrain/logging',{headers:{Origin:url.origin}})).status()).toBe(401);
   }finally{await context.close();}
+});
+
+test('bust preempts the double effect immediately and is not replayed on Weiter',async({page},info)=>{
+  await page.addInitScript(()=>{
+    localStorage.setItem('dartbrain.play.advance','off');
+    const state=window as unknown as {playedEffects:number};state.playedEffects=0;
+    new MutationObserver(records=>{for(const row of records)for(const node of row.addedNodes)
+      if(node instanceof HTMLElement&&node.matches('[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]'))state.playedEffects++;
+    }).observe(document,{childList:true,subtree:true});
+  });
+  await page.route('**/api/dartbrain/giphy/*',route=>{
+    const id=new URL(route.request().url()).pathname.split('/').pop();
+    return route.fulfill({json:{title:id,credit:'Fixture',url:'https://media4.giphy.com/media/'+id+'/giphy.gif'}});
+  });
+  await page.route('https://media4.giphy.com/**',route=>route.fulfill({contentType:'image/gif',headers:{'Access-Control-Allow-Origin':'*'},body:gif}));
+  const current=await page.request.get('/api/dartbrain/effects');
+  const saved=await page.request.put('/api/dartbrain/effects',{headers:{Authorization:'Bearer '+operatorKey,'If-Match':current.headers().etag},data:{giphyApiKey:'',rules:[
+    {id:'double',match:{kind:'ring',value:'D'},sound:null,visual:{kind:'giphy',ids:['DoubleA','DoubleB']}},
+    {id:'bust',match:{kind:'game',value:'bust'},sound:null,visual:{kind:'giphy',ids:['BustA','BustB']}},
+  ]}});expect(saved.ok()).toBe(true);
+  await setupLocalMatch(page,['Ben'],501);
+  for(let visit=0;visit<2;visit++){await clickT20(page);await clickT20(page);await clickT20(page);await submitVisit(page);}
+  await clickT20(page);await clickT19(page);await clickD20(page);
+  const effect=page.locator('[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]');
+  await expect(effect).toBeVisible();await expect(effect.locator('img').first()).toHaveAttribute('src',/Bust[AB]/);
+  await page.screenshot({path:info.outputPath('immediate-bust-priority.png')});
+  await expect(effect).toHaveCount(0,{timeout:10000});
+  expect(await page.evaluate(()=>(window as unknown as {playedEffects:number}).playedEffects)).toBe(1);
+  await page.getByRole('button',{name:'Weiter',exact:true}).click();
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(()=>(window as unknown as {playedEffects:number}).playedEffects)).toBe(1);
 });

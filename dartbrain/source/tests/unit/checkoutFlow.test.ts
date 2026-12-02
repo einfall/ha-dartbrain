@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeMatch, throwDart } from '../helpers';
-import { pendingCheckout, undoDartFromMatch, submitVisitToMatch, viewOf } from '../../src/server/match';
+import { pendingBust, pendingCheckout, undoDartFromMatch, submitVisitToMatch, viewOf } from '../../src/server/match';
 import { gameEffect, matchEffect, chooseEffectVisual } from '../../src/client/effects/playback';
 import type { EffectRule } from '../../src/shared/dartEffects';
 
@@ -30,9 +30,16 @@ it('chooses one random applicable game rule and one GIF while preserving hit pre
   const a: EffectRule = { id: 'a', match: { kind: 'game', value: 'checkout' }, sound: null, visual: { kind: 'giphy', ids: ['One', 'Two'] } };
   const b: EffectRule = { ...a, id: 'b', match: { kind: 'game', value: 'leg_won' } };
   expect(gameEffect([a, b], ['checkout', 'leg_won'], () => 0)).toBe(a);
-  expect(gameEffect([a, b], ['checkout', 'leg_won'], () => .99)).toBe(b);
+  expect(gameEffect([a, b], ['checkout', 'leg_won'], () => .99)).toBe(a);
   expect(chooseEffectVisual(a.visual, () => .99)).toEqual({ kind: 'giphy', id: 'Two' });
   expect(gameEffect([{ ...a, enabled: false }], ['checkout'])).toBeUndefined();
   const field: EffectRule = { ...a, match: { kind: 'field', value: 'D20' } };
   expect(matchEffect([field, { ...field, id: 'second' }], 'D20', 40, () => .99)?.id).toBe('second');
+});
+
+it('recognises bust before Weiter and removes it when corrected or undone', () => {
+  const match = throwDart(makeMatch({localMatch:true,settings:{startScore:20}}), 'p1', 'D20').match;
+  expect(pendingBust(match)).toBe(true);
+  const undone = undoDartFromMatch(match);
+  expect(undone.success && pendingBust(undone.match)).toBe(false);
 });

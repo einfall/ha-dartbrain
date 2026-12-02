@@ -355,3 +355,12 @@ export function pendingCheckout(match: MatchState): PendingCheckout | undefined 
     setFinished: standingsOf(next.match.legs, next.match.settings).setsPlayed > standingsOf(match.legs, match.settings).setsPlayed,
   };
 }
+
+/** The terminal dart is known before the visit is advanced, including camera input. */
+export function pendingBust(match: MatchState): boolean {
+  if (match.status !== 'in_progress' || match.settings.mode !== 'x01' || !match.currentVisit?.locked) return false;
+  const mode = getMode(match.settings.mode);
+  if (!mode) return false;
+  const { visit } = finalizeMatchVisit(mode, match);
+  return visit.voided && visit.voidReason === 'bust';
+}
