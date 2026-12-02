@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import './spectate.css';
 import {
   ActionIcon,
   AppShell,
@@ -180,15 +181,15 @@ export function TopBar({
           {matchHeader && <div className="top-bar__match">
             <AutoFitText component="h2" fitHeight={false} color={headlineStyle.c} fontWeight={headlineStyle.fw}
               fontFamily="var(--mantine-font-family-headings)" maximumFontSize={26} text={textOf(matchHeader.headline)} />
-            {matchHeader.spectator && <Badge className="top-bar__spectator" color="yellow">spectating</Badge>}
+            {matchHeader.spectator && <Badge className="top-bar__spectator" color="yellow" aria-label="Zuschauermodus">Beobachten</Badge>}
           </div>}
 
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
-            <CollectionStatusButton devices={devices}/>
+            {!matchHeader?.spectator && <CollectionStatusButton devices={devices}/>}
             {connection}
-            <Button className="top-bar__camera-button" variant="default" size="compact-sm"
+            {!matchHeader?.spectator && <Button className="top-bar__camera-button" variant="default" size="compact-sm"
               leftSection={<CameraIcon />} aria-label="Kameras" title="Kameras verbinden und verwalten" aria-haspopup="dialog"
-              onClick={onCameraSettings}>Kameras{scoring > 0 ? ' · ' + scoring : ''}</Button>
+              onClick={onCameraSettings}>Kameras{scoring > 0 ? ' · ' + scoring : ''}</Button>}
 
             {!home && <><FullscreenButton />
             {matchHeader?.onOpenVisitHistory && (
@@ -196,8 +197,8 @@ export function TopBar({
                 onClick={matchHeader.onOpenVisitHistory}><HistoryIcon /></ActionIcon>
             )}
 
-            <ActionIcon variant={editor.editing ? 'light' : 'default'} size="lg" aria-label="Settings" title="Einstellungen"
-              onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon></>}
+            {!matchHeader?.spectator && <ActionIcon variant={editor.editing ? 'light' : 'default'} size="lg" aria-label="Settings" title="Einstellungen"
+              onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon>}</>}
             {matchHeader && <Button className="top-bar__exit" variant="default" aria-label={matchHeader.exitLabel}
               title={matchHeader.exitLabel} disabled={!connected && !matchHeader.spectator} onClick={matchHeader.onExit}>
               <span>{matchHeader.exitLabel}</span><ExitIcon />

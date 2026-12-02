@@ -1,3 +1,4 @@
+import { logSessionEvent } from './sessionLog';
 // The gameplay half of the socket layer: lobbies, matches, spectating, re-matches, and the routing
 // that every message arrives through.
 //
@@ -81,6 +82,7 @@ import {
   handleScorerName,
   handleScorerPair,
   handleScorerTips,
+  handleScorerDiagnostic,
   handleScorerUnpair,
   handleSetDeviceCamera,
   publishScorerStateFor,
@@ -268,7 +270,9 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
 
   // Tips get their own budget. A camera on a fast phone publishes faster than a person clicks, and
   // one of the reports it would lose to the shared bucket is the empty one that ends the visit.
-  if (msg?.type === 'scorer_tips') {
+  if (msg?.type === 'scorer_diagnostic') {
+    if (!client.deviceId) return;
+  } else if (msg?.type === 'scorer_tips') {
     if (!client.deviceId || !checkTipsRateLimit(client.deviceId)) return;
   } else if (msg && MEDIA_PLANE.has(msg.type)) {
     // Its own budget, because the media plane arrives in bursts: a client joining a match announces
@@ -415,6 +419,9 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
       break;
     case 'scorer_tips':
       handleScorerTips(ws, msg);
+      break;
+    case 'scorer_diagnostic':
+      handleScorerDiagnostic(ws, msg);
       break;
     case 'media_ready':
       handleMediaReady(ws, msg);
@@ -985,7 +992,7 @@ function handleAddDart(ws: WebSocket, msg: any): void {
   const { client, match } = req;
 
   const dart = validateDartThrow(msg.dart);
-  if (!dart) { send(ws, { type: 'error', message: 'Invalid dart coordinates' }); return; }
+  if (!dart) { logSessionEvent(match.id, 'dart.rejected', 'game', { reason: 'invalid-coordinates' }); send(ws, { type: 'error', message: 'Invalid dart coordinates' }); return; }
 
   const current = match.players[match.currentPlayerIndex];
   if (!current) { send(ws, { type: 'error', message: 'No current player' }); return; }
@@ -995,7 +1002,7 @@ function handleAddDart(ws: WebSocket, msg: any): void {
   }
 
   const result = addDartToMatch(match, current.id, dart);
-  if (!result.success) { send(ws, { type: 'error', message: result.error }); return; }
+  if (!result.success) { logSessionEvent(match.id, 'dart.rejected', 'game', { reason: result.error }); send(ws, { type: 'error', message: result.error }); return; }
 
   commitScoredMatch(result.match);
 }
@@ -1036,6 +1043,7 @@ function handleCorrectDart(ws: WebSocket, msg: any): void {
     } catch { send(ws, { type: 'error', message: 'Wurf übernommen. Die Trainingsmarkierung konnte nicht gespeichert werden.' }); }
   }
   const darts = visit.darts.map((item, i) => i === index ? revised : item);
+  logSessionEvent(match.id, 'dart.corrected', 'game', { dartId: revised.id, visitId: visit.id, imageId: typeof msg.imageId === 'string' ? msg.imageId : undefined, before: { label: original.score.label, points: original.score.points, x: original.x, y: original.y }, after: { label: revised.score.label, points: revised.score.points, x: revised.x, y: revised.y }, tipConfirmed: revised.tipConfirmed === true });
   cameraScoringDiagnostic('score.dart-corrected', { dartId: revised.id, dart: index + 1, from: original.score.label,
     to: revised.score.label, x: revised.x, y: revised.y });
   commitScoredMatch({ ...result.match, currentVisit: { ...visit, darts } }, 'correction');
@@ -1060,6 +1068,7 @@ function handleSetDartSlot(ws: WebSocket, { target, dart: input }: SetDartSlotMe
   if (!replacement) { reject('Ungültiger Dartwert.'); return; }
   const result = setX01DartSlot(match, target, replacement);
   if (!result.success) { reject(result.error); return; }
+  logSessionEvent(match.id, 'dart.slot-edited', 'game', { dartId: result.dart.id, playerId, before: { label: result.original?.score.label, points: result.original?.score.points }, after: { label: result.dart.score.label, points: result.dart.score.points }, visit: target.kind === 'history' ? target.visit : match.visits.length + 1, dartNumber: target.slot + 1 });
   cameraScoringDiagnostic('score.dart-slot-edited', { kind: target.kind, dartId: result.dart.id, dart: target.slot + 1,
     from: result.original?.score.label, to: result.dart.score.label });
   try { recordTrainingCorrection(result.dart, client.boardKey); }
@@ -1084,6 +1093,7 @@ function handleUndoDart(ws: WebSocket): void {
   if (!result.success) { send(ws, { type: 'error', message: result.error }); return; }
 
   const removed = cv.darts.at(-1);
+  if (removed) logSessionEvent(match.id, 'dart.undone', 'game', { dartId: removed.id, visitId: cv.id, label: removed.score.label, points: removed.score.points });
   if (removed) cameraScoringDiagnostic('score.dart-undone', { dartId: removed.id, dart: cv.darts.length, score: removed.score.label });
   if (removed?.detection) {
     try { withdrawTrainingSample(removed.id, client.boardKey); }
@@ -1123,10 +1133,14 @@ function handleSubmitVisit(ws: WebSocket, expectedTurn?: unknown): void {
 }
 
 function handleLeaveMatch(ws: WebSocket): void {
-  const id = getClient(ws)?.matchId;
+  const client = getClient(ws);
+  const id = client?.matchId;
+  const spectator = client?.isSpectator;
   const local = id && getMatch(id)?.localMatch;
   handleClientLeave(ws);
-  if (id && local) send(ws, { type: 'local_match_left', matchId: id });
+  // A spectator can share browser localStorage with the playing tab. Its exit must not
+  // tell that browser to forget the owner's durable local-game resume entry.
+  if (id && local && !spectator) send(ws, { type: 'local_match_left', matchId: id });
 }
 
 /**

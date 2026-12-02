@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import type { ServerMessage } from '../../shared/protocol';
-import { getWsUrl, reconnectForPath } from '../lib/ws';
+import { getWsUrl, reconnectForPath, sendSocketBestEffort } from '../lib/ws';
 import { e2eEnabled } from '../lib/e2e';
 
 type MessageHandler = (msg: ServerMessage) => void;
@@ -181,7 +181,12 @@ export function useWebSocket(onMessage: MessageHandler, options: Options = {}) {
     };
   }, [connect, send, resumeSession, embeddedScorer]);
 
-  return { send, connected, generation, sessionId };
+  const sendBestEffort = useCallback((message: object): boolean => {
+    if (awaitingSeat.current) return false;
+    return sendSocketBestEffort(wsRef.current, message);
+  }, []);
+
+  return { send, sendBestEffort, connected, generation, sessionId };
 }
 
 interface SocketE2E {

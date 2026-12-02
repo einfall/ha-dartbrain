@@ -1,3 +1,4 @@
+import type { SessionDiagnosticEvent } from './sessionDiagnostics';
 import type { CameraControlRequest, CameraControlDeviceRequest, CameraControlDeviceResult, CameraControlStateMessage } from './cameraControl';
 import type { DartHitEvent } from './dartEvents';
 import type { GameEvent } from './gameEvents';
@@ -321,7 +322,10 @@ export interface MediaSignalMessage {
   description: SignalDescription;
 }
 
+export interface ScorerDiagnosticMessage { type: 'scorer_diagnostic'; scoringContextId: string; events: SessionDiagnosticEvent[] }
+
 export type ClientMessage =
+  | ScorerDiagnosticMessage
   | CameraControlRequest
   | CameraControlDeviceResult
   | CreateLobbyMessage
@@ -542,6 +546,8 @@ export interface ScorerPairedMessage {
  */
 export interface ScorerStateMessage {
   type: 'scorer_state';
+  /** Persisted session logging flag; absent on older servers. */
+  loggingEnabled?: boolean;
   status: 'unpaired' | 'waiting' | 'active';
   /**
    * Whether a match is running that this device's tips would feed — the same question the server

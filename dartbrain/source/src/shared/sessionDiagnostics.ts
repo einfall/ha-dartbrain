@@ -1,0 +1,70 @@
+/** Safe camera telemetry for session logs; never accepts credentials, URLs or image data. */
+export interface SessionDiagnosticEvent {
+  event: string;
+  sequence?: number;
+  elapsedMs?: number;
+  details?: Record<string, unknown>;
+}
+const events = new Set([
+  'vision.scan-start', 'vision.scan-result', 'vision.scan-decision', 'vision.scan-error',
+  'vision.scan-skipped', 'vision.model-status', 'vision.error', 'vision.motion-settled',
+  'vision.tip-report', 'camera.track', 'camera.stop', 'camera.model-selected',
+  'camera.calibration-confirmed', 'frame.dart-still', 'frame.dart-still.error',
+  'capture.telemetry-dropped',
+]);
+const fields = new Set([
+  'scanId', 'reason', 'decision', 'model', 'from', 'to', 'calibrating', 'waitingForClear',
+  'hasFreshBoardFit', 'width', 'height', 'readyState', 'videoTime', 'cameraSession',
+  'boardThreshold', 'tipThreshold', 'lensCalibration', 'digitalZoom', 'located',
+  'geometrySource', 'geometryConfirmed', 'failure', 'ms', 'accelerator', 'preprocessMode',
+  'confidentBoardPoints', 'emptyBoardVerified', 'name', 'constraint', 'status', 'tips',
+  'rings', 'lens', 'dart', 'dartId', 'bytes', 'scoring', 'dropped', 'quietMs', 'quietFrames',
+  'keypointsCount', 'keypointsOmitted', 'tipKeypointsCount', 'tipKeypointsOmitted', 'projectedTipsCount', 'projectedTipsOmitted',
+]);
+function finite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e12;
+}
+function vectors(value: unknown, length: number, max: number): number[][] | undefined {
+  if (!Array.isArray(value)) return;
+  return value.slice(0, max).filter((row): row is number[] =>
+    Array.isArray(row) && row.length === length && row.every(finite));
+}
+export function sanitizeSessionDiagnostic(input: unknown): SessionDiagnosticEvent | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = input as Record<string, unknown>;
+  if (typeof row.event !== 'string' || !events.has(row.event)) return null;
+  const details: Record<string, unknown> = {};
+  if (row.details && typeof row.details === 'object' && !Array.isArray(row.details)) {
+    for (const [key, value] of Object.entries(row.details)) {
+      if (key === 'message' && typeof value === 'string') {
+        details.message = value.slice(0, 400)
+          .replace(/https?:\/\/[^\s]+|data:[^\s]+|(?:Bearer\s+|(?:token|password|api[_-]?key)\s*[=:]\s*)[^\s,;]+/gi, '[redacted]')
+          .replace(/[a-z0-9+\/_-]{48,}/gi, '[redacted]').slice(0, 240);
+      } else if (fields.has(key)) {
+        if (typeof value === 'boolean' || finite(value)) details[key] = value;
+        else if (typeof value === 'string' && value.length <= 120 && !/https?:|bearer\s|data:|[?&#=]/i.test(value)) details[key] = value;
+      } else if (key === 'keypoints' || key === 'tipKeypointsAfterDedup') {
+        const points = vectors(value, 4, key === 'keypoints' ? 16 : 6);
+        if (points) {
+          details[key] = points;
+          const prefix = key === 'keypoints' ? 'keypoints' : 'tipKeypoints';
+          details[prefix + 'Count'] = (value as unknown[]).length;
+          details[prefix + 'Omitted'] = (value as unknown[]).length - points.length;
+        }
+      } else if (key === 'projectedTips' && Array.isArray(value)) {
+        details.projectedTipsCount = value.length;
+        const points = value.slice(0, 6).flatMap(point => {
+          if (!point || typeof point !== 'object') return [];
+          const { x, y, confidence } = point as Record<string, unknown>;
+          return finite(x) && finite(y) && finite(confidence) ? [{ x, y, confidence }] : [];
+        });
+        details[key] = points;
+        details.projectedTipsOmitted = value.length - points.length;
+      }
+    }
+  }
+  const event: SessionDiagnosticEvent = { event: row.event,
+    ...(finite(row.sequence) && Number.isSafeInteger(row.sequence) && row.sequence >= 0 ? { sequence: row.sequence } : {}),
+    ...(finite(row.elapsedMs) && row.elapsedMs >= 0 ? { elapsedMs: row.elapsedMs } : {}), details };
+  return new TextEncoder().encode(JSON.stringify(event)).byteLength <= 3072 ? event : { ...event, details: { dropped: 1 } };
+}

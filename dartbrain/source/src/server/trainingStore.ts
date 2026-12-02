@@ -1,3 +1,4 @@
+import { logSessionEvent } from './sessionLog';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,7 +90,7 @@ export function trainingEnabledFor(match:MatchState,boardKey:string|null|undefin
 function missing():InputError{return new InputError('Für diesen Wurf ist kein Trainingsbild verfügbar.',404);}
 function prunePending():void {
   const now=Date.now();const affected=new Map<string,string>();
-  for(const [token,item] of pending)if(item.expires<=now&&!item.uploading){pending.delete(token);affected.set(item.capture.sessionId,item.capture.board);}
+  for(const [token,item] of pending)if(item.expires<=now&&!item.uploading){logCapture(item,'image.upload-expired',{reason:'upload-timeout'});pending.delete(token);affected.set(item.capture.sessionId,item.capture.board);}
   for(const [token,until] of completed)if(until<=now)completed.delete(token);
   for(const [id,board] of affected)finishIfSettled(board,id);
   clearTimeout(expiryTimer);
@@ -102,6 +103,13 @@ export interface CaptureRequest {
   throwId:string;matchId:string|null;visitId:string|null;kind:CollectionImage['kind'];
   cameraId:string;cameraName:string;frameId:string;tipIndex:number|null;
   dartId?:string;expected?:{x:number;y:number;label:string};confidence?:number;selectedForScore?:boolean;
+}
+function logCapture(item: Pending, type: string, details: Record<string, unknown> = {}): void {
+  const capture = item.capture;
+  logSessionEvent(capture.matchId, type, 'images', { throwId: capture.throwId, dartId: capture.dartId,
+    visitId: capture.visitId, captureId: capture.imageId, collectionSessionId: capture.sessionId,
+    cameraId: capture.cameraId, cameraName: capture.cameraName, frameId: capture.frameId, role: capture.role,
+    ...details });
 }
 export function beginCollectionCapture(board:string,input:CaptureRequest):{token:string;beforeToken:string}|null {
   current();prunePending();
@@ -118,6 +126,8 @@ export function beginCollectionCapture(board:string,input:CaptureRequest):{token
   const common={expires:Date.now()+UPLOAD_TTL,uploading:false,confidence:input.confidence??0};
   pending.set(token,{...common,capture,expected:input.expected});
   pending.set(beforeToken,{...common,capture:{...capture,imageId:randomUUID(),role:'before',afterId:imageId,tipIndex:null}});
+  logCapture(pending.get(token)!, 'image.capture-requested', { selectedForScore: input.selectedForScore === true });
+  logCapture(pending.get(beforeToken)!, 'image.capture-requested');
   prunePending();return {token,beforeToken};
 }
 export function beginTrainingSample(match:MatchState,dart:DartThrow,boardKey:string|null|undefined):string|null {
@@ -137,6 +147,7 @@ export function reserveTrainingUpload(token:string):boolean {
 }
 export function dropTrainingUpload(token:string):void {
   const item=pending.get(token);pending.delete(token);
+  if(item&&!completed.has(token))logCapture(item,'image.upload-not-saved');
   if(item)finishIfSettled(item.capture.board,item.capture.sessionId);
 }
 export function cancelTrainingSession(board:string,sessionId:string):void {
@@ -211,7 +222,9 @@ export async function finishTrainingUpload(token:string,raw:unknown,png:Buffer):
     const geometry=readFrame(raw,png,item);
     await saveCapture({...item.capture,frameId:geometry.frameId,geometry},png);
     completed.set(token,Date.now()+UPLOAD_TTL);
+    logCapture(item, 'image.saved', { imageId: item.capture.imageId, bytes: png.length, modelKey: geometry.modelKey, modelSize: geometry.modelSize, modelVersion: geometry.modelVersion, capturedAt: geometry.capturedAt, homography: geometry.homography, lensCalibration: geometry.lensCalibration, predictions: geometry.predictions.map((prediction, tipIndex) => ({ tipIndex, image: prediction.image, board: prediction.board, label: prediction.label, points: prediction.points, confidence: prediction.confidence })) });
   }catch(error){
+    logCapture(item, 'image.failed', { reason: error instanceof InputError ? error.message : 'Originalbild konnte nicht dauerhaft gespeichert werden.' });
     if((error as {status?:number}).status!==400&&(error as {status?:number}).status!==404&&(error as {status?:number}).status!==409){
       technicalPauses.set(item.capture.board,'Bild konnte nicht dauerhaft gespeichert werden. Aufnahme pausiert. Bitte freien Speicher und Archiv prüfen.');
       collectionChanged();

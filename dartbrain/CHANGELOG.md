@@ -1,3 +1,11 @@
+## 1.5.0
+
+- Spiel beobachten neben Spiel fortsetzen und für laufende Partien anderer Anzeigen: eigener Zuschauertab mit Live-Spielstand, Board und freigegebenen Kamerabildern, ohne Übernahme des Spielersitzes.
+- Einstellungen → Log: dauerhaftes Ein/Aus für Sitzungsprotokolle, getrennt pausierbare Live-Ansicht, historische Seiten, Filter und JSONL-Export.
+- Protokolle verknüpfen Würfe, Punkte, Korrekturen, Kameraerkennungen und verworfene Kandidaten sowie Bildspeicherung; vorhandene Originalbilder sind über ihre Bild-ID erreichbar.
+- Begrenzte lokale Diagnoseablage mit 30 Tagen Aufbewahrung und 100-MiB-Ereignisbudget; keine Zugangsdaten, Video- oder Bilddaten im Protokoll.
+- Zuschaueraktionen verändern keine Würfe, Kameras, Sammlung oder gespeicherten Fortsetzen-Einträge des Spielers.
+
 ## 1.4.2
 
 - Einheitliche Seitenköpfe mit Zurück-Pfeil für Spielen, Spielerprofile und Statistiken; gleicher Abstand unter der DartBrain-Kopfzeile.

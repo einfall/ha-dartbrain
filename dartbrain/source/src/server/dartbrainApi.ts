@@ -1,4 +1,6 @@
 import { dartbrainEnv } from './dartbrainPaths';
+import { initializeSessionLog } from './sessionLog';
+import { handleSessionLogApi } from './sessionLogApi';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -22,6 +24,7 @@ import { myinstantsAudioUrl, searchMyinstants } from './myinstants';
 import { previewOnlineSound } from './onlineSoundPreview';
 import { searchVoicy, voicyAudioUrl } from './voicy';
 import { readGiphyEmbed } from './giphyEmbed';
+import { watchableMatches } from './watchableMatches';
 import { cleanUnusedEffects, readEffects, saveEffects } from './effectSettings';
 import { initializeMqtt, mqttBoardKey, mqttSettingsRevision, readMqttSettings, saveMqttSettings, testMqttSettings } from './mqtt';
 import { allClients, send } from './connections';
@@ -50,6 +53,7 @@ export function initializeDartBrain(quiet: boolean): void {
   } catch { console.warn('DartBrain operator settings unavailable. Check data directory permissions or DARTBRAIN_ADMIN_KEY.'); }
   if(!collectionListenerInstalled){onCollectionChanged(()=>refreshTrainingScorers());collectionListenerInstalled=true;}
   void migrateOriginalArchive().catch(()=>console.warn('Originalarchiv bleibt erhalten; Archivierung muss geprüft werden.'));
+  initializeSessionLog();
   initializeMqtt();
   recoverAndClean();
   assetSweep ??= setInterval(recoverAndClean, 60 * 60 * 1000).unref();
@@ -149,6 +153,11 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
       json(res, 200, recentLocalMatch());
       return true;
     }
+    if (path === '/watchable-matches' && req.method === 'GET') {
+      if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
+      json(res, 200, { matches: watchableMatches() });
+      return true;
+    }
     const profileRoute = /^\/profiles(?:\/([^/]+))?$/.exec(path);
     if (profileRoute) {
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
@@ -177,6 +186,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
       throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
     }
+    if (await handleSessionLogApi(req, res, path, url, refreshTrainingScorers)) return true;
     if(await handleCollectionApi(req,res,path,url))return true;
     if (path === '/backup/catalog' || path === '/backup' || path === '/backup/manifest' || path === '/backup/preview' || path === '/backup/apply') {
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);

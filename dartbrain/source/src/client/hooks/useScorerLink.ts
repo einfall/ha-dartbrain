@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScorerStateMessage, ServerMessage } from '../../shared/protocol';
 import type { BoardTip } from '../../shared/vision/types';
 import { cameraDiagnostic } from '../lib/cameraDiagnostics';
+import { streamSessionDiagnostics } from '../lib/sessionDiagnostics';
 import { useWebSocket } from './useWebSocket';
 import {
   forgetIdentity,
@@ -146,8 +147,17 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
     }
   }, [integrated]);
 
-  const { send, connected } = useWebSocket(handleMessage, { resumeSession: false, standby, embeddedScorer: integrated });
+  const { send, sendBestEffort, connected } = useWebSocket(handleMessage, { resumeSession: false, standby, embeddedScorer: integrated });
   sendRef.current = send;
+  useEffect(() => {
+    if (!connected || !state?.loggingEnabled || !state.scoringContextId) return;
+    const contextId = state.scoringContextId;
+    return streamSessionDiagnostics(message => {
+      if (awaitingFreshState.current || !stateRef.current?.loggingEnabled || stateRef.current.scoringContextId !== contextId) return false;
+      return sendBestEffort(message);
+    }, contextId);
+  }, [sendBestEffort, connected, state?.loggingEnabled, state?.scoringContextId]);
+
 
   /** Everything this phone remembers about being somebody's camera, dropped. The settings stay. */
   const clearPairingState = useCallback(() => {

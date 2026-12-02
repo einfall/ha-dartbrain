@@ -593,7 +593,7 @@ html[data-app="scorer"] #root {
 .dartbrain-settings__tabs {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: repeat(8, minmax(max-content, 1fr));
+  grid-template-columns: repeat(9, minmax(max-content, 1fr));
   justify-content: stretch;
   gap: 4px;
   padding: 5px;
@@ -623,7 +623,7 @@ html[data-app="scorer"] #root {
 }
 .dartbrain-settings__tabs button:focus-visible { outline-offset: -2px; }
 @container (max-width: 39rem) {
-  .dartbrain-settings__tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dartbrain-settings__tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dartbrain-settings__tabs button { padding-inline: 3px; }
   .dartbrain-settings__tabs .mantine-Tabs-tabLabel {
     min-width: 0;
@@ -832,4 +832,21 @@ html[data-app="scorer"] #root {
   right: max(.75rem, env(safe-area-inset-right));
   bottom: max(.75rem, env(safe-area-inset-bottom));
   z-index: 100;
+}
+
+
+.session-log { min-width: 0; overflow-wrap: anywhere; }
+.session-log__image-link { max-width: 100%; height: auto; padding-block: 6px; }
+.session-log__image-link .mantine-Button-label { white-space: normal; overflow-wrap: anywhere; }
+.session-log__filters { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: var(--mantine-spacing-sm); }
+.session-log__scope summary { cursor: pointer; }
+.session-log__viewport { max-height: 34rem; min-height: 8rem; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 3px; border-radius: var(--mantine-radius-md); }
+.session-log__events { display: flex; flex-direction: column; gap: var(--mantine-spacing-xs); list-style: none; margin: 0; padding: 0; }
+.session-log__event { min-width: 0; background: var(--dartbrain-surface); }
+.session-log__event summary { cursor: pointer; list-style-position: inside; }
+.session-log__event summary:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: 3px; border-radius: var(--mantine-radius-sm); }
+.session-log__summary { overflow-wrap: anywhere; }
+.session-log__details { margin: 0; padding: var(--mantine-spacing-xs); max-width: 100%; max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--mantine-radius-sm); background: var(--dartbrain-surface-sunken); font-size: .75rem; user-select: text; }
+@container (max-width: 34rem) {
+  .session-log__filters { grid-template-columns: minmax(0, 1fr); }
 }

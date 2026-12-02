@@ -1,6 +1,14 @@
 import { CAMERA_DIAGNOSTIC_BATCH, CAMERA_DIAGNOSTIC_ENTRY_BYTES, CAMERA_DIAGNOSTIC_PATH, type CameraDiagnosticEntry } from '../../shared/cameraDiagnostics';
 
 type Details = Record<string, unknown>;
+const sessionSinks = new Set<(event: string, details?: Details) => void>();
+let sessionScanPrefix = '';
+export function subscribeSessionCameraDiagnostics(sink: (event: string, details?: Details) => void): () => void {
+  sessionSinks.add(sink);
+  sessionScanPrefix ||= Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join('');
+  return () => { sessionSinks.delete(sink); };
+}
+
 type Status = 'off' | 'connecting' | 'connected' | 'unreachable';
 
 let key: string | undefined;
@@ -80,11 +88,14 @@ function enableCameraDiagnostics(): void {
 }
 
 export function cameraDiagnostic(event: string, details?: Details | (() => Details)): void {
-  if (!session) return;
+  if (!session && !sessionSinks.size) return;
   try {
+    const value = typeof details === 'function' ? details() : details;
+    for (const sink of sessionSinks) { try { sink(event, value); } catch { /* Logging never stops recognition. */ } }
+    if (!session) return;
     const entry: CameraDiagnosticEntry = {
       session, sequence: ++sequence, elapsedMs: Math.round(performance.now()), event,
-      details: typeof details === 'function' ? details() : details,
+      details: value,
     };
     const encoded = JSON.stringify(entry);
     pending.push(new Blob([encoded]).size <= CAMERA_DIAGNOSTIC_ENTRY_BYTES ? encoded
@@ -99,7 +110,7 @@ export function cameraDiagnostic(event: string, details?: Details | (() => Detai
 
 /** A scan carries the same identifier in the browser log and on the scorer socket. */
 export function cameraDiagnosticScanId(): string | undefined {
-  return session ? `${session}/${++scans}` : undefined;
+  return session || sessionSinks.size ? `${session || sessionScanPrefix}/${++scans}` : undefined;
 }
 
 function scheduleFlush(delay: number): void {

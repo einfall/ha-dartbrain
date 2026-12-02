@@ -49,6 +49,7 @@ interface Options {
   /** How many cameras this session currently expects tips from. */
   expectedCameras: () => number;
   onClose: (result: WindowResult) => void;
+  onDiagnostic?: (event: string, details: Record<string, unknown>) => void;
 }
 
 export class ThrowWindows {
@@ -95,6 +96,7 @@ export class ThrowWindows {
       const previous = this.open.buffer.get(report.deviceId);
       if (previous) cameraScoringDiagnostic('score.window-report-replaced', { camera: report.deviceId.slice(0, 8),
         previousScanId: previous.scanId, scanId: report.scanId });
+      if (previous) this.opts.onDiagnostic?.('score.window-report-replaced', { cameraId: report.deviceId, previousScanId: previous.scanId, scanId: report.scanId });
       this.open.buffer.set(report.deviceId, report);
     }
     this.closeIfComplete();

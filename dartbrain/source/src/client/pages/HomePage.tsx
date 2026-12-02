@@ -6,6 +6,8 @@ import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import type { BoardCameraState, IpadCameraAction } from '../components/IpadCameraPanel';
 import type { RecentLocalMatch } from '../../shared/recentMatch';
 import { savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
+import { useWatchableMatches } from '../hooks/useWatchableMatches';
+import { ObserveGameButton } from '../components/ObserveGameButton';
 import './home.css';
 
 interface HomePageProps {
@@ -33,6 +35,7 @@ export function HomePage({
   const [recent, setRecent] = useState<RecentLocalMatch | null>();
   const [recentError, setRecentError] = useState(false);
   const [, refresh] = useState(0);
+  const watchable = useWatchableMatches(connected);
   useEffect(() => {
     const onStorage = () => refresh(value => value + 1);
     window.addEventListener('storage', onStorage);
@@ -58,6 +61,7 @@ export function HomePage({
     resume: () => onResumeLocalMatch(saved),
   }));
   if (activeMatch) resumable.unshift(activeMatch);
+  const discoverable = watchable.matches.filter(match => !resumable.some(saved => saved.id === match.id));
 
   return (
     <Container size={1240} className="home-page" py={{ base: 'lg', sm: 'xl' }}>
@@ -66,9 +70,28 @@ export function HomePage({
         {error && !notice && <Alert color="red" role="alert">{error}</Alert>}
         <div className="home-dashboard">
           <Stack className="home-navigation" gap="sm" component="nav" aria-label="Hauptmenü">
-            {resumable.map(game => <Button key={game.id} size="lg" variant="light" onClick={game.resume} disabled={!connected}>
-              Spiel fortsetzen{resumable.length > 1 ? ' · ' + game.players : ''}
-            </Button>)}
+            {resumable.map(game => <Stack key={game.id} gap={4} className="home-resumable-session">
+              <Text fw={600} size="sm">{game.players}</Text>
+              <Group className="home-session-actions" gap="sm">
+                <Button size="md" variant="light" onClick={game.resume} disabled={!connected}>Spiel fortsetzen</Button>
+                <ObserveGameButton id={game.id} available={connected && !watchable.error &&
+                  watchable.matches.some(match => match.id === game.id && match.ownerOnline)} />
+              </Group>
+            </Stack>)}
+            {discoverable.length > 0 && <Paper className="home-watch-list" withBorder p="md" radius="lg" bg="var(--dartbrain-surface)" component="section" aria-label="Laufende Spiele beobachten">
+              <Stack gap="sm">
+                <Text fw={700}>Spiel beobachten</Text>
+                {discoverable.map(game => <Group key={game.id} justify="space-between" gap="sm">
+                  <Stack gap={2} style={{ flex: '1 1 10rem', minWidth: 0 }}>
+                    <Text fw={600} size="sm" style={{ overflowWrap: 'anywhere' }}>{game.players.join(' · ')}</Text>
+                    <Text size="xs" c="dimmed">{game.ownerOnline ? 'Spielanzeige verbunden' : 'Wartet auf die Spielanzeige'}</Text>
+                  </Stack>
+                  <ObserveGameButton id={game.id} available={connected && game.ownerOnline && !watchable.error} />
+                </Group>)}
+                <Text size="xs" c="dimmed">Öffnet einen eigenen Zuschauertab mit Live-Spielstand und Board. Kamerabilder erscheinen bei freigegebenen Medien.</Text>
+              </Stack>
+            </Paper>}
+            {watchable.error && <Text size="sm" c="dimmed" role="status">Laufende Spiele konnten nicht aktualisiert werden. Neuer Versuch folgt automatisch.</Text>}
             <SimpleGrid cols={1} spacing="xs" className="home-actions">
               <HomeAction label="Spielen" description="Lokales Match" icon={<DartboardIcon />}
                 disabled={!connected} onClick={onCreateLocalMatch} />

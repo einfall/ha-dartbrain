@@ -102,3 +102,14 @@ export function getWsUrl(): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}/ws`;
 }
+
+/** Diagnostic traffic is disposable: never join the reconnect queue or grow a busy socket. */
+export function sendSocketBestEffort(socket: Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'send'> | null, message: object): boolean {
+  if (!socket || socket.readyState !== 1 || socket.bufferedAmount > 32 * 1024) return false;
+  try {
+    const encoded = JSON.stringify(message);
+    if (new TextEncoder().encode(encoded).byteLength > 16 * 1024) return false;
+    socket.send(encoded);
+    return true;
+  } catch { return false; }
+}

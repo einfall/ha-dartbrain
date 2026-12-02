@@ -1,6 +1,7 @@
 import {useCameraControl} from './hooks/useCameraControl';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
 import {RemoteCameraPanel} from './components/RemoteCameraPanel';
+import { SpectateStatus } from './components/SpectateStatus';
 import type {CameraControlStateMessage} from '../shared/cameraControl';
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate, useParams } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback, type ReactNode } from 'react';
@@ -321,6 +322,7 @@ export function App() {
     pendingHomeNavigation.current = null;
     if (pathname === '/') return;
     if (cameraInBoard && ipadEnabled && match) parkedCameraMatch.current = match.id;
+    if (isSpectator) leaveMatch();
     setExitMatchId(null);
     setVisitHistoryMatchId(null);
     navigate('/', { replace: true });
@@ -438,7 +440,7 @@ export function App() {
         matchHeader={visibleMatch && view ? {
           headline: view.headline,
           spectator: isSpectator,
-          exitLabel: confirmExit ? 'Spiel beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
+          exitLabel: isSpectator ? 'Beobachtung beenden' : confirmExit ? 'Spiel beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
           onExit: confirmExit ? () => setExitMatchId(visibleMatch.id) : leaveVisibleMatch,
           onOpenVisitHistory: showVisitHistory ? () => setVisitHistoryMatchId(visibleMatch.id) : undefined,
         } : undefined}
@@ -839,6 +841,8 @@ function SpectateWrapper({ spectate, connected, connectionGeneration, lobby, mat
 
   if (match && view && standings) {
     return (
+      <>
+      <SpectateStatus matchId={match.id} finished={match.status === 'finished'} connected={connected} />
       <MatchScreen
         match={match}
         view={view}
@@ -857,6 +861,7 @@ function SpectateWrapper({ spectate, connected, connectionGeneration, lobby, mat
         onAcceptVideo={onAcceptVideo}
         onDeclineVideo={onDeclineVideo}
       />
+      </>
     );
   }
 

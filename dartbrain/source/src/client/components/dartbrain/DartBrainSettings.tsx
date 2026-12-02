@@ -8,6 +8,7 @@ import { BindingSelector } from './BoardBinding';
 import { TrainingEditor } from './TrainingEditor';
 import { EffectsEditor } from './EffectsEditor';
 import { BackupEditor } from './BackupEditor';
+import { SessionLogEditor } from './SessionLogEditor';
 import { AppearanceControl } from '../AppearanceControl';
 import type { IpadCameraAction } from '../IpadCameraPanel';
 import { loadSettings, saveSettings } from '../../lib/scorerStorage';
@@ -17,7 +18,7 @@ import { errorText, jsonOptions, settingsRequest } from './settingsApi';
 
 const tabs = [
   ['play', 'Spiel'], ['camera', 'Kamera'], ['model', 'Modell'], ['training', 'Training'],
-  ['effects', 'Treffer-Effekte'], ['mqtt', 'Home Assistant'], ['appearance', 'Darstellung'], ['backup', 'Sicherung'],
+  ['effects', 'Treffer-Effekte'], ['mqtt', 'Home Assistant'], ['appearance', 'Darstellung'], ['logging', 'Log'], ['backup', 'Sicherung'],
 ] as const;
 export type SettingsSection = (typeof tabs)[number][0];
 
@@ -131,6 +132,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
       <Tabs.Panel value="effects">{opened.has('effects') && <EffectsEditor active={active === 'effects'} />}</Tabs.Panel>
       <Tabs.Panel value="mqtt">{opened.has('mqtt') && <MqttSettings />}</Tabs.Panel>
       <Tabs.Panel value="appearance"><Stack><section className="dartbrain-settings__section"><AppearanceControl gallery /></section>{layoutControls}</Stack></Tabs.Panel>
+      <Tabs.Panel value="logging">{opened.has('logging') && <SessionLogEditor active={active === 'logging'} />}</Tabs.Panel>
       <Tabs.Panel value="backup">{opened.has('backup') && <BackupEditor />}</Tabs.Panel>
     </Tabs>
   </Modal></Modal.Stack>;

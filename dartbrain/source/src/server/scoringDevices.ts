@@ -1,3 +1,5 @@
+import { logMatchMutation, logSessionEvent, sessionLoggingEnabled } from './sessionLog';
+import { sanitizeSessionDiagnostic } from '../shared/sessionDiagnostics';
 import { validCameraControlAction,validCameraControlSnapshot } from '../shared/cameraControl';
 // The scoring-device half of the socket layer.
 //
@@ -64,6 +66,10 @@ export function releaseScoringState(client: Client): void {
   if (client.deviceId) {
     cameraScoringDiagnostic('scorer.disconnect', { camera: client.deviceId.slice(0, 8), active: isCameraActive(client.deviceId) });
     const owner = ownerOf(client.deviceId);
+    const target = owner ? resolveScoringTarget(owner) : null;
+    if (target) logSessionEvent(target.match.id, 'camera.disconnected', 'camera', {
+      cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), active: isCameraActive(client.deviceId),
+    });
     deviceSockets.delete(client.deviceId);
     releaseDevice(client.deviceId);
     if (owner) publishDevicesState(owner);
@@ -153,6 +159,7 @@ function publishScorerState(deviceId: string): void {
   const target = owner ? resolveScoringTarget(owner) : null;
   send(ws, {
     type: 'scorer_state',
+    loggingEnabled: sessionLoggingEnabled(),
     status: owner ? 'active' : 'waiting',
     scoring: target !== null,
     ...(target && trainingEnabledFor(target.match, ownerBoardKey(deviceId)) && { training: true as const }),
@@ -219,6 +226,8 @@ export function handleScorerTips(ws: WebSocket, msg: any): void {
   const tips = validateTips(msg.tips);
   if (!tips) {
     cameraScoringDiagnostic('score.report-rejected', { camera, scanId, reason: 'invalid-tips' });
+    const owner = ownerOf(client.deviceId); const target = owner ? resolveScoringTarget(owner) : null;
+    logSessionEvent(target?.match.id, 'score.report-rejected', 'camera', { cameraId: client.deviceId, scanId, reason: 'invalid-tips' });
     return;
   }
 
@@ -229,6 +238,7 @@ export function handleScorerTips(ws: WebSocket, msg: any): void {
     return;
   }
 
+  logSessionEvent(target.match.id, 'score.report', 'camera', { cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), scanId, frameId: typeof msg.frameId === 'string' && /^[a-f0-9]{32}$/.test(msg.frameId) ? msg.frameId : undefined, tips, active: isCameraActive(client.deviceId), ms: typeof msg.ms === 'number' ? msg.ms : undefined });
   const session = getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame);
   session.setCameras(activeCameras(owner));
   cameraScoringDiagnostic('score.report', () => ({ camera, scanId, tips, active: isCameraActive(client.deviceId!),
@@ -236,6 +246,29 @@ export function handleScorerTips(ws: WebSocket, msg: any): void {
   const frameId = typeof msg.frameId === 'string' && /^[0-9a-f]{32}$/.test(msg.frameId)
     && trainingEnabledFor(target.match, ownerBoardKey(client.deviceId)) ? msg.frameId : undefined;
   session.addTips(client.deviceId, tips, frameId, scanId);
+}
+
+const diagnosticRates = new WeakMap<WebSocket, { at: number; batches: number }>();
+/** Camera telemetry is supplementary: it has its own dropping budget and cannot consume darts. */
+export function handleScorerDiagnostic(ws: WebSocket, msg: unknown): void {
+  const client = getClient(ws);
+  if (!client?.deviceId || deviceSockets.get(client.deviceId) !== ws || !sessionLoggingEnabled()) return;
+  const owner = ownerOf(client.deviceId);
+  const target = owner ? resolveScoringTarget(owner) : null;
+  if (!target || !isCameraActive(client.deviceId)) return;
+  const row = msg as { scoringContextId?: unknown; events?: unknown };
+  // A camera may still have the previous game's packets in flight when its owner starts a new
+  // one. Identity binds the camera; this independently binds the moment the scan was produced.
+  if (row.scoringContextId !== scoringContextId(target.match.id, target.ownerPlayerIds[0] ?? null)) return;
+  if (!Array.isArray(row.events) || !row.events.length || row.events.length > 32 || Buffer.byteLength(JSON.stringify(msg), 'utf8') > 16384) return;
+  const now = Date.now(); const prior = diagnosticRates.get(ws);
+  const rate = prior && now - prior.at < 1000 ? prior : { at: now, batches: 0 };
+  diagnosticRates.set(ws, rate); if (++rate.batches > 8) return;
+  for (const raw of row.events) {
+    const event = sanitizeSessionDiagnostic(raw); if (!event) continue;
+    logSessionEvent(target.match.id, event.event, 'camera', { ...event.details, sequence: event.sequence, elapsedMs: event.elapsedMs,
+      cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId) });
+  }
 }
 
 const unsavedProfileResults = new WeakSet<MatchState>();
@@ -285,6 +318,7 @@ export function commitScoredMatch(match: MatchState, edit?: 'correction' | 'undo
     dropScoringSessions(match.id);
     finishMediaForMatch(match.id);
   }
+  logMatchMutation(previous, match, edit);
   const updated = matchMessage('match_state', match);
   broadcastToMatch(match.id, updated);
   const mqttBoard = matchMqttBoard(match);
@@ -504,6 +538,10 @@ export function handleScorerUnpair(ws: WebSocket): void {
   if (!client?.deviceId) return;
 
   const owner = ownerOf(client.deviceId);
+  const previousTarget = owner ? resolveScoringTarget(owner) : null;
+  if (previousTarget) logSessionEvent(previousTarget.match.id, 'camera.unpaired', 'camera', {
+    cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), active: isCameraActive(client.deviceId),
+  });
   deviceSockets.delete(client.deviceId);
   withdrawMediaDevice(client.deviceId);
   releaseDevice(client.deviceId);
@@ -550,6 +588,7 @@ export function handleScorerCamera(ws: WebSocket, msg: any): void {
     // report that is never coming.
     const target = resolveScoringTarget(owner);
     if (target) {
+      logSessionEvent(target.match.id, 'camera.state', 'camera', { cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), active, error: error?.replace(/https?:\/\/[^\s]+|[a-f0-9]{32,}/gi, '[redacted]') });
       getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame).setCameras(activeCameras(owner));
     }
     publishDevicesState(owner);
@@ -583,6 +622,11 @@ function bindDeviceSocket(ws: WebSocket, client: Client, deviceId: string): bool
   }
   client.deviceId = deviceId;
   deviceSockets.set(deviceId, ws);
+  const owner = ownerOf(deviceId);
+  const target = owner ? resolveScoringTarget(owner) : null;
+  if (target) logSessionEvent(target.match.id, 'camera.connected', 'camera', {
+    cameraId: deviceId, cameraName: scorerLabel(deviceId), active: isCameraActive(deviceId),
+  });
   publishScorerState(deviceId);
   return true;
 }

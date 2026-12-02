@@ -1,6 +1,8 @@
 .home-page { max-width: 760px; }
 .home-dashboard { display: grid; gap: var(--mantine-spacing-lg); }
 .home-dashboard > * { min-width: 0; }
+.home-session-actions > * { flex: 1 1 10rem; }
+.home-resumable-session, .home-watch-list { width: 100%; min-width: 0; }
 
 .home-actions {
   width: 100%;

@@ -1,3 +1,4 @@
+import { logSessionEvent, sessionLoggingEnabled } from '../sessionLog';
 // Camera observations are fused within a physical board. Three darts lock the visit, but
 // takeout or an explicit submit advances the turn. A manual advance can precede removal:
 // on that board all active cameras must then see empty before their tips can score again.
@@ -47,6 +48,7 @@ export class ScoringSession {
     this.windows = new ThrowWindows({
       expectedCameras: () => this.cameras.size,
       onClose: (result) => this.onWindow(result),
+      onDiagnostic: (event, details) => logSessionEvent(this.opts.getMatch()?.id, event, 'camera', details),
     });
   }
 
@@ -60,6 +62,7 @@ export class ScoringSession {
   addTips(deviceId: string, tips: BoardTip[], frameId?: string, scanId?: string): void {
     if (!this.cameras.has(deviceId)) {
       cameraScoringDiagnostic('score.report-rejected', { scanId, camera: deviceId.slice(0, 8), reason: 'camera-not-active' });
+      logSessionEvent(this.opts.getMatch()?.id, 'score.report-rejected', 'camera', { scanId, cameraId: deviceId, reason: 'camera-not-active' });
       return;
     }
     this.windows.add({ deviceId, tips, ...(frameId && { frameId }), ...(scanId && { scanId }) });
@@ -81,6 +84,7 @@ export class ScoringSession {
     if (active) this.cameras.add(deviceId);
     else this.cameras.delete(deviceId);
     cameraScoringDiagnostic('score.camera-roster', { camera: deviceId.slice(0, 8), active, cameras: this.cameras.size });
+    logSessionEvent(this.opts.getMatch()?.id, 'camera.roster', 'camera', { cameraId: deviceId, active, cameras: this.cameras.size });
 
     // "All of them have seen an empty board" is a statement about a different set now, and cannot
     // be carried over.
@@ -141,9 +145,11 @@ export class ScoringSession {
       else this.emptyCameras.delete(report.deviceId);
     }
     const match = this.playableMatch();
-    const scanIds = cameraDiagnosticsEnabled ? result.reports.map(report => report.scanId).filter(Boolean) : undefined;
+    const diagnostics = cameraDiagnosticsEnabled || sessionLoggingEnabled();
+    const scanIds = diagnostics ? result.reports.map(report => report.scanId).filter(Boolean) : undefined;
     const log = (event: string, details?: Record<string, unknown>) => {
       if (cameraDiagnosticsEnabled) cameraScoringDiagnostic(event, { scanIds, ...details });
+      logSessionEvent((match ?? this.opts.getMatch())?.id, event, 'camera', { scanIds, ...details });
     };
     if (!match) {
       log('score.window-rejected', { reason: 'no-playable-match' });
@@ -151,7 +157,7 @@ export class ScoringSession {
     }
     const board = this.opts.ownerPlayerIds[0];
     const waitingForClear = match.cameraBoardsAwaitingClear?.includes(board) ?? false;
-    if (cameraDiagnosticsEnabled) log('score.window', {
+    if (diagnostics) log('score.window', {
       closeReason: result.reason, elapsedMs: result.elapsedMs, expected: result.expected,
       reports: result.reports.map(report => ({ camera: report.deviceId.slice(0, 8), scanId: report.scanId, tips: report.tips.length })),
       emptyCameras: this.emptyCameras.size, activeCameras: this.cameras.size, trackedDarts: this.tracker.count,
@@ -173,10 +179,10 @@ export class ScoringSession {
       return;
     }
 
-    const darts = this.tracker.ingest(result.reports, cameraDiagnosticsEnabled ? (tip, reason) => {
+    const darts = this.tracker.ingest(result.reports, diagnostics ? (tip, reason) => {
       log('score.tip-filtered', { reason, camera: tip.deviceId.slice(0, 8), x: tip.x, y: tip.y, confidence: tip.confidence });
     } : undefined);
-    if (cameraDiagnosticsEnabled) log('score.candidates', { darts: darts.map(dart => ({ x: dart.x, y: dart.y,
+    if (diagnostics) log('score.candidates', { darts: darts.map(dart => ({ x: dart.x, y: dart.y,
       camera: dart.deviceId.slice(0, 8), confidence: dart.confidence, cameras: dart.cameraCount, score: dart.score.label })) });
     let current = match;
     // If the same dart reappears, the empty sighting was unreliable. Keep the physical track.

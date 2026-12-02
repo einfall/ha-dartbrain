@@ -398,3 +398,44 @@ Camera and AI → Periodic board checks**. Er prüft die ruhige Scheibe zusätzl
 Sekunde. Eine Änderung muss sich in zwei Modellprüfungen bestätigen. Dieser Modus
 kann einen Einschlag erfassen, der den Bewegungsauslöser verfehlt hat, und erhöht
 den Rechenbedarf. Die Einstellung gehört zur jeweiligen Kamera.
+
+
+## Spiel beobachten und Sitzungsprotokolle (ab 1.5.0)
+
+Im Hauptmenü steht neben **Spiel fortsetzen** die Option **Spiel beobachten**.
+Andere laufende lokale Partien erscheinen in **Laufende Spiele beobachten**.
+Ein Klick öffnet einen eigenen Zuschauertab mit synchronisiertem Spielstand und Board.
+Die iPad-Spielanzeige behält ihren Sitz. Freigegebene Kamerabilder folgen den vorhandenen
+Medieneinstellungen; private Kameravorschauen werden nicht freigegeben. Die Ansicht
+überträgt die laufende Partie, keine Betriebssystemmenüs oder Touchbewegungen des iPads.
+Ohne verbundene Spielanzeige ist der Einstieg deaktiviert; eine bereits geöffnete
+Beobachtung zeigt den letzten empfangenen Stand mit Offline-Hinweis. Zuschauer können
+keine Würfe ändern und weder Kameras noch Bildsammlung bedienen. **Beobachtung beenden**
+verlässt nur die Zuschaueransicht.
+
+Unter **Einstellungen → Log** ist **Logging** für die neu eingeführten Protokolle
+standardmäßig eingeschaltet. Die Auswahl gilt am Server für alle neuen Ereignisse
+und bleibt über Neustarts gespeichert. Frühere Erkennungen lassen sich nicht
+nachträglich rekonstruieren; vorhandene laufende Partien erhalten einen Ausgangsstand.
+Würfe, Punktestände vor/nach Änderungen, Korrekturen, Kameraentscheidungen und
+Bildübertragungen werden mit Spiel-, Wurf-, Kamera-, Scan- oder Bild-ID verknüpft.
+Bei Überlastung werden Diagnoseeinträge begrenzt; Zähler und Speicherfehler erscheinen
+im Log-Status. Die Spielwertung ist vom Diagnoseprotokoll unabhängig.
+
+**Live-Ansicht pausieren** hält nur die Anzeige an. **Logging aus** beendet dagegen
+die weitere Aufzeichnung; vorhandene Protokolle bleiben lesbar. Eine Partie auswählen,
+Ereignisse aufklappen, geladene Einträge durchsuchen oder frühere Seiten laden.
+Die Oberfläche hält höchstens 1.000 Zeilen gleichzeitig und erlaubt trotzdem das
+Zurückblättern in die gesamte gespeicherte Historie. **Sitzungslog exportieren**
+lädt einen endlichen JSONL-Stand mit Schema-Version herunter.
+
+Das Log enthält Metadaten und Erkennungswerte, keine Fotos oder Videos.
+**Originalbild öffnen** funktioniert für tatsächlich vorhandene Bild-IDs aus der
+separaten Trainingsbildsammlung. Ohne gespeichertes Bild bleibt nur der Ereignisnachweis;
+Logging allein schaltet die Bildsammlung oder eine Kamera nicht ein.
+
+Aufbewahrung: 30 Tage und ein Ereignisbudget von 100 MiB, je nachdem, was zuerst erreicht
+wird. Älteste Log-Einträge werden bereinigt; SQLite-Seiten und laufende Transaktionen
+können kurzfristig zusätzlichen Platz benötigen. Originalbilder, gesicherte Datensätze,
+Modelle und Spielarchive werden dadurch nicht gelöscht. Die native App-Sicherung enthält
+das lokale Diagnoseverzeichnis; der JSONL-Export eignet sich für eine gezielte Analyse.

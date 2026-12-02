@@ -1,3 +1,4 @@
+import { logMatchSession, logSessionEvent } from './sessionLog';
 import type { MatchState, MatchSettings, Lobby, Player } from '../shared/types';
 import { DEFAULT_MODE, getMode } from './modes/types';
 import { DEFAULT_FORMAT } from '../shared/matchFormat';
@@ -21,6 +22,7 @@ const matches = new Map<string, MatchState>();
 
 export function restoreLocalMatches(): void {
   recoverLocalMatches(matches);
+  for (const match of matches.values()) logMatchSession(match, 'match.restored');
 }
 
 function generateId(): string {
@@ -196,6 +198,7 @@ function activateMatch(match: MatchState, predecessor: string): void {
     throw error;
   }
   matches.set(match.id, match);
+  logMatchSession(match);
 }
 
 export function getMatch(id: string): MatchState | undefined {
@@ -210,6 +213,7 @@ export function updateMatch(id: string, match: MatchState): boolean {
 }
 
 export function deleteMatch(id: string, keepCheckpoint = false): void {
+  logSessionEvent(id, 'match.closed', 'game');
   if (matches.get(id)?.localMatch) forgetLocalMatch(id, keepCheckpoint);
   matches.delete(id);
   dropSeats(id);
