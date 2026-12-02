@@ -64,3 +64,49 @@ test('compact home cards pair three separate camera-only phones and retain the o
     for (const context of contexts) await context.close();
   }
 });
+
+test('a camera paired through an HA-style parent survives reloading the parent page', async ({ page, browser, baseURL }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gerät verbinden' });
+  const codeText = dialog.getByText(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+  await expect(codeText).toBeVisible();
+  const code = (await codeText.textContent())!.trim();
+
+  // The synthetic parent HTML is fulfilled locally; permit its loopback WebSocket requests.
+  const context = await browser.newContext({ permissions: ['local-network-access'] });
+  try {
+    await skipOnboarding(context);
+    await context.route('**/dartbrain/app?*', async route => {
+      const request = new URL(route.request().url());
+      const index = request.searchParams.get('index') ?? 'scorer';
+      const camera = new URL(index, baseURL + '/');
+      expect(camera.origin).toBe(new URL(baseURL!).origin);
+      await route.fulfill({ contentType: 'text/html', body:
+        `<html><body><iframe title="Camera" src="${camera.href.replaceAll('&', '&amp;')}"></iframe></body></html>` });
+    });
+    await context.route('**/scorer*', async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('</head>',
+        '<meta name="dartbrain-scorer-entry" content="/dartbrain/app"></head>');
+      await route.fulfill({ response, body });
+    });
+    const phone = await context.newPage();
+    const entry = new URL('/dartbrain/app', baseURL);
+    entry.searchParams.set('index', 'scorer?code=' + code);
+    entry.searchParams.set('keep', '1');
+    await phone.goto(entry.href);
+    const camera = phone.frameLocator('iframe[title="Camera"]');
+    await expect(camera.getByTestId('scorer-status')).toHaveText('Ready — no match running');
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => new URL(phone.url()).searchParams.get('index')).toBe('scorer');
+    expect(new URL(phone.url()).searchParams.get('keep')).toBe('1');
+    await phone.reload();
+    await expect(camera.getByTestId('scorer-status')).toHaveText('Ready — no match running');
+    await expect(camera.getByPlaceholder('CODE')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Gerät verbinden' })).toContainText('Bereits gekoppelt: 1.');
+  } finally {
+    await context.close();
+  }
+});

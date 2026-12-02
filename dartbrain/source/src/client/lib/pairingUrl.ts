@@ -11,6 +11,12 @@ const CODE_PARAM = 'code';
 /** Six characters, from the unambiguous alphabet `server/devices.ts` mints them out of. */
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 
+function scorerEntry(): string | undefined {
+  const entry = typeof document === 'undefined' ? undefined
+    : document.querySelector<HTMLMetaElement>('meta[name="dartbrain-scorer-entry"]')?.content;
+  return entry && /^\/(?!\/)[A-Za-z0-9_/-]+$/.test(entry) ? entry : undefined;
+}
+
 /**
  * The camera-only entry on this server. Reverse proxies can supply a same-origin frontend route
  * through a meta tag so a new phone establishes its own authenticated ingress session. Without it,
@@ -18,9 +24,8 @@ const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
  */
 export function scorerPageUrl(code?: string): string {
   const current = new URL(window.location.href);
-  const entry = typeof document === 'undefined' ? undefined
-    : document.querySelector<HTMLMetaElement>('meta[name="dartbrain-scorer-entry"]')?.content;
-  if (entry && /^\/(?!\/)[A-Za-z0-9_/-]+$/.test(entry)) {
+  const entry = scorerEntry();
+  if (entry) {
     const target = new URL(entry, current.origin);
     target.searchParams.set('index', 'scorer' + (code ? `?${CODE_PARAM}=${encodeURIComponent(code)}` : ''));
     return target.href;
@@ -60,6 +65,25 @@ export function readPairingCode(search: string = window.location.search): string
 export function clearPairingCode(): void {
   const url = new URL(window.location.href);
   if (!url.searchParams.has(CODE_PARAM)) return;
+  // An HA-style frontend parent carries the camera's initial query in `index`. Tidying only the
+  // iframe would replay that single-use code on a parent reload and forfeit the saved pairing.
+  // Touch only the explicitly configured same-origin parent with the very same camera code.
+  try {
+    const entry = scorerEntry();
+    const parent = window.parent;
+    const code = readPairingCode(url.search);
+    if (entry && code && parent && parent !== window) {
+      const outer = new URL(parent.location.href);
+      const camera = new URL(outer.searchParams.get('index') ?? '', url.origin + '/');
+      if (outer.origin === url.origin && outer.pathname === entry &&
+          camera.origin === url.origin && camera.pathname === '/scorer' &&
+          readPairingCode(camera.search) === code) {
+        camera.searchParams.delete(CODE_PARAM);
+        outer.searchParams.set('index', 'scorer' + camera.search + camera.hash);
+        parent.history.replaceState(parent.history.state, '', outer.pathname + outer.search + outer.hash);
+      }
+    }
+  } catch { /* An inaccessible parent must not prevent tidying this camera's own address. */ }
   url.searchParams.delete(CODE_PARAM);
   window.history.replaceState(null, '', url.pathname + url.search + url.hash);
 }

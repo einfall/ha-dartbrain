@@ -94,3 +94,7 @@ Frontend-Pfad (zum Beispiel `/dartbrain/app`). Der Kopplungslink führt dann
 eigene authentifizierte Ingress-Sitzung aufbaut und deren übergeordnete
 Home-Assistant-Seite aktiv bleibt. Ohne dieses Meta-Element verwendet DartBrain
 seinen nativen `/scorer`-Pfad beziehungsweise einen vorhandenen Ingress-Präfix.
+
+Ab Version 1.2.12 entfernt die Kamera nach dem Einlösen den einmaligen
+Kopplungscode auch aus diesem HA-Einstieg. Ein Neuladen der gesamten HA-Seite
+verwendet dadurch die gespeicherte Gerätekopplung statt des verbrauchten Codes.

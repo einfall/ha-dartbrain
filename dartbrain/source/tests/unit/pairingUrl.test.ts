@@ -47,4 +47,46 @@ describe('camera-only pairing links', () => {
     clearPairingCode();
     expect(replace).toHaveBeenCalledWith(null, '', '/scorer?keep=1#camera');
   });
+
+  it('also removes the spent code from its matching HA parent while preserving other route state', () => {
+    const replace = page('https://home.example/api/ingress/example/scorer?code=ABC234&keep=1#board', '/dartbrain/app');
+    const outer = new URL('https://home.example/dartbrain/app?outer=1#ha');
+    outer.searchParams.set('index', 'scorer?code=ABC234&keep=1#board');
+    const parentReplace = vi.fn();
+    const state = { navigation: 'preserved' };
+    vi.stubGlobal('window', { ...window, parent: { location: { href: outer.href }, history: { state, replaceState: parentReplace } } });
+    clearPairingCode();
+    expect(replace).toHaveBeenCalledWith(null, '', '/api/ingress/example/scorer?keep=1#board');
+    expect(parentReplace).toHaveBeenCalledTimes(1);
+    expect(parentReplace.mock.calls[0][0]).toBe(state);
+    const cleaned = new URL(parentReplace.mock.calls[0][2], outer.origin);
+    expect(cleaned.pathname).toBe('/dartbrain/app');
+    expect(cleaned.searchParams.get('index')).toBe('scorer?keep=1#board');
+    expect(cleaned.searchParams.get('outer')).toBe('1');
+    expect(cleaned.hash).toBe('#ha');
+  });
+
+  it.each([
+    ['https://other.example/dartbrain/app', 'scorer?code=ABC234'],
+    ['https://home.example/other', 'scorer?code=ABC234'],
+    ['https://home.example/dartbrain/app', 'scorer?code=XYZ567'],
+    ['https://home.example/dartbrain/app', 'https://other.example/scorer?code=ABC234'],
+  ])('does not rewrite an unrelated parent or camera code: %s %s', (href, index) => {
+    const replace = page('https://home.example/scorer?code=ABC234', '/dartbrain/app');
+    const outer = new URL(href);
+    outer.searchParams.set('index', index);
+    const parentReplace = vi.fn();
+    vi.stubGlobal('window', { ...window, parent: { location: { href: outer.href }, history: { replaceState: parentReplace } } });
+    clearPairingCode();
+    expect(parentReplace).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith(null, '', '/scorer');
+  });
+
+  it('still clears its own code when a cross-origin parent cannot be accessed', () => {
+    const replace = page('https://home.example/scorer?code=ABC234', '/dartbrain/app');
+    const parent = { get location(): never { throw new Error('Cross-origin access denied'); } };
+    vi.stubGlobal('window', { ...window, parent });
+    expect(() => clearPairingCode()).not.toThrow();
+    expect(replace).toHaveBeenCalledWith(null, '', '/scorer');
+  });
 });

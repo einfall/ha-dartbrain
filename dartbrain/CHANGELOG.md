@@ -1,3 +1,8 @@
+## 1.2.12
+
+- Entfernt den verbrauchten Kamera-Kopplungscode auch aus dem übergeordneten HA-Einstieg. Dadurch bleibt die Kopplung beim Neuladen der gesamten HA-Seite erhalten.
+- Andere Elternseiten, fremde Origins und abweichende Kopplungscodes werden nicht verändert.
+
 ## 1.2.11
 
 - Kompakte, zentrierte Menükarten mit Symbol links neben Titel und Beschreibung.
