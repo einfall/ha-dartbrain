@@ -1,3 +1,7 @@
+## 1.3.2
+
+- Schließt ein bereits erreichtes Bildziel nach einem Serverneustart als pausierte Aufnahme ab. Bereits gespeicherte Perspektiven bleiben erhalten; eine unterbrochene letzte Übertragung blockiert keine Statusanzeige.
+
 ## 1.3.1
 
 - Verbessert das Schließen verschachtelter Bildprüfdialoge und benennt die Schließen-Schaltflächen für die mobile Bedienung.

@@ -271,3 +271,14 @@ it('physically releases the old BLOB database when its last unmigrated source se
  expect(result.releasedBytes).toBeGreaterThan(0);expect(existsSync(join(directory,'training.sqlite'))).toBe(false);
  expect(collectionStatus(board).sessions).toHaveLength(0);
 });
+
+
+it('recovers a reached goal as paused when restart interrupts its remaining camera uploads',async()=>{
+ const session=createCollectionSession(board,'Neustart am Ziel',{mode:'additional',count:1});
+ const first=reserve('last','camera-a')!;reserve('last','camera-b');
+ reserveTrainingUpload(first.token);await finishTrainingUpload(first.token,frame('last-camera-a'),png(1));
+ expect(collectionSession(session.id,board).state).toBe('finishing');
+ closeTrainingDatabase();
+ expect(collectionSession(session.id,board)).toMatchObject({state:'paused',images:1,throws:1,goal:{remaining:0}});
+ expect(reserve('after-restart')).toBeNull();
+});

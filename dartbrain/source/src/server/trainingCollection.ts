@@ -69,6 +69,9 @@ function db(): DatabaseSync {
   if(!handle.prepare('PRAGMA table_info(capture_links)').all().some(row=>row.name==='selected'))handle.exec('ALTER TABLE capture_links ADD COLUMN selected INTEGER NOT NULL DEFAULT 0');
   state = { directory, db: handle };
   migrateMetadata(handle, directory);
+  // Upload permissions are short-lived. After a process restart there is no pending upload
+  // that could complete a reached goal, so never leave its finishing indicator stuck forever.
+  handle.prepare("UPDATE capture_sessions SET state='paused',reason='Bildziel erreicht. Nach dem Neustart ist die Aufnahme pausiert; nicht abgeschlossene Übertragungen können fehlen.' WHERE state='finishing'").run();
   return handle;
 }
 
