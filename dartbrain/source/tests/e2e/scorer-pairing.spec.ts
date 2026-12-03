@@ -7,19 +7,30 @@ import {
   scorerDeviceName,
   skipOnboarding,
 } from './appHelpers';
+import { openCameraMenu } from './cameraMenuHelpers';
 
 // ============================================================
 // Helpers
 // ============================================================
 
-/** Open the top bar's device panel and start pairing; returns the code it shows. */
+/** Open the current camera menu and start pairing; returns the code it shows. */
 async function requestPairingCode(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Kameras' }).first().click();
-  await page.getByRole('button', { name: 'Pair scoring device' }).click();
+  await openCameraMenu(page);
+  await page.getByRole('dialog', { name: 'Kameras', exact: true }).getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
   const code = pairingCode(page);
   await expect(code).toBeVisible();
   const text = await code.textContent();
   return (text ?? '').trim();
+}
+
+/** Every camera has its own tab; the local iPad placeholder remains selected on first opening. */
+async function cameraDevice(page: Page) {
+  const menu = await openCameraMenu(page);
+  const tab = menu.getByRole('tablist', { name: 'Kamerageräte' }).getByRole('tab')
+    .filter({ hasNotText: /^(iPad|Bildsammlung & Modelltraining)$/ }).first();
+  await expect(tab).toBeVisible();
+  await tab.click();
+  return menu.getByRole('group', { name: /^Scoring device:/ });
 }
 
 async function openScorer(browser: Browser) {
@@ -52,17 +63,17 @@ test.describe('scoring device pairing', () => {
     await pairScorer(scorer.page, code);
 
     await expect(scorer.page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
-    await expect(player.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('connected');
 
     // A code pairs one device, so pairing one ends the exercise: the dialog closes rather than
     // sitting on "Requesting a code…" or minting a second code nobody asked for. Another device
     // means pressing the button again.
     await expect(player.getByText('Requesting a code…')).toHaveCount(0);
     await expect(pairingCode(player)).toHaveCount(0);
-    await expect(player.getByRole('button', { name: 'Pair scoring device' })).toBeVisible();
+    await expect(player.getByRole('dialog', { name: 'Kameras', exact: true }).getByRole('button', { name: 'Gerät verbinden', exact: true })).toBeVisible();
 
     // And it still works a second time, from the panel it left open.
-    await player.getByRole('button', { name: 'Pair scoring device' }).click();
+    await player.getByRole('dialog', { name: 'Kameras', exact: true }).getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
     await expect(pairingCode(player)).toBeVisible();
 
     // The scoring screen is the one that spends a whole evening mounted, so it is the one that most
@@ -91,8 +102,8 @@ test.describe('scoring device pairing', () => {
     await expect(scorer.page.getByPlaceholder('CODE')).toHaveCount(0);
     await expect(scorer.page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
 
-    await player.getByRole('button', { name: 'Kameras' }).first().click();
-    await expect(player.getByTestId('device-status')).toHaveText('connected');
+    await openCameraMenu(player);
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('connected');
 
     await frontend.close();
     await scorer.context.close();
@@ -107,17 +118,17 @@ test.describe('scoring device pairing', () => {
     const scorer = await openScorer(browser);
     await pairScorer(scorer.page, code);
     // Until it says otherwise, the browser calls it by the placeholder it assigned at pairing.
-    await expect(player.getByTestId('device-name')).toHaveText('Camera 1');
+    await expect((await cameraDevice(player)).getByTestId('device-name')).toHaveText('Camera 1');
 
     await renameScorerDevice(scorer.page, 'Board camera');
 
-    await expect(player.getByTestId('device-name')).toHaveText('Board camera');
+    await expect((await cameraDevice(player)).getByTestId('device-name')).toHaveText('Board camera');
 
     // And it is the device's own name, so it survives a reload of both.
     await scorer.page.reload();
     await player.reload();
-    await player.getByRole('button', { name: 'Kameras' }).first().click();
-    await expect(player.getByTestId('device-name')).toHaveText('Board camera');
+    await openCameraMenu(player);
+    await expect((await cameraDevice(player)).getByTestId('device-name')).toHaveText('Board camera');
 
     await frontend.close();
     await scorer.context.close();
@@ -130,7 +141,7 @@ test.describe('scoring device pairing', () => {
 
     const scorer = await openScorer(browser);
     await pairScorer(scorer.page, await requestPairingCode(player));
-    await expect(player.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('connected');
 
     // Named first, to show that unpairing takes the identity and leaves everything describing the
     // phone itself.
@@ -149,21 +160,21 @@ test.describe('scoring device pairing', () => {
     await newOwner.goto('/');
     await pairScorer(scorer.page, await requestPairingCode(newOwner));
     await expect(scorer.page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
-    await expect(newOwner.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(newOwner)).getByTestId('device-status')).toHaveText('connected');
 
     // The name and the settings both survived: they describe this phone on this mount, and none of
     // that changed by it being handed to somebody else. The new owner is told the name at once,
     // rather than being left with the placeholder it invented.
     await openScorerSettings(scorer.page);
     await expect(scorerDeviceName(scorer.page)).toHaveValue('Board camera');
-    await expect(newOwner.getByTestId('device-name')).toHaveText('Board camera');
+    await expect((await cameraDevice(newOwner)).getByTestId('device-name')).toHaveText('Board camera');
 
     await expect(scorer.page.getByLabel('Screensaver')).not.toBeChecked();
 
     // And the browser it left holds a device that will never come back: it is told nothing about
     // the unpairing, so what it sees is a phone that went offline and stayed there. Its device
     // panel has been open since it showed the code, so there is nothing to open here.
-    await expect(player.getByTestId('device-status')).toHaveText('offline');
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('offline');
 
     await frontend.close();
     await other.close();
@@ -185,16 +196,16 @@ test.describe('scoring device pairing', () => {
 
     const scorer = await openScorer(browser);
     await pairScorer(scorer.page, code);
-    await expect(tabA.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(tabA)).getByTestId('device-status')).toHaveText('connected');
 
     // A second tab of the same browser: paired already (localStorage), not active (sessionStorage).
     const tabB = await frontend.newPage();
     await tabB.goto('/');
-    await tabB.getByRole('button', { name: 'Kameras' }).first().click();
+    await cameraDevice(tabB);
     await expect(tabB.getByText('not in use here')).toBeVisible();
 
     await tabB.getByRole('button', { name: 'Use here' }).click();
-    await expect(tabB.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(tabB)).getByTestId('device-status')).toHaveText('connected');
     await expect(tabA.getByText('not in use here')).toBeVisible();
 
     await frontend.close();
@@ -209,16 +220,17 @@ test.describe('scoring device pairing', () => {
 
     const scorer = await openScorer(browser);
     await pairScorer(scorer.page, code);
-    await expect(player.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('connected');
 
     const stranger = await browser.newContext();
     const strangerPage = await stranger.newPage();
     await strangerPage.goto('/');
-    await strangerPage.getByRole('button', { name: 'Kameras' }).first().click();
-    await expect(strangerPage.getByText('No scoring devices paired to this browser yet.')).toBeVisible();
+    await openCameraMenu(strangerPage);
+    await expect(strangerPage.getByRole('tablist', { name: 'Kamerageräte' }).getByRole('tab')).toHaveText(['iPad', 'Bildsammlung & Modelltraining']);
+    await expect(strangerPage.getByRole('group', { name: /^Scoring device:/ })).toHaveCount(0);
 
     // And the real owner still has it.
-    await expect(player.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('connected');
 
     await frontend.close();
     await scorer.context.close();
@@ -242,7 +254,7 @@ test.describe('pairing by scanning', () => {
     const code = await requestPairingCode(player);
 
     // The dialog offers the code as something to point a camera at, beside the characters.
-    await expect(player.getByRole('img', { name: 'Pairing code, as a QR code' })).toBeVisible();
+    await expect(player.getByRole('img', { name: /^(Pairing code, as a QR code|Kopplungscode als QR-Code)$/ })).toBeVisible();
 
     // What scanning that does: open the scoring page with the code already attached. Seeded as
     // already set up, like every other scorer spec: this is about the route into pairing, not about
@@ -254,7 +266,7 @@ test.describe('pairing by scanning', () => {
 
     // No code field, no Pair button — it is already somebody's camera.
     await expect(scorer.getByTestId('scorer-status')).toHaveText('Ready — no match running');
-    await expect(player.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(player)).getByTestId('device-status')).toHaveText('connected');
     await expect(scorer.getByPlaceholder('CODE')).toHaveCount(0);
 
     // And the code is out of the address bar. It is single-use, so a phone that restores this tab
@@ -286,7 +298,7 @@ test.describe('pairing by scanning', () => {
 
     const scorer = await openScorer(browser);
     await pairScorer(scorer.page, await requestPairingCode(owner));
-    await expect(owner.getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(owner)).getByTestId('device-status')).toHaveText('connected');
 
     // Everything that describes this phone rather than who it answers to.
     const deviceName = await openScorerSettings(scorer.page);
@@ -305,8 +317,8 @@ test.describe('pairing by scanning', () => {
     await scorer.page.goto(`/scorer?code=${code}`);
 
     await expect(scorer.page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
-    await expect(newOwner.getByTestId('device-status')).toHaveText('connected');
-    await expect(newOwner.getByTestId('device-name')).toHaveText('Board camera');
+    await expect((await cameraDevice(newOwner)).getByTestId('device-status')).toHaveText('connected');
+    await expect((await cameraDevice(newOwner)).getByTestId('device-name')).toHaveText('Board camera');
 
     // The settings are untouched: they describe this camera on this mount, and none of that changed
     // by it being handed to somebody else.
@@ -316,7 +328,7 @@ test.describe('pairing by scanning', () => {
 
     // The browser it left is told, rather than being left holding a camera that is simply never
     // heard from again. Its device panel has been open since it showed its code.
-    await expect(owner.getByTestId('device-status')).toHaveText('offline');
+    await expect((await cameraDevice(owner)).getByTestId('device-status')).toHaveText('offline');
 
     await first.close();
     await second.close();

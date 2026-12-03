@@ -1,3 +1,4 @@
+import { openCameraMenu } from './cameraMenuHelpers';
 import { expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { test } from './dartbrain-fixtures';
@@ -85,10 +86,12 @@ test('previous-visit navigation retains camera photos without a training session
   await page.addInitScript(() => { localStorage.setItem('dartbrain.play.advance', 'off'); localStorage.setItem('dartbrain.play.autoCamera', 'off'); sessionStorage.setItem('dartbrain_e2e', '1'); });
   await installFakeCamera(page, { empty: fileURLToPath(new URL('../media/board-empty.jpg', import.meta.url)), darts: fileURLToPath(new URL('../media/board-three-darts.jpg', import.meta.url)) }, { devices: [{ deviceId: 'usb', label: 'USB History' }] });
   await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } });
-  await page.goto('/'); await page.getByRole('button', { name: 'Einstellungen', exact: true }).click(); await page.getByRole('tab', { name: 'Kamera', exact: true }).click();
-  await page.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
-  await page.getByLabel('Kamera auswählen', { exact: true }).selectOption({ label: 'USB History' });
+  await page.goto('/');
+  const cameras = await openCameraMenu(page);
+  await cameras.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  await cameras.getByLabel('Kamera auf diesem Gerät', { exact: true }).selectOption({ label: 'USB History' });
   await expect(page.getByTestId('ipad-camera-preview')).toBeVisible();
+  await cameras.getByRole('button', { name: 'Kameras schließen', exact: true }).click();
   await page.getByRole('button', { name: 'Spielen', exact: true }).click(); await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click(); await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click(); await page.waitForURL('**/match/**');
   await showScene(page, 'darts');
   const images = page.locator('[data-testid="dart-evidence"] img');

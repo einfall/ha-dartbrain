@@ -237,7 +237,7 @@ test('keeps an offline selected camera identified and never applies its controls
   await expect(settings.getByLabel('Optischer Zoom',{exact:true})).toHaveCount(0);
   await adjust(settings,'Kamera-Zoom','ArrowRight',1.05);
   await phone.context.close();
-  await expect(settings.getByRole('alert').filter({hasText:'Dieses Gerät ist nicht verbunden.'})).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'Dieses Gerät ist nicht verbunden.'})).toBeVisible();
   for(const slider of await settings.getByRole('slider').all())await expect(slider).toBeDisabled();
   await expect(settings.getByRole('button',{name:/^Kamera (starten|beenden)$/})).toBeDisabled();
   await expect(settings.getByRole('tab',{name:'Montiertes iPhone',exact:true})).toHaveAttribute('aria-selected','true');

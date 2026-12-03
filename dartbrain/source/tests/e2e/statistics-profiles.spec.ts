@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Locator } from '@playwright/test';
 import { test } from './dartbrain-fixtures';
 import { setupLocalMatch, winLegAt501 } from './appHelpers';
 import type { LocalProfile, ProfileHistory } from '../../src/shared/profiles';
@@ -13,6 +13,13 @@ async function openStatistics(page: Page) {
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Hauptmenü' }).getByRole('button', { name: 'Statistiken', exact: true }).click();
   await expect(page.getByTestId('page-header').getByRole('heading', { name: 'Statistiken', exact: true })).toBeVisible();
+}
+
+async function expectNaturalCareer(scope: Locator) {
+  await expect(scope.getByTestId('profile-stat-matches')).toHaveText('1 / 1');
+  await expect(scope.getByTestId('profile-stat-average')).toHaveText('167,0');
+  await expect(scope.getByTestId('profile-stat-darts')).toHaveText('9');
+  await expect(scope.getByTestId('profile-stat-points')).toHaveText('501');
 }
 
 async function expectBounds(page: Page) {
@@ -108,17 +115,19 @@ test('shows the selected real player history and last-played date without stale 
   await expect(page.getByText(/Alice wins!/)).toBeVisible();
   const response = await page.request.get('/api/dartbrain/profiles/' + alice.id);
   const history: ProfileHistory = await response.json();
-  expect(history.matches.length).toBeGreaterThan(0);
+  expect(history.matches).toHaveLength(1);
+  expect(history.matches[0]).toMatchObject({won:true,points:501,darts:9,legs:1,legsWon:1,startScore:501});
+  expect(history.matches[0].completed).not.toBe(false);
   const iso = new Date(Math.max(...history.matches.map(match => match.finishedAt))).toISOString();
   await openStatistics(page);
   const tabs = page.getByRole('tablist', { name: 'Spielerstatistiken' });
   const aliceTab = tabs.getByRole('tab', { name: 'Alice', exact: true });
   const idleTab = tabs.getByRole('tab', { name: 'Idle', exact: true });
   await expect(aliceTab.locator('time')).toHaveAttribute('datetime', iso);
-  await expect(page.getByRole('tabpanel', { name: 'Alice', exact: true }).getByTestId('profile-stat-wins')).toHaveText('1');
+  await expect(page.getByRole('tabpanel', { name: 'Alice', exact: true }).getByTestId('profile-stat-matches')).toHaveText('1 / 1');
   await expect(page.locator('.profile-statistics').getByTestId('profile-last-played')).toHaveCount(0);
   await idleTab.click();
-  await expect(page.getByRole('tabpanel', { name: 'Idle', exact: true }).getByTestId('profile-stat-wins')).toHaveText('0');
+  await expect(page.getByRole('tabpanel', { name: 'Idle', exact: true }).getByTestId('profile-stat-matches')).toHaveText('0 / 0');
   await expect(idleTab.getByTestId('profile-last-played')).toHaveText('Noch kein abgeschlossenes Spiel');
 
   let delayed = false;
@@ -133,13 +142,25 @@ test('shows the selected real player history and last-played date without stale 
   await idleTab.click();
   await page.waitForTimeout(850);
   await expect(idleTab).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tabpanel', { name: 'Idle', exact: true }).getByTestId('profile-stat-wins')).toHaveText('0');
+  await expect(page.getByRole('tabpanel', { name: 'Idle', exact: true }).getByTestId('profile-stat-matches')).toHaveText('0 / 0');
   await page.unroute(delayedPath);
   await aliceTab.click();
-  await expect(page.getByRole('tabpanel', { name: 'Alice', exact: true }).getByTestId('profile-stat-wins')).toHaveText('1');
+  await expect(page.getByRole('tabpanel', { name: 'Alice', exact: true }).getByTestId('profile-stat-matches')).toHaveText('1 / 1');
   await expect(aliceTab.locator('time')).toHaveAttribute('datetime', iso);
   await page.reload();
   await expect(aliceTab).toHaveAttribute('aria-selected', 'true');
   await expect(aliceTab.locator('time')).toHaveAttribute('datetime', iso);
+  await expectNaturalCareer(page.getByRole('tabpanel', {name:'Alice',exact:true}));
   await page.screenshot({ path: testInfo.outputPath('profile-tabs-real-history.png') });
+
+  // Both entry points read the same durable natural match result, including after reload.
+  await page.getByRole('button',{name:'Startseite',exact:true}).click();
+  await page.getByRole('button',{name:'Spielerprofile',exact:true}).click();
+  await page.getByRole('button',{name:'Alice öffnen',exact:true}).click();
+  await page.getByRole('button',{name:'Statistik von Alice',exact:true}).click();
+  await expectNaturalCareer(page.locator('.profile-statistics'));
+  await page.reload();
+  await page.getByRole('button',{name:'Alice öffnen',exact:true}).click();
+  await page.getByRole('button',{name:'Statistik von Alice',exact:true}).click();
+  await expectNaturalCareer(page.locator('.profile-statistics'));
 });

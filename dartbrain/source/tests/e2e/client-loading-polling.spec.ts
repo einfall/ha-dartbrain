@@ -66,7 +66,12 @@ test('hidden UI polling pauses, resumes immediately, and a changed seat restarts
   let collection=0,discovery=0,denied=true;
   await page.route('**/api/dartbrain/training/status',route=>{collection++;return denied?route.fulfill({status:403,json:{error:'No collection access'}}):route.continue();});
   await page.route('**/api/dartbrain/watchable-matches*',route=>{discovery++;return route.continue();});
-  await page.goto('/');await expect(page.getByRole('button',{name:'Spielen',exact:true})).toBeVisible();await expect.poll(()=>collection).toBeGreaterThan(0);await expect.poll(()=>discovery).toBeGreaterThan(0);
+  await page.goto('/');await expect(page.getByRole('button',{name:'Spielen',exact:true})).toBeVisible();
+  // Collection polling is lazy: Home should not load training until that editor is opened.
+  expect(collection).toBe(0);
+  await page.getByRole('button',{name:'Einstellungen',exact:true}).click();
+  await page.getByRole('dialog',{name:'Einstellungen',exact:true}).getByRole('tab',{name:'Training',exact:true}).click();
+  await expect.poll(()=>collection).toBeGreaterThan(0);await expect.poll(()=>discovery).toBeGreaterThan(0);
   await page.waitForTimeout(300);const forbiddenCount=collection;await page.waitForTimeout(3200);expect(collection).toBe(forbiddenCount);
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
   await page.waitForTimeout(200);const hiddenCounts=[collection,discovery];await page.waitForTimeout(3200);expect([collection,discovery]).toEqual(hiddenCounts);

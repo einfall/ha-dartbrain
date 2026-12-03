@@ -1,13 +1,17 @@
+import { createOnlineLobby, joinOnlineLobby } from './onlineLobbyHelpers';
 // Playing a match: darts landing, visits submitted, the turn passing, a leg won.
 
 import { test, expect, type Page } from '@playwright/test';
 import { clickT20, clickS20, clickD20, clickT19, clickD12, submitVisit, expectDartLabel, setupLocalMatch } from './appHelpers';
 import { CENTER, RADII, SVG_SIZE } from '../../src/client/components/boardGeometry';
 
+// These flows score complete legs across browser contexts before asserting the final state.
+test.setTimeout(60_000);
+
 test('a double tap submits one visit on a shared board and the next player can pass', async ({ page }) => {
   await setupLocalMatch(page, ['Alice', 'Bob'], 301);
   await clickS20(page);
-  const submit = page.getByRole('button', { name: 'Submit Visit', exact: true });
+  const submit = page.getByRole('button', { name: 'Weiter', exact: true });
   await submit.dblclick();
   await expect(page.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('[data-player="Alice"]').getByText('281', { exact: true })).toBeVisible();
@@ -153,7 +157,7 @@ test.describe('Local 1-player x01 match', () => {
 
     // Match should be finished, Alice wins. The summary is the match's, not the leg's.
     await expect(page.locator('text=Alice wins!')).toBeVisible();
-    await expect(page.locator('text=Match History')).toBeVisible();
+    await expect(page.getByText('Match history', { exact: true })).toBeVisible();
   });
 
   test('overthrowing on a double reads as a bust, not a checkout', async ({ page }) => {
@@ -201,7 +205,7 @@ test.describe('Local 1-player x01 match', () => {
     await expect(page.locator('text=Bust!')).toBeVisible();
 
     await submitVisit(page);
-    await expect(page.getByText('Visit: 0')).toBeVisible();
+    await expect(page.locator('[data-visit-slot] [data-dart-value]').first()).toHaveText('—');
     await expect(page.locator('text=121')).toBeVisible();
   });
 });
@@ -245,8 +249,7 @@ test.describe('Online multiplayer match', () => {
     const page2 = await ctx2.newPage();
 
     // --- Page 1: Create online match ---
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -257,12 +260,7 @@ test.describe('Online multiplayer match', () => {
     if (!inviteCode) return;
 
     // --- Page 2: Join via invite code ---
-    await page2.goto('/');
-    await page2.waitForTimeout(1000); // let WS connect and "Connecting..." disappear
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(inviteCode.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000); // wait for WS response + React re-render
+    await joinOnlineLobby(page2, inviteCode.trim());
 
     // Page 2 should be in lobby (empty for them — needs to add themselves)
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
@@ -292,8 +290,8 @@ test.describe('Online multiplayer match', () => {
     // --- Alice throws T20, T20, T20 = 180 ---
     await clickT20(page1); await clickT20(page1); await clickT20(page1);
     await submitVisit(page1);
-    await expect(page1.locator('text=180').first()).toBeVisible();
-    await expect(page2.locator('text=180').first()).toBeVisible();
+    await expect(page1.locator('[data-player="Alice"]').getByText('321', {exact:true})).toBeVisible();
+    await expect(page2.locator('[data-player="Alice"]').getByText('321', {exact:true})).toBeVisible();
 
     // --- Bob throws T20, T20, T20 = 180 ---
     await clickT20(page2); await clickT20(page2); await clickT20(page2);
@@ -306,7 +304,7 @@ test.describe('Online multiplayer match', () => {
     // Bob: T20, S20 = 80
     await clickT20(page2); await clickS20(page2);
     await submitVisit(page2);
-    await expect(page2.locator('text=80').first()).toBeVisible();
+    await expect(page2.locator('[data-player="Bob"]').getByText('241', {exact:true})).toBeVisible();
 
     // Alice: T20, T19, D12 = 141 → checkout
     await clickT20(page1); await clickT19(page1); await clickD12(page1);

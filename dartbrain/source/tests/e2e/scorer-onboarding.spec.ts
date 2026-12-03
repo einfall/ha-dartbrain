@@ -45,8 +45,7 @@ async function pairedScorer(
   const frontend = await browser.newContext();
   const player = await frontend.newPage();
   await player.goto('/');
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
-  await player.getByRole('button', { name: 'Pair scoring device' }).click();
+  await player.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
   // Deliberately *not* seeding didOnboard — a device arriving here for the first time is the case.

@@ -34,9 +34,9 @@ test.beforeEach(async ({ page }) => {
 
 test('selects the larger squares and preserves alignment while resizing', async ({ page }) => {
   for (const [width, height, count, direction] of [
-    [600, 300, 3, 'row'], [180, 760, 3, 'column'],
-    [300, 600, 3, 'column'], [300, 400, 3, 'row'],
-    [180, 760, 1, 'row'], [220, 1000, 6, 'column'], [750, 300, 6, 'row'],
+    [600, 300, 3, 'row'], [180, 900, 3, 'column'],
+    [300, 900, 3, 'column'], [300, 400, 3, 'row'],
+    [180, 900, 1, 'row'], [220, 1500, 6, 'column'], [750, 300, 6, 'row'],
   ] as const) {
     await render(page, { width, height, count });
     await expect(page.locator('.visit-input')).toHaveAttribute('data-visit-direction', direction);
@@ -64,9 +64,9 @@ test('remeasures wrapped labels and footer changes without oscillating', async (
   expect(layout.pairs[0].slot.height).toBeGreaterThan(40);
   expect(layout.pairs[0].slot.height).toBe(layout.pairs[1].slot.height);
 
-  await render(page, { width: 300, height: 480, footer: true });
+  await render(page, { width: 300, height: 600, footer: true });
   await expect(page.locator('.visit-input')).toHaveAttribute('data-visit-direction', 'row');
-  await render(page, { width: 300, height: 480, footer: false });
+  await render(page, { width: 300, height: 600, footer: false });
   await expect(page.locator('.visit-input')).toHaveAttribute('data-visit-direction', 'column');
   layout = await geometry(page);
   expect(layout.footer).toBeNull();
@@ -105,7 +105,7 @@ test('renders unavailable, unthrown, pending and received evidence states', asyn
   await expect(page.getByRole('dialog', { name: 'Dart evidence' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(page.getByTestId('dart-evidence').locator('img')).toHaveCount(0);
   await expect(page.getByRole('img', { name: /evidence unavailable/ })).toHaveCount(0);
 });
@@ -144,24 +144,23 @@ test('says where each dart came from, on the tile and in the popup', async ({ pa
 });
 
 for (const scheme of ['dark', 'light'] as const) {
-  test(`uses surface-colored crossed cameras in ${scheme} mode`, async ({ page }) => {
+  test(`uses readable no-evidence placeholders in ${scheme} mode`, async ({ page }) => {
     await render(page, { scheme });
-    const colors = await page.getByTestId('dart-evidence').first().evaluate((tile) => {
-      const svg = tile.querySelector('svg')!;
-      const fixture = document.querySelector('[data-testid="visit-fixture"]')!;
-      const rect = svg.getBoundingClientRect();
-      return {
-        icon: getComputedStyle(svg).color,
-        surface: getComputedStyle(fixture).backgroundColor,
-        background: getComputedStyle(tile).backgroundColor,
-        widthRatio: rect.width / tile.getBoundingClientRect().width,
-        paths: svg.querySelectorAll('path').length,
-      };
-    });
-    expect(colors.icon).toBe(colors.surface);
-    expect(colors.icon).not.toBe(colors.background);
-    expect(colors.widthRatio).toBeCloseTo(0.4, 2);
-    expect(colors.paths).toBe(2);
+    const placeholders = page.getByRole('img', { name: /evidence unavailable/ });
+    await expect(placeholders).toHaveCount(3);
+    await expect(page.getByText('Kein Trefferbild', { exact: true })).toHaveCount(3);
+    const colors = await page.getByText('Kein Trefferbild', { exact: true }).first().evaluate((tile) => ({
+      foreground: getComputedStyle(tile).color,
+      background: getComputedStyle(tile.closest('[data-testid="dart-evidence"]')!).backgroundColor,
+    }));
+    const luminance = (css: string) => {
+      const values = css.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+        const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+      });
+      return values[0] * .2126 + values[1] * .7152 + values[2] * .0722;
+    };
+    const [a, b] = [luminance(colors.foreground), luminance(colors.background)].sort((a, b) => b - a);
+    expect((a + .05) / (b + .05)).toBeGreaterThanOrEqual(4.5);
     await expect(page.getByTestId('top-camera').locator('svg')).toHaveAttribute('width', '20');
     await expect(page.getByTestId('top-camera').locator('path')).toHaveCount(1);
   });

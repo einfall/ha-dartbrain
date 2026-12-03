@@ -13,10 +13,16 @@ import type { AppZoomTarget } from './appZoom';
  * page load, but must never stop the control working for this page's lifetime.
  */
 export type AppColorSchemeTarget = AppZoomTarget;
-export type LightTheme = 'classic' | 'arena' | 'studio';
+export const LIGHT_THEMES = ['classic', 'arena', 'studio', 'nordlicht', 'lavendel', 'wald'] as const;
+export type LightTheme = typeof LIGHT_THEMES[number];
+export const DEFAULT_LIGHT_THEME: LightTheme = 'studio';
 
-/** Dark is what this application has always been; bright is opt-in, and never arrives by upgrade. */
-export const DEFAULT_APP_COLOR_SCHEME: MantineColorScheme = 'dark';
+export function parseLightTheme(raw: string | null): LightTheme | null {
+  return LIGHT_THEMES.find(theme => theme === raw) ?? null;
+}
+
+/** New or unavailable preferences use Hell · Studio; explicit choices remain per application. */
+export const DEFAULT_APP_COLOR_SCHEME: MantineColorScheme = 'light';
 
 export const APP_COLOR_SCHEME_STORAGE_KEYS: Record<AppColorSchemeTarget, string> = {
   frontend: 'dartbrain_frontend_color_scheme_v1',
@@ -25,10 +31,9 @@ export const APP_COLOR_SCHEME_STORAGE_KEYS: Record<AppColorSchemeTarget, string>
 
 export function loadLightTheme(target: AppColorSchemeTarget): LightTheme {
   try {
-    const stored = localStorage.getItem(APP_COLOR_SCHEME_STORAGE_KEYS[target] + '_theme');
-    if (stored === 'arena' || stored === 'studio') return stored;
+    return parseLightTheme(localStorage.getItem(APP_COLOR_SCHEME_STORAGE_KEYS[target] + '_theme')) ?? DEFAULT_LIGHT_THEME;
   } catch { /* The theme is usable for this page even with storage disabled. */ }
-  return 'classic';
+  return DEFAULT_LIGHT_THEME;
 }
 
 export function applyLightTheme(target: AppColorSchemeTarget, theme: LightTheme): void {

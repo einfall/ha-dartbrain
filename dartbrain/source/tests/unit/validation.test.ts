@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import '../helpers'; // installs the x01 game mode
 import { sanitizeName, validateSettings, validateDartThrow, validateDeviceClaims, validateTips } from '../../src/server/validation';
 import type { MatchSettings } from '../../src/shared/types';
-import { checkRateLimit, releaseRateLimit } from '../../src/server/rateLimit';
+import { checkRateLimit, checkTipsRateLimit, checkMediaRateLimit, releaseRateLimit } from '../../src/server/rateLimit';
 import { handleMessage, registerClient, removeClient } from '../../src/server/wsHandler';
 import type { WebSocket } from 'ws';
 
@@ -320,6 +320,30 @@ describe('numeric device reports', () => {
 // ============================================================
 
 describe('rate limiting', () => {
+  it.each([
+    ['gameplay', checkRateLimit, 60, 10],
+    ['tips', checkTipsRateLimit, 90, 30],
+    ['media', checkMediaRateLimit, 60, 20],
+  ] as const)('keeps %s refilling after the system clock moves backwards', (kind, take, burst, refill) => {
+    vi.useFakeTimers();
+    const id = 'clock-adjustment-' + kind;
+    try {
+      vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+      for (let i = 0; i < burst; i++) expect(take(id)).toBe(true);
+      expect(take(id)).toBe(false);
+      vi.setSystemTime(new Date('2026-01-01T11:00:00Z'));
+      // Moving backwards cannot earn a fresh allowance or remove future refill capacity.
+      expect(take(id)).toBe(false);
+      vi.advanceTimersByTime(1000);
+      let allowed = 0;
+      for (let i = 0; i < burst + 1; i++) if (take(id)) allowed++;
+      expect(allowed).toBe(refill);
+    } finally {
+      releaseRateLimit(id, id);
+      vi.useRealTimers();
+    }
+  });
+
   it('lets a burst no honest client could produce through untouched', () => {
     const id = 'test-ratelimit-1';
     // Measured by logging every inbound message through a full end-to-end run: a page arriving in a

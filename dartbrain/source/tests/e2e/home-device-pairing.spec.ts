@@ -9,7 +9,7 @@ test('compact home cards pair three separate camera-only phones and retain the o
   const connect = page.getByRole('button', { name: 'Gerät verbinden', exact: true });
   await expect(connect).toBeEnabled();
   const cards = page.locator('nav[aria-label="Hauptmenü"] .home-action');
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
   for (const card of await cards.all()) {
     const rect = await card.boundingBox();
     const icon = await card.locator('.home-action__icon').boundingBox();

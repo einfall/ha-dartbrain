@@ -1,7 +1,7 @@
 // How a match is configured before it starts: its format in sets and legs, and its game mode.
 
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { clickT20, submitVisit, winLegAt501, setupLocalMatch } from './appHelpers';
+import { test, expect, type Locator } from '@playwright/test';
+import { clickT20, submitVisit, winLegAt501, setupLocalMatch, prepareLocalProfiles } from './appHelpers';
 
 async function expectMeter(meter: Locator, current: number, target: number) {
   await expect(meter).toHaveAttribute('aria-valuemin', '0');
@@ -22,15 +22,14 @@ async function markerRgb(meter: Locator) {
 
 test.describe('Sets and legs', () => {
   test('Best of 5 requires three legs and keeps the final leg and set totals', async ({ page }) => {
-    await page.goto('/');
-    await page.click('text=Spielen');
-    for (const name of ['Alice', 'Bob']) {
-      await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-      await page.click('button:has-text("Add")');
-    }
+    await prepareLocalProfiles(page, ['Alice', 'Bob']);
+    await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
+    const doubleOut = page.getByRole('checkbox', { name: 'Double Out', exact: true });
+    if (!await doubleOut.isChecked()) await doubleOut.click();
+    await expect(doubleOut).toBeChecked();
     await page.getByLabel('Leg-Format').selectOption({ label: 'Best of 5 Legs' });
     await page.getByLabel('Gewinnsätze').fill('1');
-    await page.click('text=Start Match');
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     const alice = page.locator('[data-player="Alice"]');
@@ -59,15 +58,14 @@ test.describe('Sets and legs', () => {
   });
 
   test('single-leg sets count separately from legs in the open set', async ({ page }) => {
-    await page.goto('/');
-    await page.click('text=Spielen');
-    for (const name of ['Alice', 'Bob']) {
-      await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-      await page.click('button:has-text("Add")');
-    }
+    await prepareLocalProfiles(page, ['Alice', 'Bob']);
+    await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
+    const doubleOut = page.getByRole('checkbox', { name: 'Double Out', exact: true });
+    if (!await doubleOut.isChecked()) await doubleOut.click();
+    await expect(doubleOut).toBeChecked();
     await page.getByLabel('Gewinnsätze').fill('2');
     await page.getByLabel('Leg-Format').selectOption('1');
-    await page.click('text=Start Match');
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     const alice = page.locator('[data-player="Alice"]');
@@ -87,10 +85,7 @@ test.describe('Sets and legs', () => {
   });
 
   test('switches leg presets while keeping the default first-to-three set target', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Spielen', exact: true }).click();
-    await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await prepareLocalProfiles(page, ['Alice']);
     await page.getByLabel('Game', { exact: true }).selectOption('count-up');
     await page.getByLabel('Target Score').selectOption('100');
     const legFormat = page.getByLabel('Leg-Format');
@@ -103,7 +98,7 @@ test.describe('Sets and legs', () => {
       await expect(legFormat).toHaveValue(target);
       await expect(setTarget).toHaveValue('3');
     }
-    await page.getByRole('button', { name: 'Start Match' }).click();
+    await page.getByRole('button', { name: 'Spiel starten' }).click();
 
     const card = page.locator('[data-player="Alice"]');
     const legs = card.getByRole('meter', { name: 'Gewonnene Legs' });
@@ -144,32 +139,27 @@ test.describe('Game modes', () => {
     await expect(page.getByLabel('Starting Score')).toHaveCount(0);
   });
 
-  test("the mode's own panel shows statistics across the match", async ({ page }) => {
+  test('x01 profile statistics update from live visits without a duplicate statistics panel', async ({ page }) => {
     await setupLocalMatch(page, ['Alice', 'Bob'], 501);
+    await expect(page.locator('[data-grid-item="mode-panel"]')).toHaveCount(0);
 
-    // Up from the start, so the screen does not jump when the first dart lands. The panel has no
-    // heading of its own, so what says it is there is what it always draws: the round, and a card
-    // per player.
-    await expect(page.locator('text=Round 1')).toBeVisible();
-    await expect(page.locator('text=3-DART AVERAGE')).toHaveCount(2);
-
+    const stats = page.getByRole('dialog', { name: 'Spielerstatistik', exact: true });
+    const inspect = async (name: string, remaining: string, average: string, darts: string) => {
+      await page.getByRole('button', { name: 'Statistik von ' + name, exact: true }).click();
+      await expect(stats).toBeVisible();
+      await expect(stats.getByTestId('live-profile-remaining')).toHaveText(remaining);
+      await expect(stats.getByTestId('live-profile-average')).toHaveText(average);
+      await expect(stats.getByTestId('live-profile-darts')).toHaveText(darts);
+      await expect(stats.getByRole('img', { name: /Treffer-Heatmap/ })).toBeVisible();
+      await stats.getByRole('button', { name: 'Schließen', exact: true }).click();
+      await expect(stats).toBeHidden();
+    };
+    await inspect('Alice', '501', '–', '0');
+    await inspect('Bob', '501', '–', '0');
     await clickT20(page); await clickT20(page); await clickT20(page);
     await submitVisit(page);
-
-    await expect(page.locator('text=Round 1')).toBeVisible();
-
-    // x01 ships a component for its panel, so these read the rendered card rather than a table.
-    // A maximum from 501 counts towards both averages, and cost Alice a full visit of darts.
-    const cards = page.locator('text=3-DART AVERAGE').locator('../..');
-    await expect(cards).toHaveCount(2);
-    await expect(cards.first()).toContainText('180.0');   // Alice
-    await expect(cards.first()).toContainText('Scoring average');
-    await expect(cards.first()).toContainText('Best visit');
-    await expect(cards.first()).toContainText('Best checkout');
-    await expect(cards.first()).toContainText('180s');
-    await expect(cards.first()).not.toContainText('Darts this leg');
-    await expect(cards.first()).not.toContainText('Legs won');
-    // Bob has not thrown, so he has no average to report rather than an average of nothing.
-    await expect(cards.last()).toContainText('—');
+    await inspect('Alice', '321', '180,0', '3');
+    // Bob has not thrown; the modal reports no average rather than an average of zero.
+    await inspect('Bob', '501', '–', '0');
   });
 });

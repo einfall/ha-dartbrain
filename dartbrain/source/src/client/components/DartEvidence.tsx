@@ -40,7 +40,7 @@ export function DartEvidence({ image, dart, index, unavailable, onOpen }: DartEv
           c="dimmed"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
-          {unavailable && <Text size="xs" ta="center" px={4}>Kein Trefferbild</Text>}
+          {unavailable && <Text size="xs" c="var(--dartbrain-tone-default-fg)" ta="center" px={4}>Kein Trefferbild</Text>}
         </Box>
       )}
     </AspectRatio>

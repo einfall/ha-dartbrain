@@ -69,3 +69,111 @@
   --dartbrain-edit-outline: #8b4e14;
   --dartbrain-edit-overlay: #fffdfadc;
 }
+
+:root[data-mantine-color-scheme='light'][data-light-theme='nordlicht'],
+.theme-option[data-preview-theme='nordlicht'] {
+  --mantine-color-text: #183149;
+  --mantine-color-body: #f9fcff;
+  --mantine-color-default: #f4f9ff;
+  --mantine-color-default-hover: #e7f0f8;
+  --mantine-color-default-border: #6886a0;
+  --mantine-color-gray-0: #f4f9ff;
+  --mantine-color-gray-1: #e7f0f8;
+  --mantine-color-gray-2: #dae7f3;
+  --mantine-primary-color-filled: #1b5b94;
+  --mantine-primary-color-filled-hover: #154673;
+  --mantine-primary-color-light: #dcecff;
+  --mantine-primary-color-light-color: #174a73;
+  --dartbrain-app-bg: #e9f1f8;
+  --dartbrain-app-glow-a: #9bbce44d;
+  --dartbrain-app-glow-b: #b3dcdf55;
+  --dartbrain-surface: #f9fcff;
+  --dartbrain-surface-header: #e7f0f8;
+  --dartbrain-surface-raised: #dae7f3;
+  --dartbrain-surface-sunken: #cfdeee;
+  --dartbrain-header-bg: #f4f9ff;
+  --dartbrain-border: #adbfce;
+  --dartbrain-border-strong: #6886a0;
+  --dartbrain-tone-default-fg: #183149;
+  --dartbrain-tone-default-bg: #dae7f3;
+  --dartbrain-tone-muted-fg: #49637a;
+  --dartbrain-tone-muted-bg: #e7f0f8;
+  --dartbrain-tone-accent-bg: #dcecff;
+  --dartbrain-tone-accent-fg: #174a73;
+  --dartbrain-accent: #1b5b94;
+  --dartbrain-link: #274e75;
+  --dartbrain-edit-outline: #1b5b94;
+  --dartbrain-edit-overlay: #f9fcffdc;
+}
+
+:root[data-mantine-color-scheme='light'][data-light-theme='lavendel'],
+.theme-option[data-preview-theme='lavendel'] {
+  --mantine-color-text: #30263c;
+  --mantine-color-body: #fffaff;
+  --mantine-color-default: #fcf5ff;
+  --mantine-color-default-hover: #f1e8f7;
+  --mantine-color-default-border: #8f779f;
+  --mantine-color-gray-0: #fcf5ff;
+  --mantine-color-gray-1: #f1e8f7;
+  --mantine-color-gray-2: #e8dced;
+  --mantine-primary-color-filled: #70418e;
+  --mantine-primary-color-filled-hover: #562f70;
+  --mantine-primary-color-light: #edddf6;
+  --mantine-primary-color-light-color: #5b3476;
+  --dartbrain-app-bg: #f2edf6;
+  --dartbrain-app-glow-a: #d5b9e455;
+  --dartbrain-app-glow-b: #e7c7d94d;
+  --dartbrain-surface: #fffaff;
+  --dartbrain-surface-header: #f1e8f7;
+  --dartbrain-surface-raised: #e8dced;
+  --dartbrain-surface-sunken: #ded0e5;
+  --dartbrain-header-bg: #fcf5ff;
+  --dartbrain-border: #c6b3cf;
+  --dartbrain-border-strong: #8f779f;
+  --dartbrain-tone-default-fg: #30263c;
+  --dartbrain-tone-default-bg: #e8dced;
+  --dartbrain-tone-muted-fg: #67566f;
+  --dartbrain-tone-muted-bg: #f1e8f7;
+  --dartbrain-tone-accent-bg: #edddf6;
+  --dartbrain-tone-accent-fg: #5b3476;
+  --dartbrain-accent: #70418e;
+  --dartbrain-link: #67417f;
+  --dartbrain-edit-outline: #70418e;
+  --dartbrain-edit-overlay: #fffaffdc;
+}
+
+:root[data-mantine-color-scheme='light'][data-light-theme='wald'],
+.theme-option[data-preview-theme='wald'] {
+  --mantine-color-text: #21342a;
+  --mantine-color-body: #fbfdf8;
+  --mantine-color-default: #f6faf1;
+  --mantine-color-default-hover: #e9f0e2;
+  --mantine-color-default-border: #778f69;
+  --mantine-color-gray-0: #f6faf1;
+  --mantine-color-gray-1: #e9f0e2;
+  --mantine-color-gray-2: #deead5;
+  --mantine-primary-color-filled: #2d6542;
+  --mantine-primary-color-filled-hover: #224c32;
+  --mantine-primary-color-light: #dcebd8;
+  --mantine-primary-color-light-color: #285638;
+  --dartbrain-app-bg: #edf2e8;
+  --dartbrain-app-glow-a: #bdd3a855;
+  --dartbrain-app-glow-b: #b8d5c94d;
+  --dartbrain-surface: #fbfdf8;
+  --dartbrain-surface-header: #e9f0e2;
+  --dartbrain-surface-raised: #deead5;
+  --dartbrain-surface-sunken: #d3e1c8;
+  --dartbrain-header-bg: #f6faf1;
+  --dartbrain-border: #b6c8a9;
+  --dartbrain-border-strong: #778f69;
+  --dartbrain-tone-default-fg: #21342a;
+  --dartbrain-tone-default-bg: #deead5;
+  --dartbrain-tone-muted-fg: #526849;
+  --dartbrain-tone-muted-bg: #e9f0e2;
+  --dartbrain-tone-accent-bg: #dcebd8;
+  --dartbrain-tone-accent-fg: #285638;
+  --dartbrain-accent: #2d6542;
+  --dartbrain-link: #315f45;
+  --dartbrain-edit-outline: #2d6542;
+  --dartbrain-edit-overlay: #fbfdf8dc;
+}

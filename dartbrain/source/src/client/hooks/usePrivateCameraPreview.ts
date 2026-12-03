@@ -41,6 +41,7 @@ export function usePrivateCameraPreview({
 }) {
   const [feeds, setFeeds] = useState<Record<string, PrivateCameraPreviewFeed>>({});
   const sessions = useRef(new Map<string, Session>());
+  const retryAfter = useRef(new Map<string, number>());
   const current = useRef({ send, connected, iceServers });
   current.current = { send, connected, iceServers };
   const desired = useRef(new Set(targets));
@@ -50,8 +51,12 @@ export function usePrivateCameraPreview({
     if (!s.closed) setFeeds((all) => ({ ...all, [s.deviceId]: { ...s.feed } }));
   };
   const make = (deviceId: string) => {
+    if (Date.now() < (retryAfter.current.get(deviceId) ?? 0)) return;
     const id = createVideoFeedId();
-    if (typeof RTCPeerConnection !== 'function') {
+    const unavailable = () => {
+      // A browser can expose WebRTC but refuse a new connection (policy/resources/configuration).
+      // Keep JPEG usable and pace retries just like stalled ICE, rather than crashing the effect.
+      retryAfter.current.set(deviceId, Date.now() + 9000);
       setFeeds((all) => ({
         ...all,
         [deviceId]: {
@@ -63,9 +68,12 @@ export function usePrivateCameraPreview({
           reportPresentedFrame: () => {},
         },
       }));
-      return;
-    }
-    const pc = new RTCPeerConnection({ iceServers: current.current.iceServers });
+    };
+    if (typeof RTCPeerConnection !== 'function') { unavailable(); return; }
+    let pc: RTCPeerConnection;
+    try { pc = new RTCPeerConnection({ iceServers: current.current.iceServers }); }
+    catch { unavailable(); return; }
+    retryAfter.current.delete(deviceId);
     const s: Session = {
       deviceId,
       id,
@@ -153,6 +161,7 @@ export function usePrivateCameraPreview({
   };
   useEffect(() => {
     for (const [id, s] of sessions.current) if (!connected || !desired.current.has(id)) s.close(true);
+    for (const id of retryAfter.current.keys()) if (!connected || !desired.current.has(id)) retryAfter.current.delete(id);
     setFeeds((all) =>
       Object.fromEntries(Object.entries(all).filter(([id]) => connected && desired.current.has(id))),
     );

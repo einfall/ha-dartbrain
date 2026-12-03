@@ -6,6 +6,7 @@ import { MoonIcon, SunIcon } from './AppIcons';
 
 const themes = [
   ['dark', 'Dunkel'], ['classic', 'Hell · Klassisch'], ['arena', 'Hell · Arena'], ['studio', 'Hell · Studio'],
+  ['nordlicht', 'Hell · Nordlicht'], ['lavendel', 'Hell · Lavendel'], ['wald', 'Hell · Wald'],
 ] as const;
 
 function previewPalette(id: LightTheme | 'dark') {

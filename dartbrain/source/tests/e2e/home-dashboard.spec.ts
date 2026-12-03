@@ -12,10 +12,10 @@ test('opens profiles and statistics against a server still using the previous pr
   await expect(page.getByRole('region', { name: 'Systemstatus' }).getByText('Server verbunden')).toBeVisible();
   await page.getByRole('button', { name: 'Spielerprofile', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Mara öffnen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Startseite' }).click();
+  await page.getByRole('button', { name: 'Startseite', exact: true }).click();
   await page.getByRole('button', { name: 'Statistiken', exact: true }).click();
   await expect(page).toHaveURL(/\/statistics$/);
-  await expect(page.getByRole('heading', { name: 'Mara' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Mara', exact: false })).toBeVisible();
   await expect(page.getByText('Statistik wird geladen …')).toHaveCount(0);
 });
 
@@ -24,7 +24,7 @@ test('shows a finished local duel after a restart and starts a rematch with the 
   const original = page.url();
   await winLegAt501(page);
   await expect(page.getByText(/Alice wins!/)).toBeVisible();
-  await page.getByRole('button', { name: 'Startseite' }).click();
+  await page.getByRole('button', { name: 'Startseite', exact: true }).click();
   const recent = page.getByRole('region', { name: 'Letzte Begegnung' });
   await expect(recent.getByText('1 : 0', { exact: true })).toBeVisible();
   await expect(recent.getByText(/501 · Double Out · Best of 1/)).toBeVisible();

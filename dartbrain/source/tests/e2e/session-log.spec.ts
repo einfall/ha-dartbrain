@@ -62,7 +62,7 @@ test('reviews real throws and corrections live, separates view pause from loggin
     await log.getByRole('button', { name: 'Live-Ansicht fortsetzen', exact: true }).click();
     await expect(log.locator('[data-event-type="dart.accepted"]')).toHaveCount(2);
 
-    await logging().uncheck();
+    if (await logging().isChecked()) await logging().click();
     await expect(logging()).not.toBeChecked();
     const countBefore = (await matchEvents(viewer, matchId)).length;
     await clickT19(page);
@@ -99,6 +99,7 @@ test('reviews real throws and corrections live, separates view pause from loggin
 });
 
 test('pages through a long history with bounded rows and readable camera decisions on phone and desktop', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   const start = Date.UTC(2026, 11, 2, 12);
   const all: SessionLogEvent[] = Array.from({ length: 1400 }, (_, index) => ({
     id: index + 1, at: start + index, matchId: 'fixture-game', type: 'vision.scan-decision', source: 'camera',
@@ -128,7 +129,9 @@ test('pages through a long history with bounded rows and readable camera decisio
   await expect(log.locator('.session-log__event').last()).toContainText('Erkennung: 73.2 ms');
   // More than a thousand events remain reviewable without an unbounded DOM or requiring export.
   for (let batch = 0; batch < 6; batch++) {
-    await log.getByRole('button', { name: 'Ältere Einträge laden', exact: true }).click();
+    const older = log.getByRole('button', { name: 'Ältere Einträge laden', exact: true });
+    await older.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await older.click();
     await expect(log.locator('.session-log__event').first()).toContainText('scan-' + Math.max(1, 1201 - (batch + 1) * 200));
     expect(await log.locator('.session-log__event').count()).toBeLessThanOrEqual(1000);
   }

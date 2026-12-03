@@ -1,3 +1,4 @@
+import { prepareLocalProfiles } from './appHelpers';
 // The line goes down mid-lobby and comes back.
 //
 // A frontend queues what it could not send and flushes that queue when the socket reopens, so a
@@ -40,11 +41,7 @@ async function watchSockets(page: Page): Promise<void> {
 test.describe('a connection that drops and comes back', () => {
   test('honours a press made while the line was down', async ({ page }) => {
     await watchSockets(page);
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Spielen' }).click();
-    await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(page.getByText('Alice', { exact: true })).toBeVisible();
+    await prepareLocalProfiles(page, ['Alice']);
 
     // A seat has to exist to be redeemed, or this would exercise a first connection rather than a
     // resumed one and the ordering it depends on would never come up.
@@ -60,7 +57,7 @@ test.describe('a connection that drops and comes back', () => {
       .poll(() => page.evaluate(() => window.__appSockets.at(-1)?.readyState))
       .not.toBe(WebSocket.OPEN);
 
-    await page.getByText('Start Match').click();
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     // Nothing can have happened: the press is in the queue, not on the wire.
     expect(page.url()).not.toContain('/match/');
 

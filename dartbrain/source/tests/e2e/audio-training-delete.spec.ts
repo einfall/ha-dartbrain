@@ -8,6 +8,24 @@ import {clickT20,clickS20,clickD20,setupLocalMatch,submitVisit} from './appHelpe
 
 function wav(){const a=Buffer.alloc(44+16000);a.write('RIFF');a.writeUInt32LE(a.length-8,4);a.write('WAVEfmt ',8);a.writeUInt32LE(16,16);a.writeUInt16LE(1,20);a.writeUInt16LE(1,22);a.writeUInt32LE(8000,24);a.writeUInt32LE(16000,28);a.writeUInt16LE(2,32);a.writeUInt16LE(16,34);a.write('data',36);a.writeUInt32LE(16000,40);for(let n=0;n<8000;n++)a.writeInt16LE(Math.round(Math.sin(n*2*Math.PI*440/8000)*8000),44+n*2);return a;}
 
+test('does not show an activation warning when the audio context starts already running', async ({page}) => {
+ await page.addInitScript(() => {
+  // Some browser/site autoplay policies start a context in running state without a transition.
+  const state=window as unknown as {__audioAlreadyRunning?:object};
+  window.AudioContext=class {
+   state='running'; currentTime=0; onstatechange:unknown=null;
+   constructor(){state.__audioAlreadyRunning=this;}
+  } as unknown as typeof AudioContext;
+ });
+ const headers={Authorization:'Bearer '+operatorKey};
+ const sound=await (await page.request.post('/api/dartbrain/assets?kind=sound',{headers:{...headers,'Content-Type':'audio/wav'},data:wav()})).json();
+ const current=await page.request.get('/api/dartbrain/effects');
+ expect((await page.request.put('/api/dartbrain/effects',{headers:{...headers,'If-Match':current.headers().etag},data:{giphyApiKey:'',rules:[{id:'audio',match:{kind:'ring',value:'T'},sound,visual:null}]}})).ok()).toBe(true);
+ await setupLocalMatch(page,['Ben'],501);
+ expect(await page.evaluate(() => (window as unknown as {__audioAlreadyRunning?:object}).__audioAlreadyRunning !== undefined)).toBe(true);
+ await expect(page.getByText('Für Ton einmal den Bildschirm berühren. Lautstärke am Gerät steuern.', {exact:true})).toHaveCount(0);
+});
+
 test('automatically plays sound at device gain and recovers after suspension or a stalled clock',async({page},info)=>{
  await page.addInitScript(()=>{
   localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.play.effects','off');localStorage.setItem('dartbrain.effectVolume','0');

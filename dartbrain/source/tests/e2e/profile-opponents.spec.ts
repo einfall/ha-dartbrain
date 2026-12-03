@@ -46,7 +46,7 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
     await expect(modal).toBeInViewport({ ratio: 1 });
     if (process.env.E2E_CAPTURE_DASHBOARD) await modal.screenshot({ path: testInfo.outputPath('current-match-stats.png') });
     await historyTab.click();
-    await expect(modal.getByRole('tabpanel', { name: 'Matchverlauf' })).toContainText('Noch keine abgeschlossenen Spiele');
+    await expect(modal.getByRole('tabpanel', { name: 'Matchverlauf' })).toContainText('Noch keine gewerteten Aufnahmen für diese Auswahl.');
     await expect(currentMatch).toBeHidden();
     expect(await dialogSize()).toEqual(initialSize);
     await currentTab.click();
@@ -55,7 +55,7 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
     await expect(currentMatch.getByTestId('live-profile-average')).toHaveText('167,0');
     await expect(distribution.locator('polygon title')).toContainText('20: 7');
     await overviewTab.click();
-    await expect(modal.getByTestId('profile-stat-wins')).toHaveText('1');
+    await expect(modal.getByTestId('profile-stat-matches')).toHaveText('1 / 1');
     const comparison = modal.getByRole('row', { name: 'Bob 1 1 0 1:0', exact: true });
     await comparison.scrollIntoViewIfNeeded();
     expect(await modal.locator('.profile-statistics__content').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
@@ -80,7 +80,7 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
   await profiles.getByRole('button', { name: 'Endgültig löschen' }).click();
   await profiles.getByRole('button', { name: 'Statistik von Alice' }).click();
   await expect(profiles.getByRole('tab', { name: 'Aktuelles Spiel' })).toHaveCount(0);
-  await expect(profiles.getByTestId('profile-stat-wins')).toHaveText('1');
+  await expect(profiles.getByTestId('profile-stat-matches')).toHaveText('1 / 1');
   await expect(profiles.getByText('Bob')).toHaveCount(0);
   await expect(profiles.getByText('Direktvergleich')).toHaveCount(0);
   await profiles.getByText('Matchverlauf', { exact: true }).click();

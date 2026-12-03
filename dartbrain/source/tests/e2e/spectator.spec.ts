@@ -1,9 +1,10 @@
+import { createOnlineLobby, joinOnlineLobby } from './onlineLobbyHelpers';
 // Watching without playing: what a spectator sees, and what it must not be able to touch.
 
 import { test, expect, type Page } from '@playwright/test';
 import { clickT20, submitVisit, setupLocalMatch } from './appHelpers';
 
-const spectatorLabel = (page: Page) => page.getByText(/spectating/i);
+const spectatorLabel = (page: Page) => page.getByText(/spectating|^Beobachten$/i);
 
 test.describe('Spectator mode', () => {
   test('/spectate/:id shows a running match as read-only', async ({ browser }) => {
@@ -24,8 +25,8 @@ test.describe('Spectator mode', () => {
 
     await expect(spectatorLabel(page2)).toBeVisible({ timeout: 5000 });
     await expect(page2.locator('text=501').first()).toBeVisible();
-    await expect(page2.locator('text=180').first()).toBeVisible();
-    await expect(page2.locator('button:has-text("Submit Visit")')).not.toBeVisible({ timeout: 3000 });
+    await expect(page2.locator('[data-player="Alice"]').getByText('321', {exact:true})).toBeVisible();
+    await expect(page2.getByRole('button', {name:'Weiter',exact:true})).not.toBeVisible({ timeout: 3000 });
 
     await ctx1.close();
     await ctx2.close();
@@ -74,7 +75,7 @@ test.describe('Spectator mode', () => {
     await watcher.goto(`/spectate/${matchId}`);
     await expect(spectatorLabel(watcher)).toBeVisible({ timeout: 5000 });
 
-    await watcher.getByRole('button', { name: /^(Leave|Exit)$/ }).click();
+    await watcher.getByRole('button', { name: 'Beobachtung beenden', exact: true }).click();
     await expect.poll(() => new URL(watcher.url()).pathname).toBe('/');
     await expect(watcher.getByRole('button', { name: 'Spielen' })).toBeVisible();
 
@@ -110,8 +111,7 @@ test.describe('Spectator mode', () => {
     const page1 = await ctx1.newPage();
     const page2 = await ctx2.newPage();
 
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -138,8 +138,7 @@ test.describe('Spectator mode', () => {
     const page1 = await ctx1.newPage();
     const page2 = await ctx2.newPage();
 
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -166,8 +165,7 @@ test.describe('Spectator mode', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -195,8 +193,7 @@ test.describe('Spectator mode', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -214,13 +211,10 @@ test.describe('Spectator mode', () => {
     // Spectator leaves
     await page2.click('text=Leave');
     await page2.waitForURL('/');
-    await expect(page2.getByRole('heading', { name: 'DartBrain' })).toBeVisible({ timeout: 5000 });
+    await expect(page2.getByRole('button', { name: 'Spielen', exact: true })).toBeVisible({ timeout: 5000 });
 
     // Spectator tries to join same lobby via invite code — should not hang
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(inviteCode!.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000);
+    await joinOnlineLobby(page2, inviteCode!.trim());
 
     // Should reach the lobby (not stuck on "Joining lobby...")
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
@@ -236,8 +230,7 @@ test.describe('Spectator mode', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -249,12 +242,7 @@ test.describe('Spectator mode', () => {
     await expect(page1.locator('text=Invite Code')).toBeVisible();
 
     // Joiner joins the lobby (does NOT add a player yet)
-    await page2.goto('/');
-    await page2.waitForTimeout(1000);
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(inviteCode!.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000);
+    await joinOnlineLobby(page2, inviteCode!.trim());
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
 
     // A second user is not a full lobby any more — five players fit, so the code is still worth

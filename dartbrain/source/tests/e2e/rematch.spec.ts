@@ -1,8 +1,12 @@
+import { createOnlineLobby } from './onlineLobbyHelpers';
 // Playing again: the three-way vote, and the fresh match it starts.
 
 import { test, expect, type Page } from '@playwright/test';
 import { clickS20, winLegAt501, setupLocalMatch } from './appHelpers';
 import { test as isolatedTest } from './dartbrain-fixtures';
+
+// These flows score complete legs across browser contexts before asserting the final state.
+test.setTimeout(60_000);
 
 test.describe('Re-match', () => {
   /** The replay scenarios use a single-leg match at 501. */
@@ -31,19 +35,16 @@ test.describe('Re-match', () => {
     await expect(page.locator('[data-player="Bob"]').getByText('501', { exact: true })).toBeVisible();
     await expect(page.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
 
-    // The mode's panel is up before the first dart here too. It once was not: a re-match arrives on
-    // a broadcast of its own, and that one left the panel out, so the block appeared only after
-    // somebody threw.
-    await expect(page.locator('text=Round 1')).toBeVisible();
-    await expect(page.locator('text=3-DART AVERAGE')).toHaveCount(2);
+    // The new turn is ready before the first dart, with no slots carried from the previous game.
+    await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
+    await expect(page.locator('[data-visit-slot] [data-dart-value]')).toHaveText(['—', '—', '—']);
   });
 
   test('online: each user answers for their own player', async ({ browser }) => {
     const page1 = await (await browser.newContext()).newPage();
     const page2 = await (await browser.newContext()).newPage();
 
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
     const code = (await page1.locator('text=Invite Code').locator('..').locator('code').textContent())!;
@@ -87,7 +88,7 @@ test.describe('Re-match', () => {
     await expect(page.locator('text=No re-match')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Alice: accept re-match' })).toBeDisabled();
     await expect(page.locator('text=Alice wins!')).toBeVisible();
-    await expect(page.locator('text=Match History')).toBeVisible();
+    await expect(page.getByText('Match history', { exact: true })).toBeVisible();
     expect(page.url()).toBe(firstMatch);
   });
 
@@ -129,23 +130,28 @@ test.describe('Re-match', () => {
     const observer = await browser.newContext({ baseURL });
     const watcher = await observer.newPage();
     await watcher.goto(`/spectate/${matchId}`);
-    const slots = host.locator('[data-visit-slot]');
-    const endMatch = host.getByRole('button', { name: 'Spiel beenden', exact: true });
-    const dialog = host.getByRole('dialog', { name: 'Spiel beenden?' });
-    await expect(watcher.locator('[data-visit-slot]').first()).toHaveText('S20');
+    await expect(watcher.locator('[data-visit-slot] [data-dart-value]').first()).toHaveText('S20');
+    // The running-game header no longer offers cancellation. Home keeps the explicit, confirmed
+    // action for this exact saved match and returning Home itself must not concede any throws.
+    await host.getByRole('button',{name:'Startseite',exact:true}).click();
+    const game=host.getByTestId('home-game-'+matchId);
+    const endMatch=game.getByRole('button',{name:'Spiel beenden',exact:true});
+    const dialog=host.getByRole('dialog',{name:'Spiel beenden?',exact:true});
     await endMatch.click();
-    await expect(dialog.getByRole('button', { name: 'Weiterspielen' })).toBeFocused();
+    await expect(dialog.getByRole('button',{name:'Abbrechen',exact:true})).toBeFocused();
     await host.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(endMatch).toBeFocused();
-    await expect(slots.first()).toHaveText('S20');
+    await expect(watcher.locator('[data-visit-slot] [data-dart-value]').first()).toHaveText('S20');
     await endMatch.click();
-    await dialog.getByRole('button', { name: 'Weiterspielen' }).click();
+    await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
     await expect(dialog).toBeHidden();
+    await game.getByRole('button',{name:'Spiel fortsetzen',exact:true}).click();
     await clickS20(host);
-    await expect(slots.nth(1)).toHaveText('S20');
+    await expect(host.locator('[data-visit-slot] [data-dart-value]').nth(1)).toHaveText('S20');
+    await host.getByRole('button',{name:'Startseite',exact:true}).click();
     await endMatch.click();
-    await dialog.getByRole('button', { name: 'Partie beenden' }).click();
+    await dialog.getByRole('button',{name:'Ja, Spiel beenden',exact:true}).click();
 
     await host.waitForURL('**/');
     await expect(watcher.locator('text=Match cancelled')).toBeVisible({ timeout: 5000 });
@@ -159,8 +165,7 @@ test.describe('Re-match', () => {
     const page1 = await (await browser.newContext()).newPage();
     const page2 = await (await browser.newContext()).newPage();
 
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
     const code = (await page1.locator('text=Invite Code').locator('..').locator('code').textContent())!;

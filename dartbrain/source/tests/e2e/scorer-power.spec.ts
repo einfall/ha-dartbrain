@@ -1,7 +1,8 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { installFakeCamera, scan, showScene } from './fakeCamera';
-import { pairingCode, skipOnboarding, startScorerCamera } from './appHelpers';
+import { pairingCode, skipOnboarding, startScorerCamera, prepareLocalProfiles } from './appHelpers';
+import { closeCameraMenu, openCameraMenu, openCameraDevice } from './cameraMenuHelpers';
 
 /**
  * A scoring device deciding for itself when to stop costing battery, and an owner reaching one from
@@ -39,14 +40,30 @@ async function openScorer(browser: Browser, { standbyMs = STANDBY_MS } = {}) {
   return { context, page };
 }
 
+/** A real press resets the short test timer; HTMLElement.click() emits no pointerdown. */
+async function startPowerCamera(page: Page) {
+  const toggle = page.getByRole('switch', { name: /^(Start camera|Resume camera|Turn camera off)$/ });
+  await expect(toggle).toBeEnabled({ timeout: 90_000 });
+  if (!await toggle.isChecked()) {
+    await toggle.scrollIntoViewIfNeeded();
+    const box = await toggle.boundingBox();
+    if (!box) throw new Error('camera switch has no visible track');
+    // Mantine draws a label track over the native input. Press the visible track, as a user does.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(toggle).toBeChecked({ timeout: 90_000 });
+  }
+  await startScorerCamera(page, { disarmMotion: false });
+}
+
 async function pairCamera(player: Page, scorer: Page) {
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
-  await player.getByRole('button', { name: 'Pair scoring device' }).click();
+  const cameras = await openCameraMenu(player);
+  await cameras.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
   await scorer.getByPlaceholder('CODE').fill(code);
   await scorer.getByRole('button', { name: 'Pair' }).click();
   await expect(scorer.getByPlaceholder('CODE')).toHaveCount(0);
+  await openCameraDevice(player, 'Camera 1');
 }
 
 /** Whether a camera is actually open, asked of the runtime rather than of the picture. */
@@ -81,15 +98,13 @@ async function pendingScorerMessages(page: Page): Promise<number> {
 }
 
 async function addPlayersAndStart(player: Page) {
-  await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await player.click('button:has-text("Add")');
-  await player.click('button:has-text("Start Match")');
-  await expect(player.locator('text=Submit Visit')).toBeVisible();
+  await closeCameraMenu(player);
+  await player.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+  await expect(player.getByRole('button', { name: 'Weiter', exact: true })).toBeVisible();
 }
 
 async function openLocalLobby(player: Page) {
-  await player.goto('/');
-  await player.click('button:has-text("Spielen")');
+  await prepareLocalProfiles(player, ['Alice']);
 }
 
 test.describe('a scoring device managing its own power', () => {
@@ -100,7 +115,7 @@ test.describe('a scoring device managing its own power', () => {
 
     const scorer = await openScorer(browser, { standbyMs: 600_000 });
     await pairCamera(player, scorer.page);
-    await startScorerCamera(scorer.page, { disarmMotion: false });
+    await startPowerCamera(scorer.page);
     expect(await cameraOn(scorer.page)).toBe(true);
 
     // Framing the board and calibrating the lens are both a finger on the screen every few seconds.
@@ -139,7 +154,7 @@ test.describe('a scoring device managing its own power', () => {
 
     const scorer = await openScorer(browser);
     await pairCamera(player, scorer.page);
-    await startScorerCamera(scorer.page, { disarmMotion: false });
+    await startPowerCamera(scorer.page);
     await expect(scorer.page.getByTestId('powered-down')).toBeVisible({ timeout: GRACE_MS + ROUND_TRIP_MS });
 
     await addPlayersAndStart(player);
@@ -187,7 +202,7 @@ test.describe('a scoring device managing its own power', () => {
 
     const scorer = await openScorer(browser, { standbyMs: 600_000 });
     await pairCamera(player, scorer.page);
-    await startScorerCamera(scorer.page, { disarmMotion: false });
+    await startPowerCamera(scorer.page);
     await showScene(scorer.page, 'darts');
     await scan(scorer.page);
 
@@ -235,13 +250,13 @@ test.describe('an owner reaching a device from the frontend', () => {
     // A match is running throughout, so nothing here is the idle timer doing the work.
     await addPlayersAndStart(player);
     // Starting the match meant clicking the page behind the device menu, which closes it. Back in.
-    await player.getByRole('button', { name: 'Kameras' }).first().click();
-    await startScorerCamera(scorer.page, { disarmMotion: false });
+    await openCameraDevice(player, 'Camera 1');
+    await startPowerCamera(scorer.page);
     await expect(player.getByTestId('device-status')).toHaveText('camera on', { timeout: ROUND_TRIP_MS });
 
     // Off. Asserted on the device first, then on the row, so a failure says which half broke — a
     // phone that ignored the command, or a report that never came back.
-    await player.getByRole('button', { name: 'Camera off' }).click();
+    await player.getByRole('button', { name: 'Kamera beenden', exact: true }).click();
     await expect.poll(() => cameraOn(scorer.page), { timeout: ROUND_TRIP_MS }).toBe(false);
     await expect(player.getByTestId('device-status')).toHaveText('connected', { timeout: ROUND_TRIP_MS });
 
@@ -260,7 +275,7 @@ test.describe('an owner reaching a device from the frontend', () => {
 
     // And on again. Given an explicit wait rather than the whole test budget: the button appears in
     // a second or it is not going to, and burning three minutes to find that out helps nobody.
-    await player.getByRole('button', { name: 'Camera on' }).click({ timeout: ROUND_TRIP_MS });
+    await player.getByRole('button', { name: 'Kamera starten', exact: true }).click({ timeout: ROUND_TRIP_MS });
     await expect.poll(() => cameraOn(scorer.page), { timeout: ROUND_TRIP_MS }).toBe(true);
     await expect(player.getByTestId('device-status')).toHaveText('camera on', { timeout: ROUND_TRIP_MS });
 

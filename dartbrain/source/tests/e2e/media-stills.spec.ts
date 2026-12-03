@@ -1,3 +1,5 @@
+import {openCameraMenu,openCameraDevice,closeCameraMenu} from './cameraMenuHelpers';
+import {createOnlineLobby,joinOnlineLobby,addOnlinePlayer} from './onlineLobbyHelpers';
 // Dart evidence, end to end: a real board photo, a real inference, a real peer connection, and a
 // real JPEG arriving on both sides of a match.
 //
@@ -42,8 +44,7 @@ async function openScorer(browser: Browser) {
 
 /** Pair this phone to that frontend, leaving the camera menu open on it. */
 async function pair(player: Page, scorer: Page, name: string) {
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
-  await player.getByRole('button', { name: 'Pair scoring device' }).click();
+  await (await openCameraMenu(player)).getByRole('button', {name:'Gerät verbinden',exact:true}).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
   await scorer.getByPlaceholder('CODE').fill(code);
@@ -54,8 +55,9 @@ async function pair(player: Page, scorer: Page, name: string) {
 /** Pair this phone to that frontend and nominate it as the board camera. */
 async function pairAndNominate(player: Page, scorer: Page, name: string) {
   await pair(player, scorer, name);
-  await setSwitch(scoringDeviceControls(player, name).getByRole('switch', { name: 'Board camera' }), true);
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
+  await openCameraDevice(player,name);
+  await setSwitch(scoringDeviceControls(player, name).getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' }), true);
+  await closeCameraMenu(player);
 }
 
 /**
@@ -121,17 +123,17 @@ async function linkedToCamera(page: Page): Promise<void> {
 async function onlineMatch(browser: Browser) {
   const alice = await browser.newContext();
   const host = await alice.newPage();
-  await host.goto('/?e2e=1');
-  await host.getByRole('button', { name: 'Online Match', exact: true }).click();
-  await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await host.click('button:has-text("Add")');
-  const code = (await host.locator('text=Invite Code').locator('..').locator('code').textContent())!;
+  // These transport assertions keep one visit open until they explicitly hand the board over.
+  await alice.addInitScript(()=>localStorage.setItem('dartbrain.play.advance','off'));
+  const {inviteCode:code}=await createOnlineLobby(host);
+  await addOnlinePlayer(host,'Alice');
 
   const bob = await browser.newContext();
   const guest = await bob.newPage();
-  await guest.goto(`/lobby/join/${code.trim()}?e2e=1`);
-  await guest.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-  await guest.click('button:has-text("Add")');
+  await bob.addInitScript(()=>localStorage.setItem('dartbrain.play.advance','off'));
+  await guest.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+  await joinOnlineLobby(guest,code);
+  await addOnlinePlayer(guest,'Bob');
   await expect(host.locator('text=Bob')).toBeVisible({ timeout: 5000 });
 
   return { alice, bob, host, guest };
@@ -172,7 +174,7 @@ test.describe('dart evidence', () => {
     // also the burst the device's request queue exists for.
     await showScene(scorer.page, 'darts');
     await scan(scorer.page);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
 
     // Alice threw, so Alice's frontend asked — and addressed the answer to all three roles. Bob and
     // the spectator asked nobody and get the same pictures anyway, which is the point: an observer's
@@ -282,20 +284,19 @@ test.describe('dart evidence', () => {
 
     await showScene(scorer.page, 'darts');
     await scan(scorer.page);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
     await expect.poll(() => evidenceImages(host).count(), { timeout: 20_000 }).toBe(3);
 
     // Stopping the last camera must not hide pictures that have already arrived.
     await expect.poll(() => evidenceImages(guest).count(), { timeout: 10_000 }).toBe(3);
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
-    const controls = scoringDeviceControls(host, 'Alice board');
-    await controls.getByRole('button', { name: 'Camera off' }).click();
-    await expect(controls.getByRole('button', { name: 'Camera on' })).toBeVisible();
+    const controls = await openCameraDevice(host, 'Alice board');
+    await controls.getByRole('button', { name: 'Kamera beenden', exact:true }).click();
+    await expect(controls.getByRole('button', { name: 'Kamera starten', exact:true })).toBeVisible();
     await expect(evidenceImages(host)).toHaveCount(3);
     await expect(evidenceImages(guest)).toHaveCount(3);
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
+    await closeCameraMenu(host);
 
-    await host.getByRole('button', { name: 'Undo' }).click();
+    await host.getByRole('button', { name: 'Letzten Dart zurücknehmen',exact:true }).click();
 
     // The picture describes a dart that is no longer in the visit, so it goes with it — on the
     // opponent's screen too, since they render the same visit from the same state.
@@ -409,11 +410,13 @@ test.describe('several scorers at one board', () => {
     await pair(host, side.page, 'Phone');
     await shareFromScorer(side.page, 'stills');
     // The owner tells them apart by the same label the detection record will use.
+    await openCameraDevice(host,'Phone');
     await expect(scoringDeviceControls(host, 'Phone')).toBeVisible();
+    await openCameraDevice(host,'Phone (2)');
     await expect(scoringDeviceControls(host, 'Phone (2)')).toBeVisible();
     // The nomination is live video's alone, and the stills phone offers none.
-    await expect(scoringDeviceControls(host, 'Phone (2)').getByRole('switch', { name: 'Board camera' })).toBeDisabled();
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
+    await expect(scoringDeviceControls(host, 'Phone (2)').getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' })).toBeDisabled();
+    await closeCameraMenu(host);
 
     const lobbyId = host.url().split('/lobby/')[1].split('?')[0].split('#')[0];
     const watching = await browser.newContext();
@@ -438,7 +441,7 @@ test.describe('several scorers at one board', () => {
     // One throw, two cameras reporting it: only the second phone can see the darts.
     await showScene(side.page, 'darts');
     await Promise.all([scan(live.page), scan(side.page)]);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
 
     // Placed by the phone that saw them, of two active phones. Whether the live camera's empty report
     // made the same throw window depends on how long two inferences take side by side, so it may or
@@ -459,11 +462,11 @@ test.describe('several scorers at one board', () => {
     expect(await directed(side.page)).toBe(0);
 
     // Membership follows the camera: off takes the stills phone out of every roster, on brings it back.
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
-    await scoringDeviceControls(host, 'Phone (2)').getByRole('button', { name: 'Camera off' }).click();
+    const sideControls=await openCameraDevice(host,'Phone (2)');
+    await sideControls.getByRole('button', { name: 'Kamera beenden',exact:true }).click();
     await expect.poll(() => ownScorer(host, 'Phone (2)'), { timeout: 20_000 }).toBeUndefined();
     await expect.poll(() => linkedScorers(guest), { timeout: 20_000 }).toBe(1);
-    await scoringDeviceControls(host, 'Phone (2)').getByRole('button', { name: 'Camera on' }).click();
+    await sideControls.getByRole('button', { name: 'Kamera starten',exact:true }).click();
     await expect.poll(() => ownScorer(host, 'Phone (2)'), { timeout: 30_000 }).toMatchObject({ cameraOn: true });
     await expect.poll(() => linkedScorers(guest), { timeout: 30_000 }).toBe(2);
 
@@ -481,7 +484,7 @@ test.describe('several scorers at one board', () => {
     const hidden = await openScorer(browser);
     await pair(host, hidden.page, 'Alice side');
     await shareFromScorer(hidden.page, 'disabled');
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
+    await closeCameraMenu(host);
 
     await host.click('text=Start Match');
     await host.waitForURL('**/match/**');
@@ -499,14 +502,14 @@ test.describe('several scorers at one board', () => {
     await expect(host.getByTestId('dart-evidence').first()).toHaveAttribute('title', 'Manually added');
     await expect.poll(() => evidenceImages(host).count(), { timeout: 20_000 }).toBe(1);
     expect(await captured(live.page)).toBe(1);
-    await host.getByRole('button', { name: 'Undo' }).click();
+    await host.getByRole('button', { name: 'Letzten Dart zurücknehmen',exact:true }).click();
     await expect.poll(() => evidenceImages(host).count(), { timeout: 10_000 }).toBe(0);
 
     // Then a throw only the phone that shares nothing can see. It places the darts; the live camera,
     // the one scorer that can take a picture, photographs them.
     await showScene(hidden.page, 'darts');
     await Promise.all([scan(live.page), scan(hidden.page)]);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
     const tiles = host.getByTestId('dart-evidence');
     for (let index = 0; index < 3; index++) {
       await expect(tiles.nth(index)).toHaveAttribute('title', /^Detected by Alice side \(1\/[12]\/2\)$/);
@@ -529,7 +532,7 @@ test.describe('several scorers at one board', () => {
     const quiet = await openScorer(browser);
     await pair(host, quiet.page, 'Alice side');
     await shareFromScorer(quiet.page, 'stills');
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
+    await closeCameraMenu(host);
 
     await host.click('text=Start Match');
     await host.waitForURL('**/match/**');
@@ -544,7 +547,7 @@ test.describe('several scorers at one board', () => {
     // report, and closes on its timeout when none comes — a count that no longer depends on timing.
     await showScene(live.page, 'darts');
     await scan(live.page);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
     const tiles = host.getByTestId('dart-evidence');
     for (let index = 0; index < 3; index++) {
       await expect(tiles.nth(index)).toHaveAttribute('title', 'Detected by Alice board (1/1/2)');
@@ -563,8 +566,8 @@ test.describe('several scorers at one board', () => {
     const { alice, bob, host, guest } = await onlineMatch(browser);
     const scorer = await openScorer(browser);
     await pair(host, scorer.page, 'Alice board');
-    await setSwitch(host.getByRole('switch', { name: 'Share media' }), false);
-    await host.getByRole('button', { name: 'Kameras' }).first().click();
+    await setSwitch(host.getByRole('switch', { name: 'Kamerabilder im Spiel teilen' }), false);
+    await closeCameraMenu(host);
 
     await host.click('text=Start Match');
     await host.waitForURL('**/match/**');
@@ -573,7 +576,7 @@ test.describe('several scorers at one board', () => {
 
     await showScene(scorer.page, 'darts');
     await scan(scorer.page);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
 
     // Nothing to wait for, on either screen, and no picture was ever asked for.
     await expect(host.getByRole('img', { name: /evidence unavailable/ })).toHaveCount(3);

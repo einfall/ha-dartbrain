@@ -1,6 +1,6 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.12 · Stand: Dezember 2026
+DartBrain 1.13 · Stand: Dezember 2026
 
 Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
@@ -77,6 +77,8 @@ Für eine Ansicht ohne Safari-Adressleiste öffnest du den direkten DartBrain-Li
 <a id="kameras"></a>
 
 ## 4. Kameras verbinden und Livewerte lesen
+
+Ein öffentlich angebotenes Livebild eines Mitspielers wird erst nach deiner Zustimmung angezeigt. **Ansicht → Grafik** bleibt eine ausdrückliche Grafik-Auswahl. Über **Ansicht → Livebild im Spiel** kannst du ein bereits angenommenes Bild erneut wählen; die Zustimmung wird dadurch nicht erneut angefragt. Beschriftung und Empfangswerte folgen dem angezeigten Feed. Das Kameramenü steuert weiterhin ausschließlich eigene gekoppelte Kameras.
 
 1. Öffne das Kamera-Symbol im Board-Widget. Auf Home und unter Spielen führt **Einstellungen → Kamera → Kameramenü öffnen** zum selben Menü; in der Kopfzeile gibt es keine Kamera- oder Bildsammlungssymbole mehr. Für ein weiteres Handy wähle **Gerät verbinden**, öffne die angezeigte Kamera-Adresse auf dem Handy und gib den angezeigten Kopplungscode ein.
 2. Erlaube den Kamerazugriff auf dem Kameragerät. Gib dem Gerät einen eindeutigen Namen, etwa iPhone links. Für eine USB-Kamera am iPad wähle die entsprechende lokale Kamera im Dropdown.
@@ -168,12 +170,28 @@ Treffer und Effekte geben Ton automatisch mit der Lautstärke des Geräts wieder
 
 *Rundensieg mit Gewinner, wählbaren Spieler-Tabs, Heatmap und dauerhaft sichtbaren Aktionen.*
 
+<a id="themes"></a>
+
+## 9. Darstellung und Farbstile
+
+**Hell · Studio** ist die Voreinstellung auf neuen Geräten und bei ungültigen oder nicht verfügbaren gespeicherten Werten. Eine ausdrücklich gewählte Darstellung bleibt nach einem Update erhalten.
+
+Unter **Home → Einstellungen → Darstellung** wählst du den Farbstil. Im Spiel erreichst du dieselbe Auswahl über das Zahnrad. Zusätzlich zu Dunkel, Klassisch, Arena und Studio gibt es **Hell · Nordlicht** (kühles Blau), **Hell · Lavendel** (Violett) und **Hell · Wald** (Grün). Die Auswahl gilt je Browser/Gerät; Spielanzeige und Kameraansicht speichern getrennt. Direktlink und Home-Assistant-Ingress können getrennte Werte haben. Ohne verfügbaren Webspeicher bleibt die gewählte Darstellung bis zum Neuladen nutzbar.
+
+![Spielansicht in Hell · Nordlicht.](../src/client/public/spielanleitung/bilder/09-theme-nordlicht.png)
+
+![Spielansicht in Hell · Lavendel.](../src/client/public/spielanleitung/bilder/09-theme-lavendel.png)
+
+![Spielansicht in Hell · Wald.](../src/client/public/spielanleitung/bilder/09-theme-wald.png)
+
 ## Bilder reproduzieren
 
-Die Bilder entstehen ausschließlich in einer temporären lokalen Testinstanz mit Beispielprofilen und den Fotos unter `tests/media`. Der opt-in Test `tests/e2e/spielanleitung-capture.spec.ts` greift weder auf laufende Spiele noch auf Haushaltskameras zu. Mit dem installierten Playwright-Chromium regeneriert dieser Aufruf die acht Bilder:
+Die Bilder entstehen ausschließlich in einer temporären lokalen Testinstanz mit Beispielprofilen und den Fotos unter `tests/media`. Der opt-in Test `tests/e2e/spielanleitung-capture.spec.ts` greift weder auf laufende Spiele noch auf Haushaltskameras zu. Mit dem installierten Playwright-Chromium regeneriert dieser Aufruf die acht Ablaufbilder:
 
 ```sh
 DARTBRAIN_CAPTURE_GUIDE=1 npx playwright test -c playwright.guide.config.ts
 ```
 
 Bei einem systemseitigen Chromium kann zusätzlich `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` gesetzt werden. Der Test bleibt bei normalen Testläufen übersprungen.
+
+Die drei Theme-Abbildungen stammen aus `tests/e2e/theme-defaults.spec.ts`, jeweils Board und Gewinneransicht der isolierten Testinstanz.

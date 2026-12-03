@@ -127,6 +127,32 @@ it('restores per-set scores, enriches matching legacy histories once, and reject
   expect(profileHistory(id).matches[0].setResult).toEqual(setResult);
 });
 
+it('enriches an identical detailed legacy result without overwriting conflicting nested statistics', () => {
+  const { id } = saveProfile({ name: 'Ben' });
+  const backup = exportBackup();
+  const result: ProfileMatchResult = { ...score('detailed-legacy'), legStats: [{
+    points: 301, darts: 15, firstNinePoints: 180, firstNineDarts: 9, checkout: 16,
+    visits: [3, 0, 0, 0], hits: { T20: 3 },
+    detail: { positions: [[500000, 764000]], lowVisits: [1, 1], busts: 0, checkoutVisits: 1 },
+  }] };
+  backup.profiles[0].matches = [result];
+  apply(backup);
+  const originalStats = profileHistory(id).matches[0].legStats;
+  const setResult = { setsToWinMatch: 1, legsToWinSet: 1,
+    players: [{ profileId: id, legsBySet: [1] }, { guestName: 'Gast', legsBySet: [0] }] };
+  result.setResult = setResult;
+  result.legStats![0].hits.T20 = 4;
+  apply(backup);
+  expect(profileHistory(id).matches[0].setResult).toBeUndefined();
+  expect(profileHistory(id).matches[0].legStats).toEqual(originalStats);
+  result.legStats![0].hits.T20 = 3;
+  expect(apply(backup)).toMatchObject({ importedMatches: 0 });
+  expect(profileHistory(id).matches[0].setResult).toEqual(setResult);
+  expect(profileHistory(id).matches[0].legStats).toEqual(originalStats);
+  expect(apply(backup)).toMatchObject({ importedMatches: 0 });
+  expect(profileHistory(id).matches).toHaveLength(1);
+});
+
 it('round-trips original GIF and sound bytes and strips secrets, then preserves local broker + GIPHY credentials', () => {
   const media = storeEffectAsset(Buffer.from('R0lGODlhAgACAIEAAAAA/wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAKAAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBKAABACwAAAAAAgACAIEAgAAAAAAAAAAAAAAIBgABCAQQEAA7', 'base64'), 'visual');
   const sound = storeEffectAsset(Buffer.from('ID3-test-only-audio'), 'sound');

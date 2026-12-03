@@ -1,6 +1,7 @@
+import { CollectionModal as Modal } from './CollectionModal';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Modal, NativeSelect, NumberInput, PasswordInput, Pill, Radio, SegmentedControl, Stack, Switch, Text,
+  ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, NativeSelect, NumberInput, PasswordInput, Pill, Radio, SegmentedControl, Stack, Switch, Text,
 } from '@mantine/core';
 import type { EffectRule, EffectSettings } from '../../../shared/dartEffects';
 import { effectTriggerKeys, exactEffectFields, gameEffectTypes, giphyIds, giphySelection } from '../../../shared/dartEffects';
@@ -341,7 +342,7 @@ export function EffectsEditor({ active }: { active: boolean }) {
         </div>
       </Stack>
       {active && removing && (
-        <Modal opened centered size="xs" title={`Regel „${triggerLabel(removing.match)}“ löschen?`}
+        <Modal stackId="effect-rule-delete" opened centered size="xs" title={`Regel „${triggerLabel(removing.match)}“ löschen?`}
           onClose={() => setRemoveId(null)} closeButtonProps={{ 'aria-label': 'Löschen abbrechen' }}>
           <Group justify="flex-end">
             <Button variant="default" data-autofocus onClick={() => setRemoveId(null)}>Nein</Button>

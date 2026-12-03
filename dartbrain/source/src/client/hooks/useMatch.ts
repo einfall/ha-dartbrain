@@ -79,7 +79,15 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
         if (msg.match.status === 'in_progress') {
           rememberLocalMatch({ matchId: msg.match.id, token: seat.token,
             players: msg.match.players.map((p: Player) => p.name).join(' · '), expiresAt: msg.match.expiresAt });
-        } else forgetSavedLocalMatch(seat.matchId);
+        } else {
+          forgetSavedLocalMatch(seat.matchId);
+          // Confirmed household cancellations revoke every seat. A natural finish keeps its
+          // credential for the summary/rematch; a cancelled game must never resume on reload.
+          if (msg.match.winnerId === null && msg.match.players.length > 0
+              && msg.match.players.every((player: Player) => msg.match.departed.includes(player.id))) {
+            clearReconnectInfo();
+          }
+        }
       }
     }
 

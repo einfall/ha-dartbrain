@@ -6,7 +6,7 @@ import { CameraIcon, DartboardIcon, GuideIcon, PlayersIcon, SettingsIcon, Statis
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import type { BoardCameraState, IpadCameraAction } from '../components/IpadCameraPanel';
 import type { RecentLocalMatch } from '../../shared/recentMatch';
-import { forgetSavedLocalMatch, savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
+import { clearReconnectInfo, forgetSavedLocalMatch, loadReconnectInfo, savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
 import { useWatchableMatches } from '../hooks/useWatchableMatches';
 import { ObserveGameButton } from '../components/ObserveGameButton';
 import { GAME_GUIDE_URL } from '../lib/links';
@@ -65,6 +65,8 @@ export function HomePage({
       if (!response.ok) throw new Error(typeof result?.error === 'string' ? result.error : 'Das Spiel konnte nicht beendet werden.');
       if (result?.ended !== true || result.matchId !== target.id) throw new Error('Das Beenden wurde nicht bestätigt. Bitte erneut prüfen.');
       forgetSavedLocalMatch(target.id);
+      // The confirmed HTTP reply also covers a lost cancellation broadcast on this display.
+      if (loadReconnectInfo()?.matchId === target.id) clearReconnectInfo();
       setEndedIds(ids => new Set(ids).add(target.id));
       setEndTarget(null);
       refresh(value => value + 1);
@@ -162,9 +164,9 @@ export function HomePage({
         </div>
       </Stack>
       {settingsOpen && <DartBrainSettings onOpenCameras={onOpenCameras} ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
-      {endTarget && <Modal opened centered title="Spiel beenden?" onClose={() => { if (!endBusy) setEndTarget(null); }}
+      <Modal opened={!!endTarget} centered title="Spiel beenden?" onClose={() => { if (!endBusy) setEndTarget(null); }}
         closeOnEscape={!endBusy} closeOnClickOutside={!endBusy} withCloseButton={!endBusy}>
-        <Stack gap="md">
+        {endTarget && <Stack gap="md">
           <Text fw={700} style={{ overflowWrap: 'anywhere' }}>{endTarget.players}</Text>
           <Text>Diese laufende Partie wird für alle Mitspieler abgebrochen. Sie zählt für niemanden als Sieg oder Niederlage.</Text>
           <Text size="sm" c="dimmed">Gespeicherte Bilder und Logs bleiben erhalten.</Text>
@@ -174,8 +176,8 @@ export function HomePage({
             <Button color="red" loading={endBusy} disabled={!connected}
               onClick={() => void endGame()}>Ja, Spiel beenden</Button>
           </Group>
-        </Stack>
-      </Modal>}
+        </Stack>}
+      </Modal>
     </Container>
   );
 }

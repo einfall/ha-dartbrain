@@ -37,7 +37,7 @@ export async function skipOnboarding(context: BrowserContext) {
 /** The short code shown inside the frontend's scoring-device pairing dialog. */
 export function pairingCode(page: Page): Locator {
   return page
-    .getByRole('dialog', { name: 'Pair scoring device' })
+    .getByRole('dialog', { name: /^(Pair scoring device|Gerät verbinden)$/ })
     .getByText(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
 }
 
@@ -138,6 +138,14 @@ export async function startScorerCamera(
     if (!input.checked) input.click();
   });
   await expect(toggle).toBeChecked({ timeout: 90_000 });
+
+  // The switch reflects the camera request before startup has finished warming its JPEG path.
+  // Disarming during that await races the runtime's final arm(); cameraResolution is published
+  // after that arm and cleared on stop, so wait for the real startup before selecting manual scans.
+  await expect.poll(()=>page.evaluate(()=>{
+    const runtime=(window as unknown as {__scorer?:{camera:{active:boolean};cameraResolution:string|null}}).__scorer;
+    return Boolean(runtime?.camera.active&&runtime.cameraResolution);
+  }),{timeout:90_000}).toBe(true);
 
   if (disarmMotion) {
     await page.evaluate(() => (
@@ -273,8 +281,8 @@ export async function winLegAt501(alice: Page, bob: Page = alice) {
   await submitVisit(alice);
 }
 
-/** Start a single-leg local match with given player names and starting score. */
-export async function setupLocalMatch(page: Page, players: string[], startScore = 501) {
+/** Seed real profiles, then select them through today's local-game preparation UI. */
+export async function prepareLocalProfiles(page: Page, players: string[]) {
   const profiles = '/api/dartbrain/profiles';
   const stored = await page.request.get(profiles);
   expect(stored.ok()).toBe(true);
@@ -294,7 +302,11 @@ export async function setupLocalMatch(page: Page, players: string[], startScore 
     await tile.click();
     await expect(tile).toHaveAttribute('aria-pressed', 'true');
   }
+}
 
+/** Start a single-leg local match with given player names and starting score. */
+export async function setupLocalMatch(page: Page, players: string[], startScore = 501) {
+  await prepareLocalProfiles(page, players);
   // Configure settings
   await page.getByLabel('Leg-Format', { exact: true }).selectOption('1');
   await page.getByLabel('Gewinnsätze', { exact: true }).fill('1');

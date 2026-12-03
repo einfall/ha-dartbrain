@@ -144,6 +144,9 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
       }).catch(() => {});
     };
     const audioState = () => setEnabledSound(effectSoundEnabled());
+    // The automatic installer can create an already-running context before this subscription.
+    // Read it once as well as observing later state changes, so the activation hint is truthful.
+    audioState();
     effectEvents.addEventListener(hitEvent, live);
     effectEvents.addEventListener(effectAudioState, audioState);
     return () => {

@@ -1,9 +1,18 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { MATCH_LAYOUT_STORAGE_KEY, MATCH_LAYOUT_VERSION } from '../../src/client/layout/frontendLayout';
 import { test, startTestBroker } from './dartbrain-fixtures';
 import { clickD12, clickD20, clickT19, clickT20, setupLocalMatch, submitVisit } from './appHelpers';
 
 test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+
+async function openCurrentGameOnHome(page: Page) {
+  const matchId = new URL(page.url()).pathname.split('/').pop()!;
+  await page.getByRole('button', { name: 'Startseite', exact: true }).click();
+  const game = page.getByTestId('home-game-' + matchId);
+  await expect(game).toBeVisible();
+  return game;
+}
+
 
 test('fills any dart slot and edits previous players’ visits without changing the live turn', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dartbrain.play.advance', 'off'));
@@ -207,8 +216,11 @@ test('gives both portrait panels the height freed by the smaller board with thre
   await setupLocalMatch(page, ['Ben', 'Marco'], 301);
   await expect.poll(async () => (await measure()).board).toBeGreaterThan(500);
   const baseline = await measure();
-  await page.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
-  await page.getByRole('button', { name: 'Partie beenden', exact: true }).click();
+  const previous = await openCurrentGameOnHome(page);
+  await previous.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
+  const end = page.getByRole('dialog', { name: 'Spiel beenden?', exact: true });
+  await end.getByRole('button', { name: 'Ja, Spiel beenden', exact: true }).click();
+  await expect(previous).toHaveCount(0);
   await setupLocalMatch(page, ['Ben', 'Marco', 'Jan'], 301);
   await expect.poll(async () => {
     const crowded = await measure();
@@ -240,7 +252,7 @@ test('keeps settings at a fixed size with scrollable content and visible tabs', 
   await tabList.getByRole('tab', { name: 'Darstellung' }).click();
   const cards = dialog.getByRole('group', { name: 'Farbstil' }).getByRole('button');
   const colors = await cards.evaluateAll(elements => elements.map(card => getComputedStyle(card).backgroundColor));
-  expect(new Set(colors).size).toBe(4);
+  expect(new Set(colors).size).toBe(7);
   const arena = cards.getByText('Hell · Arena');
   await arena.click();
   await expect(cards.filter({ hasText: 'Hell · Arena' })).toHaveAttribute('aria-pressed', 'true');
@@ -252,33 +264,42 @@ test('keeps settings at a fixed size with scrollable content and visible tabs', 
   expect(await tabList.evaluate(list => list.scrollWidth === list.clientWidth)).toBe(true);
   expect(await tabList.getByRole('tab').evaluateAll(elements => elements.every(tab => tab.scrollWidth === tab.clientWidth))).toBe(true);
   await tabList.getByRole('tab', { name: 'Treffer-Effekte' }).click();
-  await expect(dialog.getByRole('slider', { name: 'Effektlautstärke' })).toBeVisible();
+  await expect(dialog.getByText('Ton ist für hinterlegte Sounds automatisch bereit. Lautstärke und Stummschalten werden am Gerät gesteuert.')).toBeVisible();
+  await expect(dialog.getByRole('slider', { name: /Effektlautstärke/ })).toHaveCount(0);
+  await expect(dialog.getByRole('switch', { name: /Ton|Stumm/ })).toHaveCount(0);
   if (process.env.E2E_CAPTURE_DASHBOARD) await page.screenshot({ path: testInfo.outputPath('settings-mobile.png') });
 });
 
 test('shows numbered darts, themed score summary and advances a full visit after five seconds', async ({ page }, testInfo) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveText(['Spiel', 'Kamera', 'Modell', 'Training', 'Treffer-Effekte', 'Home Assistant', 'Darstellung', 'Sicherung']);
+  await expect(page.getByRole('tab')).toHaveText(['Spiel', 'Kamera', 'Modell', 'Training', 'Treffer-Effekte', 'Home Assistant', 'Darstellung', 'Log', 'Sicherung']);
   await page.getByRole('tab', { name: 'Darstellung' }).click();
   await page.getByRole('button', { name: 'Hell · Studio' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-light-theme', 'studio');
   await page.getByRole('tab', { name: 'Treffer-Effekte' }).click();
-  await page.getByText('Spiel', { exact: true }).last().click();
+  await page.getByRole('radiogroup', { name: 'Effektart', exact: true }).getByText('Spiel', { exact: true }).click();
   await page.getByRole('button', { name: /Regel hinzufügen/ }).click();
   await expect(page.getByLabel('Spielereignis')).toHaveValue('leg_won');
   await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
 
   await setupLocalMatch(page, ['Ben'], 301);
   const header = page.getByRole('banner');
-  const heading = header.getByRole('heading', { name: /301/ });
+  const boardTitle = page.locator('[data-grid-item="board"] .frontend-grid-box__header');
+  const heading = boardTitle.getByRole('heading', { name: '301 — Double Out', exact: true });
   await expect(header.getByText('DartBrain', { exact: true })).toBeVisible();
   await expect(heading).toBeVisible();
-  await expect(header.getByRole('status', { name: 'Connected', exact: true })).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeCloseTo(52, 0);
+  await expect(header.getByRole('status', { name: 'Connected', exact: true })).toHaveCount(1);
+  await expect(header.getByRole('heading', { name: /301/ })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: 'Spiel beenden', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-grid-item="overview"]')).toHaveCount(0);
   const scoresTitle = page.locator('[data-grid-item="scores"] .frontend-grid-box__header');
-  const boardTitle = page.locator('[data-grid-item="board"] .frontend-grid-box__header');
-  expect((await boardTitle.boundingBox())!.height).toBeCloseTo((await scoresTitle.boundingBox())!.height, 1);
+  const boardLabel = await boardTitle.getByText('Board', { exact: true }).boundingBox();
+  const boardHeading = await heading.boundingBox();
+  expect(boardHeading!.y).toBeGreaterThanOrEqual(boardLabel!.y + boardLabel!.height);
+  expect(boardHeading!.y + boardHeading!.height).toBeLessThanOrEqual((await boardTitle.boundingBox())!.y + (await boardTitle.boundingBox())!.height);
+  expect((await boardTitle.boundingBox())!.height).toBeGreaterThanOrEqual((await scoresTitle.boundingBox())!.height);
   const soloCard = page.locator('[data-grid-item="scores"] [data-player="Ben"]');
   await expect(soloCard.getByText('301', { exact: true })).toHaveCSS('font-weight', '800');
   await expect(soloCard.locator('.profile-avatar')).toHaveCSS('width', '64px');
@@ -289,7 +310,7 @@ test('shows numbered darts, themed score summary and advances a full visit after
   const [avatarBounds, legsBounds] = await Promise.all([soloCard.locator('.profile-avatar').boundingBox(), legs.boundingBox()]);
   expect(legsBounds!.y - (avatarBounds!.y + avatarBounds!.height)).toBeGreaterThanOrEqual(10);
   await expect(page.getByText('Keine Kamera verbunden', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Kameraeinstellungen öffnen' })).toBeVisible();
+  await expect(boardTitle.getByRole('button', { name: 'Kameras', exact: true })).toBeVisible();
   await expect(page.getByText('Statistics', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/^(throwing|waiting)$/)).toHaveCount(0);
   await expect(page.locator('.visit-input__slot-number')).toHaveText(['Dart 1', 'Dart 2', 'Dart 3']);
@@ -302,18 +323,26 @@ test('shows numbered darts, themed score summary and advances a full visit after
   await expect(page.locator('[data-player="Ben"]').getByText('121', { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 360, height: 800 });
-  const leave = header.getByRole('button', { name: 'Spiel beenden', exact: true });
   await expect.poll(() => heading.evaluate(element => element.firstElementChild!.getBoundingClientRect().width <= element.clientWidth + 1)).toBe(true);
-  expect((await leave.boundingBox())!.x).toBeGreaterThan((await heading.boundingBox())!.x);
+  expect((await header.boundingBox())!.height).toBeCloseTo(52, 0);
+  expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(header.getByText('DartBrain', { exact: true })).toBeVisible();
   if (process.env.E2E_CAPTURE_DASHBOARD) await header.screenshot({ path: testInfo.outputPath('match-header-mobile.png') });
-  await leave.click();
-  const confirm = page.getByRole('dialog', { name: 'Spiel beenden?' });
+  let game = await openCurrentGameOnHome(page);
+  await game.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Spiel beenden?', exact: true });
   await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: 'Weiterspielen' }).click();
+  await confirm.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(game.getByRole('button', { name: 'Spiel fortsetzen', exact: true })).toBeEnabled();
+  await game.getByRole('button', { name: 'Spiel fortsetzen', exact: true }).click();
   await expect(heading).toBeVisible();
-  await leave.click();
-  await confirm.getByRole('button', { name: 'Partie beenden' }).click();
-  await expect(header.getByRole('heading', { name: /301/ })).toHaveCount(0);
+  await expect(page.locator('[data-player="Ben"]').getByText('121', { exact: true })).toBeVisible();
+  game = await openCurrentGameOnHome(page);
+  await game.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Ja, Spiel beenden', exact: true }).click();
+  await expect(game).toHaveCount(0);
+  await expect(heading).toHaveCount(0);
 });
 
 test('publishes the chosen Home Assistant events, discovery and running state', async ({ page }) => {

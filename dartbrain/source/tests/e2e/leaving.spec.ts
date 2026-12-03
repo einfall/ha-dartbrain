@@ -1,3 +1,4 @@
+import { createOnlineLobby, joinOnlineLobby } from './onlineLobbyHelpers';
 // Walking out, from a lobby and from a match — and what that leaves behind for everyone else.
 
 import { test, expect } from '@playwright/test';
@@ -11,8 +12,7 @@ test.describe('Lobby leave scenarios', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -20,12 +20,7 @@ test.describe('Lobby leave scenarios', () => {
     expect(code).toBeTruthy();
 
     // Joiner joins
-    await page2.goto('/');
-    await page2.waitForTimeout(1000);
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(code!.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000);
+    await joinOnlineLobby(page2, code!.trim());
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
 
     // Joiner adds themselves
@@ -51,8 +46,7 @@ test.describe('Lobby leave scenarios', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -60,12 +54,7 @@ test.describe('Lobby leave scenarios', () => {
     expect(code).toBeTruthy();
 
     // Joiner joins
-    await page2.goto('/');
-    await page2.waitForTimeout(1000);
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(code!.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000);
+    await joinOnlineLobby(page2, code!.trim());
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
 
     // Joiner adds themselves
@@ -93,8 +82,7 @@ test.describe('Lobby leave scenarios', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -102,12 +90,7 @@ test.describe('Lobby leave scenarios', () => {
     expect(code).toBeTruthy();
 
     // Joiner joins
-    await page2.goto('/');
-    await page2.waitForTimeout(1000);
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(code!.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000);
+    await joinOnlineLobby(page2, code!.trim());
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
 
     // Joiner adds themselves
@@ -117,11 +100,11 @@ test.describe('Lobby leave scenarios', () => {
     // Joiner leaves — should go to home
     await page2.click('text=Leave');
     await page2.waitForURL('/');
-    await expect(page2.getByRole('heading', { name: 'DartBrain' })).toBeVisible({ timeout: 5000 });
+    await expect(page2.getByRole('button', { name: 'Spielen', exact: true })).toBeVisible({ timeout: 5000 });
 
     // Verify joiner STAYS on home (no stale lobby_state re-navigation)
     await page2.waitForTimeout(1500);
-    await expect(page2.getByRole('heading', { name: 'DartBrain' })).toBeVisible();
+    await expect(page2.getByRole('button', { name: 'Spielen', exact: true })).toBeVisible();
 
     await ctx1.close();
     await ctx2.close();
@@ -136,8 +119,7 @@ test.describe('In-match leave scenarios', () => {
     const page2 = await ctx2.newPage();
 
     // Creator creates online match and adds self
-    await page1.goto('/');
-    await page1.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(page1);
     await page1.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await page1.click('button:has-text("Add")');
 
@@ -145,12 +127,7 @@ test.describe('In-match leave scenarios', () => {
     expect(code).toBeTruthy();
 
     // Joiner joins
-    await page2.goto('/');
-    await page2.waitForTimeout(1000);
-    await page2.click('text=Join Online Match');
-    await page2.getByRole('textbox', { name: 'Invite code', exact: true }).fill(code!.trim());
-    await page2.click('button:has-text("Join Match")');
-    await page2.waitForTimeout(1000);
+    await joinOnlineLobby(page2, code!.trim());
     await expect(page2.locator('text=Online Match')).toBeVisible({ timeout: 10000 });
     await page2.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
     await page2.click('button:has-text("Add")');

@@ -1,7 +1,8 @@
 import { test, expect, type Page, type Browser, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { installFakeCamera, scan, showScene, type FakeCameraOptions } from './fakeCamera';
-import { cameraPreviewPresentation, closeScorerSettings, pairingCode, setSwitch, skipOnboarding, startScorerCamera } from './appHelpers';
+import { cameraPreviewPresentation, closeScorerSettings, pairingCode, setSwitch, skipOnboarding, startScorerCamera, setupLocalMatch, prepareLocalProfiles } from './appHelpers';
+import { closeCameraMenu, openCameraMenu } from './cameraMenuHelpers';
 
 // The two reference photographs: the same board, with three darts in the 20 bed and then empty.
 const SCENES = {
@@ -38,17 +39,13 @@ async function expectCenteredSquarePreview(video: Locator) {
 }
 
 async function startLocalMatch(page: Page) {
-  await page.goto('/');
-  await page.click('button:has-text("Spielen")');
-  await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await page.click('button:has-text("Add")');
-  await page.click('button:has-text("Start Match")');
-  await expect(page.locator('text=Submit Visit')).toBeVisible();
+  await page.addInitScript(() => localStorage.setItem('dartbrain.play.advance', 'off'));
+  await setupLocalMatch(page, ['Alice']);
 }
 
 async function pairCamera(player: Page, scorer: Page, scoring = true) {
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
-  await player.getByRole('button', { name: 'Pair scoring device' }).click();
+  const cameras = await openCameraMenu(player);
+  await cameras.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
   await scorer.getByPlaceholder('CODE').fill(code);
@@ -61,6 +58,7 @@ async function pairCamera(player: Page, scorer: Page, scoring = true) {
   } else {
     await expect(scorer.getByPlaceholder('CODE')).toHaveCount(0);
   }
+  await closeCameraMenu(player);
 }
 
 test.describe('camera scoring, end to end', () => {
@@ -82,19 +80,19 @@ test.describe('camera scoring, end to end', () => {
     await showScene(camera, 'darts');
     await camera.getByRole('button', { name: 'Scan automatically' }).click();
     await expect.poll(analysedFrames).toBeGreaterThan(8);
-    await expect(player.getByText('Visit: 0')).toBeVisible();
+    await expect(player.getByTestId('visit-total')).toHaveText('0');
     await camera.getByRole('button', { name: 'Settings' }).click();
     const periodic = camera.getByRole('switch', { name: /^Periodic board checks/ });
     await expect(periodic).not.toBeChecked();
     await setSwitch(periodic, true);
     await closeScorerSettings(camera);
-    await expect(player.getByText('Visit: 140')).toBeVisible({ timeout: 30_000 });
+    await expect(player.getByTestId('visit-total')).toHaveText('140', { timeout: 30_000 });
 
-    await player.getByRole('button', { name: 'Submit Visit' }).click();
-    await expect(player.getByText('Visit: 0')).toBeVisible();
+    await player.getByRole('button', { name: 'Weiter' }).click();
+    await expect(player.getByTestId('visit-total')).toHaveText('0');
     const framesAtSubmit = await analysedFrames();
     await expect.poll(analysedFrames, { timeout: 15_000 }).toBeGreaterThan(framesAtSubmit + 18);
-    await expect(player.getByText('Visit: 0')).toBeVisible();
+    await expect(player.getByTestId('visit-total')).toHaveText('0');
 
     await frontend.close();
     await scorer.context.close();
@@ -151,8 +149,7 @@ test.describe('camera scoring, end to end', () => {
     const player = await frontend.newPage();
     const scorer = await openScorer(browser);
 
-    await player.goto('/');
-    await player.click('button:has-text("Spielen")');
+    await prepareLocalProfiles(player, ['Alice']);
     await pairCamera(player, scorer.page, false);
 
     await scorer.page.getByRole('button', { name: 'Settings' }).click();
@@ -197,14 +194,14 @@ test.describe('camera scoring, end to end', () => {
       (window as unknown as { __scorer: { located: boolean } }).__scorer.located)).toBe(true);
 
     // The darts reach the player's visit, scored by the server after fusion.
-    await expect(player.getByText('Visit: 140')).toBeVisible({ timeout: 15_000 });
+    await expect(player.getByTestId('visit-total')).toHaveText('140', { timeout: 15_000 });
     await expect(player.getByText('T20', { exact: true })).toHaveCount(2);
     await expect(player.getByText('S20', { exact: true })).toHaveCount(1);
 
     // A full visit does NOT submit: the player is still standing there, and that gap is where a
     // misread third dart gets fixed.
     await scan(scorer.page);
-    await expect(player.getByText('Visit: 140')).toBeVisible();
+    await expect(player.getByTestId('visit-total')).toHaveText('140');
     await expect(player.locator('[data-player="Alice"]').getByText('361', { exact: true })).toBeVisible();
 
     // --- the darts come out ---
@@ -212,7 +209,7 @@ test.describe('camera scoring, end to end', () => {
     await scan(scorer.page);
 
     // An empty board that every camera agrees on ends the visit: 501 - 140 = 361.
-    await expect(player.getByText('Visit: 0')).toBeVisible({ timeout: 15_000 });
+    await expect(player.getByTestId('visit-total')).toHaveText('0', { timeout: 15_000 });
     await expect(player.locator('[data-player="Alice"]').getByText('361', { exact: true })).toBeVisible();
 
     await frontend.close();
@@ -224,24 +221,18 @@ test.describe('camera scoring, end to end', () => {
     const player = await frontend.newPage();
     const scorer = await openScorer(browser);
 
-    await player.goto('/');
-    await player.click('button:has-text("Spielen")');
-    await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await player.click('button:has-text("Add")');
-    await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-    await player.click('button:has-text("Add")');
-    await player.click('button:has-text("Start Match")');
-    await expect(player.locator('text=Submit Visit')).toBeVisible();
+    await player.addInitScript(() => localStorage.setItem('dartbrain.play.advance', 'off'));
+    await setupLocalMatch(player, ['Alice', 'Bob']);
 
     await pairCamera(player, scorer.page);
     await startScorerCamera(scorer.page);
     await showScene(scorer.page, 'darts');
     await scan(scorer.page);
-    await expect(player.getByText('Visit: 140')).toBeVisible({ timeout: 15_000 });
+    await expect(player.getByTestId('visit-total')).toHaveText('140', { timeout: 15_000 });
 
     // Alice sends the visit herself rather than waiting for the takeout. The committed score and
     // turn change arrive in the server's reply; the client commits nothing on its own.
-    await player.click('button:has-text("Submit Visit")');
+    await player.getByRole('button', { name: 'Weiter', exact: true }).click();
     await expect(player.locator('[data-player="Alice"]').getByText('361', { exact: true }))
       .toBeVisible({ timeout: 15_000 });
     await expect(player.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
@@ -250,19 +241,23 @@ test.describe('camera scoring, end to end', () => {
     const waiting = player.getByText('Darts entfernen – die Kamera wartet auf ein leeres Board.');
     await expect(waiting).toBeVisible();
     await scan(scorer.page);
-    await expect(player.getByText('Visit: 0', { exact: true })).toBeVisible();
+    await expect(player.getByTestId('visit-total')).toHaveText('0');
     await showScene(scorer.page, 'empty');
+    await scan(scorer.page);
+    // Manual submission disarms the board until two valid empty frames agree. One frame
+    // must not let a missed dart become a new player's throw.
+    await expect(waiting).toBeVisible();
     await scan(scorer.page);
     await expect(waiting).toBeHidden();
     await showScene(scorer.page, 'darts');
     await scan(scorer.page);
-    await expect(player.getByText('Visit: 140')).toBeVisible({ timeout: 15_000 });
+    await expect(player.getByTestId('visit-total')).toHaveText('140', { timeout: 15_000 });
     // Alice's visit remains committed while Bob has a second visit in flight.
     await expect(player.locator('[data-player="Alice"]').getByText('361', { exact: true })).toBeVisible();
     await expect(player.locator('[data-player="Bob"]').getByText('361', { exact: true })).toBeVisible();
 
     // The tablet is touched for Bob, then the camera closes his turn before the finger lifts.
-    await player.getByRole('button', { name: 'Submit Visit', exact: true }).hover();
+    await player.getByRole('button', { name: 'Weiter', exact: true }).hover();
     await player.mouse.down();
     await showScene(scorer.page, 'empty');
     await scan(scorer.page);
@@ -341,7 +336,7 @@ test.describe('camera scoring, end to end', () => {
 
     await showScene(scorer.page, 'darts');
 
-    await expect(player.getByText('Visit: 140')).toBeVisible({ timeout: 30_000 });
+    await expect(player.getByTestId('visit-total')).toHaveText('140', { timeout: 30_000 });
 
     await frontend.close();
     await scorer.context.close();
@@ -367,7 +362,7 @@ test.describe('camera scoring, end to end', () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
-    await expect(player.getByText('Visit: 0')).toBeVisible();
+    await expect(player.getByTestId('visit-total')).toHaveText('0');
     await expect(player.getByText('501', { exact: true })).toBeVisible();
 
     await frontend.close();

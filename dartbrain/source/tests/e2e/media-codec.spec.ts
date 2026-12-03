@@ -1,3 +1,4 @@
+import {createOnlineLobby,joinOnlineLobby,addOnlinePlayer} from './onlineLobbyHelpers';
 // Whether encoded video survives the trip, which is the assumption everything else rests on.
 //
 // The whole media design turns on one bet: that a link carries no video track, and that a single
@@ -33,15 +34,12 @@ test.describe('encoded video over a link', () => {
     const bob = await (await browser.newContext()).newPage();
 
     // Nothing to do with darts: two frontends in one running match are the shortest route to a link.
-    await alice.goto('/?e2e=1');
-    await alice.getByRole('button', { name: 'Online Match', exact: true }).click();
-    await alice.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await alice.click('button:has-text("Add")');
-    const code = (await alice.locator('text=Invite Code').locator('..').locator('code').textContent())!;
+    const {inviteCode:code}=await createOnlineLobby(alice);
+    await addOnlinePlayer(alice,'Alice');
 
-    await bob.goto(`/lobby/join/${code.trim()}?e2e=1`);
-    await bob.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-    await bob.click('button:has-text("Add")');
+    await bob.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+    await joinOnlineLobby(bob,code);
+    await addOnlinePlayer(bob,'Bob');
     await expect(alice.locator('text=Bob')).toBeVisible({ timeout: 5000 });
     await alice.getByRole('button', { name: /Start Match/i }).click();
     await alice.waitForURL('**/match/**');

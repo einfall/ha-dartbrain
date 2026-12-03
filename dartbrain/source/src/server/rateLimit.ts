@@ -76,7 +76,8 @@ function take(store: Map<string, Bucket>, id: string, { burst, perSecond }: Budg
   }
 
   // Refill at the sustained rate, up to the burst allowance — the two are not the same number.
-  const elapsed = now - bucket.lastRefill;
+  // Clock corrections must not drain tokens below zero and block later honest traffic.
+  const elapsed = Math.max(0, now - bucket.lastRefill);
   bucket.tokens = Math.min(burst, bucket.tokens + (elapsed * perSecond) / 1000);
   bucket.lastRefill = now;
 

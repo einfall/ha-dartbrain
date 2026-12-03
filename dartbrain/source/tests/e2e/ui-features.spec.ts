@@ -1,3 +1,5 @@
+import { openCameraMenu } from './cameraMenuHelpers';
+import { createOnlineLobby } from './onlineLobbyHelpers';
 // UI capabilities introduced by the responsive-layout branch. These tests exercise our menu,
 // persistence and layout-editor integration without asserting Mantine markup or canonical RGL
 // coordinates.
@@ -19,6 +21,7 @@ import {
 } from '../../src/client/layout/frontendLayout';
 import {
   clickD12,
+  prepareLocalProfiles,
   clickT19,
   clickT20,
   pairingCode,
@@ -158,7 +161,7 @@ async function scrollableAncestor(element: Locator): Promise<{ clientHeight: num
 }
 
 async function openFrontendSettings(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).or(page.getByRole('button', { name: 'Einstellungen', exact: true })).first().click();
   const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
   await dialog.getByRole('tab', { name: 'Darstellung' }).click();
   return dialog;
@@ -173,23 +176,20 @@ async function setOptionalCard(menu: Locator, label: string, enabled: boolean): 
   else await expect(control).not.toBeChecked();
 }
 
-/**
- * Start a fresh local x01 match, choosing how the mode draws its panel. `Statistics: Off` is the
- * one setting that takes a card out of the roster without needing a second browser context.
- */
-async function startLocalX01(page: Page, statistics: 'graphic' | 'off'): Promise<void> {
-  const endMatch = page.getByRole('button', { name: 'Spiel beenden', exact: true });
-  if (await endMatch.isVisible()) {
-    await endMatch.click();
-    await page.getByRole('button', { name: 'Partie beenden', exact: true }).click();
-    await page.waitForURL('**/');
+/** Start another mode while keeping this browser's saved layout preferences. */
+async function startLocalMode(page: Page, mode: 'count-up' | 'x01'): Promise<void> {
+  if (new URL(page.url()).pathname.startsWith('/match/')) {
+    const id = new URL(page.url()).pathname.split('/').pop()!;
+    await page.getByRole('button', { name: 'Startseite', exact: true }).click();
+    const game = page.getByTestId('home-game-' + id);
+    await game.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Spiel beenden?', exact: true })
+      .getByRole('button', { name: 'Ja, Spiel beenden', exact: true }).click();
+    await expect(game).toHaveCount(0);
   }
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Spielen' }).click();
-  await page.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByLabel('Statistics').selectOption(statistics);
-  await page.getByText('Start Match').click();
+  await prepareLocalProfiles(page, ['Alice']);
+  await page.getByLabel('Game', { exact: true }).selectOption(mode);
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator('[data-grid-item="visit"]')).toBeVisible();
 }
@@ -210,18 +210,9 @@ async function setCardTitleBar(page: Page, id: string, visible: boolean): Promis
   else await expect(control).not.toBeChecked();
 }
 
-async function openCameraMenu(page: Page): Promise<Locator> {
-  const menu = page.getByRole('menu', { name: /^Kameras(?: · \d+)?$/ });
-  if (!await menu.isVisible().catch(() => false)) {
-    await page.getByRole('button', { name: /^Kameras(?: · \d+)?$/ }).click();
-  }
-  await expect(menu).toBeVisible();
-  return menu;
-}
-
 async function requestPairingCode(page: Page): Promise<string> {
   const cameraMenu = await openCameraMenu(page);
-  await cameraMenu.getByRole('button', { name: 'Pair scoring device' }).click();
+  await cameraMenu.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
   const code = pairingCode(page);
   await expect(code).toBeVisible();
   return (await code.textContent() ?? '').trim();
@@ -304,7 +295,7 @@ async function resizeGridItemUp(page: Page, id: string, pixels: number): Promise
 async function dragGridItem(page: Page, id: string, deltaX: number, deltaY: number): Promise<void> {
   const item = page.locator(`[data-grid-item="${id}"]`);
   await item.scrollIntoViewIfNeeded();
-  const handle = item.getByLabel('Drag box');
+  const handle = item.getByLabel('Drag box', { exact: true });
   await expect(handle).toBeVisible();
   const box = await handle.boundingBox();
   if (!box) throw new Error(`drag handle for ${id} has no bounding box`);
@@ -330,7 +321,7 @@ async function finishSinglePlayerMatch(page: Page): Promise<void> {
 test.describe('responsive UI branch features', () => {
   test('visit card fills roomy heights and keeps both ends reachable when short', async ({ page }) => {
     await clearUiPreferences(page);
-    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.setViewportSize({ width: 1360, height: 1200 });
     await setupLocalMatch(page, ['Alice'], 501);
 
     const visit = page.locator('[data-grid-item="visit"]');
@@ -338,6 +329,8 @@ test.describe('responsive UI branch features', () => {
     const content = visit.locator('[data-grid-box-content]');
     const slots = visit.locator('[data-visit-slot]').first();
     const footer = visit.getByTestId('visit-footer');
+    await setEditMode(page, true);
+    await resizeGridItemUp(page, 'visit', -300);
 
     await expect.poll(() => body.evaluate((element) => element.scrollHeight <= element.clientHeight))
       .toBe(true);
@@ -352,7 +345,7 @@ test.describe('responsive UI branch features', () => {
     )).toBeLessThanOrEqual(1);
 
     await setEditMode(page, true);
-    await resizeGridItemUp(page, 'visit', 600);
+    await resizeGridItemUp(page, 'visit', 800);
     await expect.poll(() => body.evaluate((element) => element.scrollHeight > element.clientHeight))
       .toBe(true);
 
@@ -362,19 +355,21 @@ test.describe('responsive UI branch features', () => {
     expect(shortSlots.y).toBeGreaterThanOrEqual(shortBody.y);
     expect(shortSlots.y + shortSlots.height).toBeLessThanOrEqual(shortBody.y + shortBody.height + 1);
 
-    await expect.poll(async () => {
-      await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-      const visible = (await body.boundingBox())!;
-      const bottom = (await footer.boundingBox())!;
-      return bottom.y >= visible.y
-        && bottom.y + bottom.height <= visible.y + visible.height + 1;
-    }).toBe(true);
+    // A minimum-height card need not fit the entire summary and action stack at once.
+    // Its meaningful controls must each scroll fully into view.
+    for (const control of [visit.getByTestId('visit-total'), visit.getByRole('button', { name: 'Weiter', exact: true })]) {
+      await control.scrollIntoViewIfNeeded();
+      await expect.poll(async () => {
+        const visible = (await body.boundingBox())!;
+        const box = (await control.boundingBox())!;
+        return box.y >= visible.y && box.y + box.height <= visible.y + visible.height + 1;
+      }).toBe(true);
+    }
   });
 
   test('document grids remeasure growing and shrinking lobby content at the active breakpoint', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 900 });
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Spielen' }).click();
+    await createOnlineLobby(page);
     await expect(page.locator('[data-grid-item="players"]')).toBeVisible();
 
     const emptyHeight = await gridItemHeight(page, 'players');
@@ -410,15 +405,15 @@ test.describe('responsive UI branch features', () => {
   test('global menus remain usable on narrow screens and frontend zoom persists within its bounds', async ({ page }) => {
     await clearUiPreferences(page);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
+    await prepareLocalProfiles(page, ['Alice']);
 
     const status = page.getByRole('status', { name: 'Connected' });
     await expect(status.getByText('Connected', { exact: true })).toBeVisible();
 
     let menu = await openFrontendSettings(page);
-    await expect(menu.getByRole('menuitem', { name: 'Source code' }))
+    await expect(menu.getByRole('link', { name: 'Source code' }))
       .toHaveAttribute('href', 'https://github.com/einfall/ha-dartbrain/tree/main/dartbrain/source');
-    await expect(menu.getByRole('menuitem', { name: 'Third-party notices' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Third-party notices' })).toHaveCount(0);
     await expect(menu.getByRole('switch', { name: 'Edit Match Layout' })).toHaveCount(0);
     await expect(menu.getByText('Reset layout', { exact: true })).toHaveCount(0);
     await expect(menu.getByText('100%', { exact: true })).toBeVisible();
@@ -430,7 +425,7 @@ test.describe('responsive UI branch features', () => {
     // Zoom is one frontend preference, not a value attached to the current RGL breakpoint.
     await page.setViewportSize({ width: 360, height: 240 });
     await page.reload();
-    await expect(status).toBeVisible();
+    await expect(status).toHaveCount(1);
     await expect(status.getByText('Connected', { exact: true })).toBeHidden();
     menu = await openFrontendSettings(page);
     await expect(menu.getByText('95%', { exact: true })).toBeVisible();
@@ -462,63 +457,25 @@ test.describe('responsive UI branch features', () => {
 
     await page.keyboard.press('Escape');
     const cameras = await openCameraMenu(page);
-    await expect(cameras.getByRole('button', { name: 'Pair scoring device' })).toBeVisible();
-    await expect(cameras.getByRole('switch', { name: 'Share media' })).toBeVisible();
+    await expect(cameras.getByRole('button', { name: 'Gerät verbinden', exact: true })).toBeVisible();
+    await expect(cameras.getByRole('switch', { name: 'Kamerabilder im Spiel teilen' })).toBeVisible();
     await expectInsideViewport(page, cameras);
   });
 
-  test('the home wordmark shrinks to its heading instead of spilling out of the card', async ({ page }) => {
+  test('the compact Home brand remains within its header on desktop and phones', async ({ page }) => {
     await clearUiPreferences(page);
-
-    // At a fixed size the lockup was 434 px wide whatever the card was, so under about 470 px of
-    // viewport the card's own overflow cut the end off it. Nothing failed — the heading still had
-    // its text and the layout was still correct — which is why this measures rather than looks.
-    //
-    // Each width is a fresh load rather than a resize. The fit runs from a `ResizeObserver`, so the
-    // first read after a resize can still be the pre-resize layout, and that reads as "fits"
-    // because it did before the window moved. Loading at the width is also what a phone does.
-    const measureAt = async (width: number) => {
+    for (const width of [1100, 420, 330]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
-      await expect(page.locator('h1')).toHaveText('DartBrain');
-      await expect
-        .poll(async () => page.evaluate(() => {
-          const heading = document.querySelector('h1')!;
-          const line = heading.firstElementChild as HTMLElement;
-          return Math.round(line.getBoundingClientRect().width) - heading.clientWidth;
-        }), { message: `the wordmark overflows its heading at ${width} px` })
-        .toBeLessThanOrEqual(0);
-      return page.evaluate(() => {
-        const heading = document.querySelector('h1')!;
-        const line = heading.firstElementChild as HTMLElement;
-        const card = heading.closest('.mantine-Card-root')!;
-        return {
-          fontSize: Math.round(Number.parseFloat(getComputedStyle(line).fontSize)),
-          mark: Math.round(heading.querySelector('svg')!.getBoundingClientRect().width),
-          // How much of the card's width the heading is missing out on.
-          unused: Math.round(card.getBoundingClientRect().width) - heading.clientWidth,
-        };
-      });
-    };
-
-    const wide = await measureAt(1100);
-    const narrow = await measureAt(420);
-    const tiny = await measureAt(330);
-
-    // The heading fills the card, less its padding and border. It has to: a card whose content box
-    // shrinks to fit gives the fit nothing to measure against but its own output, and the two settle
-    // on one size for every screen. That also made the box as wide as the longest line of prose in
-    // it, so editing the subtitle changed the size of the title.
-    for (const [width, measured] of [[1100, wide], [420, narrow], [330, tiny]] as const) {
-      expect(measured.unused, `the heading does not fill its card at ${width} px`).toBeLessThan(40);
+      const header = page.getByRole('banner');
+      const brand = header.getByLabel('DartBrain', { exact: true });
+      await expect(brand).toBeVisible();
+      const [head, mark] = await Promise.all([header.boundingBox(), brand.boundingBox()]);
+      expect(head!.height).toBe(52);
+      expect(mark!.x).toBeGreaterThanOrEqual(head!.x);
+      expect(mark!.x + mark!.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
-
-    // Fitting, not clipping: both the word and the mark beside it are smaller on a narrower screen,
-    // and the mark follows the word because it is sized in `em` rather than in pixels.
-    expect(narrow.fontSize).toBeLessThan(wide.fontSize);
-    expect(tiny.fontSize).toBeLessThan(narrow.fontSize);
-    expect(narrow.mark).toBeLessThan(wide.mark);
-    expect(tiny.mark).toBeLessThan(narrow.mark);
   });
 
   test('appearance is a per-application preference, applied before the first paint', async ({ browser }) => {
@@ -530,12 +487,12 @@ test.describe('responsive UI branch features', () => {
     const scorer = await openPairedScorer(browser, code);
     await closeOverlays(frontend);
 
-    // Dark until somebody says otherwise: nobody's application changes appearance on upgrade.
-    await expectColorScheme(frontend, 'dark');
+    // A fresh device starts in Hell Studio; choices persist independently on each application.
+    await expectColorScheme(frontend, 'light');
     expect(await storedValue(frontend, APP_COLOR_SCHEME_STORAGE_KEYS.frontend)).toBeNull();
 
     let menu = await openFrontendSettings(frontend);
-    await menu.getByRole('button', { name: 'Switch to bright appearance' }).click();
+    await menu.getByRole('button', { name: 'Hell · Studio', exact: true }).click();
     await expectColorScheme(frontend, 'light');
     expect(await storedValue(frontend, APP_COLOR_SCHEME_STORAGE_KEYS.frontend)).toBe('light');
 
@@ -545,54 +502,38 @@ test.describe('responsive UI branch features', () => {
     await expectColorScheme(frontend, 'light');
 
     menu = await openFrontendSettings(frontend);
-    await menu.getByRole('button', { name: 'Switch to dark appearance' }).click();
+    await menu.getByRole('button', { name: 'Dunkel', exact: true }).click();
     await expectColorScheme(frontend, 'dark');
 
     // The paired device keeps its own answer. A phone propped at the board and the television
     // across the room are two applications, and one of them wants to stay dark.
-    await expectColorScheme(scorer.page, 'dark');
-    const scorerMenu = await openScorerSettings(scorer.page);
-    await scorerMenu.getByRole('button', { name: 'Switch to bright appearance' }).click();
     await expectColorScheme(scorer.page, 'light');
+    const scorerMenu = await openScorerSettings(scorer.page);
+    await scorerMenu.getByRole('button', { name: 'Switch to dark appearance' }).click();
+    await expectColorScheme(scorer.page, 'dark');
     expect(await storedValue(scorer.page, APP_COLOR_SCHEME_STORAGE_KEYS.frontend)).toBeNull();
 
     await scorer.page.reload();
-    await expectColorScheme(scorer.page, 'light');
+    await expectColorScheme(scorer.page, 'dark');
 
     await frontendContext.close();
     await scorer.context.close();
   });
 
-  test('the narrow match header keeps its full headline and end button on one row', async ({ page }) => {
+  test('the narrow match header keeps the brand compact and the game title beneath BOARD', async ({ page }) => {
     await clearUiPreferences(page);
     await page.setViewportSize({ width: 360, height: 800 });
     await setupLocalMatch(page, ['Alice'], 501);
-
     const header = page.getByRole('banner');
-    const headline = header.getByRole('heading', { level: 2 });
-    const leave = header.getByRole('button', { name: 'Spiel beenden', exact: true });
-
-    await expect(headline.locator('span')).toHaveCSS('white-space', 'nowrap');
-    await expect.poll(async () => parseFloat(await headline.locator('span').evaluate(
-      (element) => getComputedStyle(element).fontSize,
-    ))).toBeLessThan(26);
-
-    await expect.poll(async () => {
-      const [headlineBox, headlineContainerBox] = await Promise.all([
-        headline.locator('span').boundingBox(),
-        headline.boundingBox(),
-      ]);
-      if (!headlineBox || !headlineContainerBox) return false;
-      return headlineBox.x + headlineBox.width <= headlineContainerBox.x + headlineContainerBox.width + 1;
-    }).toBe(true);
-
-    const [headlineBox, leaveBox] = await Promise.all([headline.boundingBox(), leave.boundingBox()]);
-    expect(headlineBox).not.toBeNull();
-    expect(leaveBox).not.toBeNull();
-    expect(leaveBox!.y).toBeLessThan(headlineBox!.y + headlineBox!.height);
-
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(headline.locator('span')).toHaveCSS('font-size', '26px');
+    await expect(header.getByLabel('DartBrain', { exact: true })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Spiel beenden', exact: true })).toHaveCount(0);
+    const board = page.locator('[data-grid-item="board"]');
+    await expect(board.getByText('501 — Double Out', { exact: true })).toBeVisible();
+    expect((await header.boundingBox())!.height).toBe(52);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
   });
 
   test('the narrow scorer settings scroll, and scorer zoom survives reload and device setup reset', async ({ browser }) => {
@@ -611,6 +552,7 @@ test.describe('responsive UI branch features', () => {
     await frontend.setViewportSize({ width: 360, height: 240 });
     const cameras = await openCameraMenu(frontend);
     await expectInsideViewport(frontend, cameras);
+    await cameras.getByRole('tab', { name: 'Camera 1', exact: true }).click();
     const device = cameras.getByRole('group', { name: /^Scoring device:/ });
     await device.scrollIntoViewIfNeeded();
     await expect(device).toBeVisible();
@@ -819,7 +761,7 @@ test.describe('responsive UI branch features', () => {
     expect(await storedItem(page, 'match-live', 'lg', 'history')).toEqual(customLgHistory);
     await page.keyboard.press('Escape');
 
-    await page.setViewportSize({ width: 900, height: 900 });
+    await page.setViewportSize({ width: 900, height: 700 });
     await expect(history).toHaveCount(0);
     menu = await openFrontendSettings(page);
     await expect(menu.getByText('sm', { exact: true })).toBeVisible();
@@ -835,14 +777,14 @@ test.describe('responsive UI branch features', () => {
     menu = await openFrontendSettings(page);
     await menu.getByText('Reset layout', { exact: true }).click();
     await expect(history).toHaveCount(0);
-    await page.setViewportSize({ width: 900, height: 900 });
+    await page.setViewportSize({ width: 900, height: 700 });
     await expect(history).toHaveCount(0);
   });
 
   test('a card that leaves the roster keeps its geometry and title bar for its return', async ({ page }) => {
     await clearUiPreferences(page);
     await page.setViewportSize({ width: 1360, height: 900 });
-    await startLocalX01(page, 'graphic');
+    await startLocalMode(page, 'count-up');
 
     const panel = page.locator('[data-grid-item="mode-panel"]');
     await expect(panel.locator('.frontend-grid-box__header')).toBeVisible();
@@ -857,15 +799,18 @@ test.describe('responsive UI branch features', () => {
 
     // The mode now draws no panel, so the card is not in this match's roster at all — and the
     // layout is saved again while it is away, which is the write that used to discard its entry.
-    await startLocalX01(page, 'off');
+    await startLocalMode(page, 'x01');
     await expect(panel).toHaveCount(0);
     await setEditMode(page, true);
     await resizeGridItemUp(page, 'visit', 40);
     await expect.poll(async () => (await storedItem(page, 'match-live', 'lg', 'visit'))?.h)
       .toBeLessThan(LIVE_MATCH_LAYOUTS.lg!.find((item) => item.i === 'visit')!.h);
     await setEditMode(page, false);
+    // Missing roster cards remain dormant in the original profile pool; only an explicitly
+    // disabled optional card moves to the separate inactive pool (saveMatchLayoutState).
+    await expect.poll(() => storedItem(page, 'match-live', 'lg', 'mode-panel')).toEqual(customPanel);
 
-    await startLocalX01(page, 'graphic');
+    await startLocalMode(page, 'count-up');
     await expect(panel).toBeVisible();
     expect(await storedItem(page, 'match-live', 'lg', 'mode-panel')).toEqual(customPanel);
     await expect(panel.locator('.frontend-grid-box__header')).toHaveCount(0);
@@ -882,7 +827,7 @@ test.describe('responsive UI branch features', () => {
     await expect(menu.getByText('lg', { exact: true })).toBeVisible();
     await setSwitch(edit, true);
     await page.keyboard.press('Escape');
-    await expect(page.getByLabel('Drag box')).not.toHaveCount(0);
+    await expect(page.getByLabel('Drag box', { exact: true })).not.toHaveCount(0);
 
     const lgBefore = await storedItem(page, 'match-live', 'lg', 'visit')
       ?? LIVE_MATCH_LAYOUTS.lg!.find((item) => item.i === 'visit')!;
@@ -893,7 +838,7 @@ test.describe('responsive UI branch features', () => {
 
     // Edit mode follows the live profile across breakpoints, while RGL reports and stores a distinct
     // arrangement for the newly active breakpoint.
-    await page.setViewportSize({ width: 900, height: 900 });
+    await page.setViewportSize({ width: 900, height: 700 });
     menu = await openFrontendSettings(page);
     await expect(menu.getByText('sm', { exact: true })).toBeVisible();
     await expect(menu.getByRole('switch', { name: 'Edit Match Layout' })).toBeChecked();
@@ -933,7 +878,7 @@ test.describe('responsive UI branch features', () => {
 
     menu = await openFrontendSettings(page);
     await menu.getByText('Reset layout', { exact: true }).click();
-    await expect(page.getByLabel('Drag box')).toHaveCount(0);
+    await expect(page.getByLabel('Drag box', { exact: true })).toHaveCount(0);
     expect(await storedProfile(page, 'match-live')).toEqual(liveBeforeSummary);
 
     const canonicalSummaryHeight = SUMMARY_MATCH_LAYOUTS.lg!
@@ -946,7 +891,7 @@ test.describe('responsive UI branch features', () => {
 
   test('straightening a received board is this browser\'s own answer, kept across reloads', async ({ page }) => {
     await clearUiPreferences(page);
-    await page.goto('/');
+    await prepareLocalProfiles(page, ['Alice']);
 
     // Off until asked, and stored only once asked — a browser that has never opened this menu keeps
     // the picture it has always had, and says nothing about it.

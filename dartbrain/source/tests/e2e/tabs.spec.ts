@@ -1,3 +1,4 @@
+import { createOnlineLobby } from './onlineLobbyHelpers';
 // One browser, the same game open twice.
 //
 // Separate tabs are separate users — `sessionStorage` is per tab, so each holds its own seat, and
@@ -15,8 +16,7 @@ test.describe('two tabs of one browser', () => {
     const tabA = await ctx.newPage();
     const tabB = await ctx.newPage();
 
-    await tabA.goto('/');
-    await tabA.getByRole('button', { name: 'Online Match', exact: true }).click();
+    await createOnlineLobby(tabA);
     await tabA.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
     await tabA.click('button:has-text("Add")');
 

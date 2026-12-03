@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   APP_COLOR_SCHEME_STORAGE_KEYS,
   DEFAULT_APP_COLOR_SCHEME,
+  DEFAULT_LIGHT_THEME,
+  LIGHT_THEMES,
+  loadLightTheme,
+  parseLightTheme,
   appColorSchemeManager,
   loadAppColorScheme,
   parseAppColorScheme,
@@ -40,13 +44,29 @@ describe('application colour scheme', () => {
     expect(parseAppColorScheme(null)).toBeNull();
   });
 
-  it('loads a stored value and defaults malformed data to dark', () => {
+  it('loads a stored value and defaults malformed data to light', () => {
     values[APP_COLOR_SCHEME_STORAGE_KEYS.frontend] = 'light';
     expect(loadAppColorScheme('frontend')).toBe('light');
 
     values[APP_COLOR_SCHEME_STORAGE_KEYS.frontend] = 'sepia';
     expect(loadAppColorScheme('frontend')).toBe(DEFAULT_APP_COLOR_SCHEME);
-    expect(DEFAULT_APP_COLOR_SCHEME).toBe('dark');
+    expect(DEFAULT_APP_COLOR_SCHEME).toBe('light');
+  });
+
+  it('uses Studio for missing or malformed light themes while preserving every explicit style', () => {
+    expect(DEFAULT_LIGHT_THEME).toBe('studio');
+    expect(loadLightTheme('frontend')).toBe('studio');
+    for (const theme of LIGHT_THEMES) {
+      values[APP_COLOR_SCHEME_STORAGE_KEYS.frontend + '_theme'] = theme;
+      expect(loadLightTheme('frontend')).toBe(theme);
+      expect(parseLightTheme(theme)).toBe(theme);
+    }
+    values[APP_COLOR_SCHEME_STORAGE_KEYS.frontend + '_theme'] = 'future-unknown';
+    expect(loadLightTheme('frontend')).toBe('studio');
+    values[APP_COLOR_SCHEME_STORAGE_KEYS.scorer + '_theme'] = 'classic';
+    expect(loadLightTheme('scorer')).toBe('classic');
+    expect(parseLightTheme(null)).toBeNull();
+    expect(parseLightTheme('future-unknown')).toBeNull();
   });
 
   it('keeps frontend and scorer preferences separate', () => {
@@ -91,6 +111,7 @@ describe('application colour scheme', () => {
     });
 
     expect(loadAppColorScheme('frontend')).toBe(DEFAULT_APP_COLOR_SCHEME);
+    expect(loadLightTheme('frontend')).toBe('studio');
     expect(saveAppColorScheme('scorer', 'light')).toBe('light');
     expect(appColorSchemeManager('frontend').get('dark')).toBe('dark');
     expect(() => appColorSchemeManager('frontend').clear()).not.toThrow();

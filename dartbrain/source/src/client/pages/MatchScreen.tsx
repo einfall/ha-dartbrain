@@ -175,12 +175,15 @@ export function MatchScreen({
       ? { kind: 'history', leg: reviewed.leg, visit: reviewed.index, matchId: match.id, slot, expected }
       : { kind: 'current', turn, slot, expected }, dart)
     : undefined;
-  const showCamera = !reviewed && (cameraSelection !== undefined ? !!cameraSelection : cameraAvailable && (boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera');
+  const automaticCamera=cameraPicker?Boolean(liveBoard):cameraAvailable&&(boardView??(liveBoard?'camera':'virtual'))==='camera';
+  const showCamera = !reviewed && (cameraSelection !== undefined ? !!cameraSelection : automaticCamera);
+  // A remembered local camera must not cover an accepted public feed in automatic view.
+  const displayedLocalStream=showCamera&&!liveBoard?boardCameraControl?.stream:null;
   // A new source starts with placeholders immediately. Source send-side measurements are not
   // receiver measurements, and neither an old canvas nor a previous camera may seed this window.
   const previewTransport = nativePreview ? 'native/'+nativePreview.sessionId : liveBoard ? 'video' : boardCameraControl?.stream ? 'local' : 'jpeg';
-  const receiveMetrics = useMemo(() => showCamera ? new BoardReceiveMetrics(cameraSelection === 'local' || Boolean(boardCameraControl?.stream)) : null,
-    [showCamera, cameraSelection, cameraSourceKey, boardCameraControl?.stream, liveBoard?.canvas,previewTransport]);
+  const receiveMetrics = useMemo(() => showCamera ? new BoardReceiveMetrics(Boolean(displayedLocalStream)) : null,
+    [showCamera, cameraSelection, cameraSourceKey, displayedLocalStream, liveBoard?.canvas,previewTransport]);
   usePrivatePreviewBytes(receiveMetrics,nativePreview);
   const currentPoints = Number(textOf(view.visitTotal)) || 0;
   const openScoring = view.openScoring ?? (currentDarts.length ? { playerId: currentPlayer.id, points: currentPoints, darts: currentDarts.length } : undefined);
@@ -296,7 +299,7 @@ export function MatchScreen({
             onAddDart={isSpectator ? () => {} : onAddDart}
             disabled={!canAddDart || Boolean(reviewed)}
             liveBoard={showCamera ? liveBoard : null}
-            localStream={showCamera ? boardCameraControl?.stream : null}
+            localStream={displayedLocalStream}
             localZoom={boardCameraControl?.digitalZoom}
             nativeStream={showCamera?nativeCandidate?.stream:null}
             nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented}

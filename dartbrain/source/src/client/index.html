@@ -13,8 +13,8 @@
        * The colour scheme, applied before anything is painted.
        *
        * main.tsx is a module and therefore deferred, so without this the body shows the light
-       * background Mantine assumes for an undeclared scheme and then flips — a white flash on every
-       * load of an application that is dark by default. The keys and the default belong to
+       * background Mantine assumes for an undeclared scheme and then flips after loading a stored
+       * dark preference. The keys and the default belong to
        * src/client/layout/appColorScheme.ts; this is the one place they are repeated, because
        * nothing bundled can run early enough to be asked.
        */
@@ -36,8 +36,8 @@
         var stored = null;
         var theme = null;
         try { stored = localStorage.getItem(key); theme = localStorage.getItem(key + '_theme'); } catch (error) { /* blocked store: take the default */ }
-        document.documentElement.dataset.mantineColorScheme = stored === 'light' ? 'light' : 'dark';
-        document.documentElement.dataset.lightTheme = theme === 'arena' || theme === 'studio' ? theme : 'classic';
+        document.documentElement.dataset.mantineColorScheme = stored === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.lightTheme = ['classic', 'arena', 'studio', 'nordlicht', 'lavendel', 'wald'].indexOf(theme) !== -1 ? theme : 'studio';
       })();
     </script>
   </head>

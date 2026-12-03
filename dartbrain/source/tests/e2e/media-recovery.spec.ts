@@ -1,5 +1,7 @@
+import {openCameraMenu,openCameraDevice,closeCameraMenu} from './cameraMenuHelpers';
+import {createOnlineLobby,joinOnlineLobby,addOnlinePlayer} from './onlineLobbyHelpers';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { pairingCode, renameScorerDevice, scoringDeviceControls, setSwitch, skipOnboarding, winLegAt501 } from './appHelpers';
+import { pairingCode, prepareLocalProfiles, renameScorerDevice, scoringDeviceControls, setSwitch, skipOnboarding, winLegAt501 } from './appHelpers';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
@@ -18,24 +20,20 @@ interface RunningRoom extends OnlineRoom {
 async function onlineRoom(browser: Browser): Promise<OnlineRoom> {
   const alice = await browser.newContext();
   const host = await alice.newPage();
-  await host.goto('/?e2e=1');
-  await host.getByRole('button', { name: 'Online Match', exact: true }).click();
-  await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await host.getByRole('button', { name: 'Add' }).click();
-  const code = (await host.locator('text=Invite Code').locator('..').locator('code').textContent())!.trim();
+  const {inviteCode:code}=await createOnlineLobby(host);
+  await addOnlinePlayer(host,'Alice');
 
   const bob = await browser.newContext();
   const guest = await bob.newPage();
-  await guest.goto(`/lobby/join/${code}?e2e=1`);
-  await guest.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-  await guest.getByRole('button', { name: 'Add' }).click();
+  await guest.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+  await joinOnlineLobby(guest,code);
+  await addOnlinePlayer(guest,'Bob');
   await expect(host.getByText('Bob')).toBeVisible();
   return { alice, bob, host, guest };
 }
 
 async function pairScorer(browser: Browser, frontend: Page) {
-  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
-  await frontend.getByRole('button', { name: 'Pair scoring device' }).click();
+  await (await openCameraMenu(frontend)).getByRole('button', {name:'Gerät verbinden',exact:true}).click();
   const code = (await pairingCode(frontend).textContent())!.trim();
   const context = await browser.newContext();
   await skipOnboarding(context);
@@ -45,8 +43,9 @@ async function pairScorer(browser: Browser, frontend: Page) {
   await page.getByRole('button', { name: 'Pair' }).click();
   await expect(page.getByTestId('scorer-status')).toHaveText('Ready — no match running');
   await renameScorerDevice(page, 'Recovery board');
-  await setSwitch(scoringDeviceControls(frontend, 'Recovery board').getByRole('switch', { name: 'Board camera' }), true);
-  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
+  await openCameraDevice(frontend,'Recovery board');
+  await setSwitch(scoringDeviceControls(frontend, 'Recovery board').getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' }), true);
+  await closeCameraMenu(frontend);
   return { context, page };
 }
 
@@ -199,9 +198,9 @@ test('the setup overlay settles, bypasses local opt-out, times out, and never ga
   await closeRoom(room);
 
   const optedOut = await onlineRoom(browser);
-  await optedOut.host.getByRole('button', { name: 'Kameras' }).first().click();
-  await setSwitch(optedOut.host.getByRole('switch', { name: 'Share media' }), false);
-  await optedOut.host.getByRole('button', { name: 'Kameras' }).first().click();
+  await openCameraMenu(optedOut.host);
+  await setSwitch(optedOut.host.getByRole('switch', { name: 'Kamerabilder im Spiel teilen' }), false);
+  await closeCameraMenu(optedOut.host);
   await optedOut.host.getByRole('button', { name: /Start Match/i }).click();
   await optedOut.host.waitForURL('**/match/**');
   const optedOutId = optedOut.host.url().split('/match/')[1].split('?')[0];
@@ -440,16 +439,13 @@ test('a rematch destroys every media identity and requires fresh exact-feed cons
 test('local shared-board recovery preserves same-peer consent and rebuilds on rematch', async ({ browser }) => {
   const local = await browser.newContext();
   const player = await local.newPage();
-  await player.goto('/?e2e=1');
-  await player.getByText('Spielen').click();
+  await player.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+  await prepareLocalProfiles(player,['Alice','Bob']);
   await player.getByLabel('Leg-Format', { exact: true }).selectOption('1');
   await player.getByLabel('Gewinnsätze', { exact: true }).fill('1');
-  for (const name of ['Alice', 'Bob']) {
-    await player.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-    await player.getByRole('button', { name: 'Add' }).click();
-  }
+  await player.getByLabel('Starting Score',{exact:true}).selectOption('501');
   const scorer = await pairScorer(browser, player);
-  await player.getByRole('button', { name: /Start Match/i }).click();
+  await player.getByRole('button', { name: 'Spiel starten',exact:true }).click();
   await player.waitForURL('**/match/**');
   const firstMatchId = player.url().split('/match/')[1].split('?')[0];
   const watcher = await addSpectator(browser, firstMatchId);

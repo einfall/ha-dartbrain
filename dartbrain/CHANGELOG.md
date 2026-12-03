@@ -1,3 +1,18 @@
+## 1.13.0
+
+- Hell · Studio als Voreinstellung ab dem ersten Rendern, auch für die Kameraansicht und bei gesperrtem oder ungültigem Webspeicher. Explizite gespeicherte Auswahlen bleiben erhalten.
+- Höherer Textkontrast für „Kein Trefferbild“ in hellen und dunklen Karten.
+- Drei zusätzliche helle Designs: Nordlicht, Lavendel und Wald. Einheitliche Bedienelemente, Board-/Gewinneransichten und geprüfte Text-/Rahmenkontraste.
+- Angenommene öffentliche Spiel-Livebilder werden auf Teilnehmeranzeigen wieder sichtbar. Die Board-Auswahl unterscheidet automatische öffentliche Ansicht, bewusst gewählte Grafik und private Geräte; akzeptiertes Livevideo bleibt über „Ansicht → Livebild im Spiel“ erneut wählbar.
+- Verhindert doppelte Einladungsbeitritte unter React StrictMode, die sofort gestartete Partien wieder auf Home zurückführen konnten.
+- Nicht verfügbare WebRTC-Verbindungen fallen auch bei einem Konstruktorfehler kontrolliert auf die JPEG-Vorschau zurück; Wiederholungen bleiben begrenzt.
+- Tonstatus liest einen bereits laufenden AudioContext sofort ein, statt einen überflüssigen Aktivierungshinweis anzuzeigen.
+- Nach einem bestätigten Home-Abbruch werden widerrufene Wiederaufnahmeplätze verworfen. Der Abbruchdialog gibt den Tastaturfokus beim Schließen zurück.
+- Schwebende Meldungstexte blockieren keine darunterliegenden Dialogaktionen mehr. Effektregel-Löschbestätigungen öffnen im aktiven Modal-Stack über den Einstellungen.
+- Ratenbegrenzung verträgt rückwärts korrigierte Systemzeit; Backup-Ergänzungen vergleichen identische verschachtelte Ergebnisdaten strukturell.
+- Sicherheitsupdates für ws und react-router; bekannte Abhängigkeitsmeldungen behoben.
+- Bebilderte Spielanleitung um Theme-Auswahl erweitert und veraltete Browser-Testabläufe auf die aktuelle Navigation und Profilwahl angepasst.
+
 ## 1.12.1
 
 - Gewinnerdialog mit Theme-Kartenkopf, Profilbild, einheitlichem Pokalsymbol und hervorgehobener Gewinnerüberschrift. Spieler-Tabs, Heatmap und feste Abschlussleiste bleiben erhalten.

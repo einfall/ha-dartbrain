@@ -1,3 +1,4 @@
+import { createOnlineLobby } from './onlineLobbyHelpers';
 import { expect, type Page } from '@playwright/test';
 import { clickT20, setupLocalMatch, submitVisit } from './appHelpers';
 import { test } from './dartbrain-fixtures';
@@ -42,6 +43,8 @@ test('keeps the open visit available from Home and the profile page', async ({ p
   await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await expect(page).toHaveURL(/\/lobby\//);
   await home.click();
+  await expect(page).toHaveURL(new URL('/', matchUrl).href);
+  await expect(page.getByRole('button', { name: 'Spielen', exact: true })).toBeVisible();
   await resume.click();
   await expect(page).toHaveURL(matchUrl);
   await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
@@ -173,8 +176,7 @@ test('joining an invited lobby from a local game keeps that game resumable', asy
   await clickT20(page);
   await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
   const host = await context.newPage();
-  await host.goto('/');
-  await host.getByRole('button', { name: 'Online Match', exact: true }).click();
+  await createOnlineLobby(host);
   const code = await host.getByText('Invite Code', { exact: true }).locator('..').locator('code').innerText();
   await page.goto('/lobby/join/' + code.trim());
   await expect(page).toHaveURL(host.url());

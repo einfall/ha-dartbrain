@@ -1,3 +1,5 @@
+import {openCameraMenu,openCameraDevice,closeCameraMenu} from './cameraMenuHelpers';
+import {createOnlineLobby,joinOnlineLobby,addOnlinePlayer} from './onlineLobbyHelpers';
 // Whether a peer connection can actually be made between each pair of devices that needs one.
 //
 // The unit tests own the rules — who may talk to whom, and what the relay refuses. Nothing there
@@ -71,8 +73,7 @@ async function roundTrip(page: Page, peerId: string, seq: number): Promise<void>
  * default, so nothing has to be set on the device itself.
  */
 async function pairScorer(browser: Browser, frontend: Page, name: string) {
-  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
-  await frontend.getByRole('button', { name: 'Pair scoring device' }).click();
+  await (await openCameraMenu(frontend)).getByRole('button', {name:'Gerät verbinden',exact:true}).click();
   const code = (await pairingCode(frontend).textContent())!.trim();
 
   const context = await browser.newContext();
@@ -85,9 +86,10 @@ async function pairScorer(browser: Browser, frontend: Page, name: string) {
 
   await renameScorerDevice(page, name);
 
-  await setSwitch(scoringDeviceControls(frontend, name).getByRole('switch', { name: 'Board camera' }), true);
+  await openCameraDevice(frontend,name);
+  await setSwitch(scoringDeviceControls(frontend, name).getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' }), true);
   // Close the panel again so the next pairing starts from the same place.
-  await frontend.getByRole('button', { name: 'Kameras' }).first().click();
+  await closeCameraMenu(frontend);
   return { context, page };
 }
 
@@ -95,17 +97,14 @@ async function pairScorer(browser: Browser, frontend: Page, name: string) {
 async function onlineLobby(browser: Browser) {
   const alice = await browser.newContext();
   const host = await alice.newPage();
-  await host.goto('/?e2e=1');
-  await host.getByRole('button', { name: 'Online Match', exact: true }).click();
-  await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await host.click('button:has-text("Add")');
-  const code = (await host.locator('text=Invite Code').locator('..').locator('code').textContent())!;
+  const {inviteCode:code}=await createOnlineLobby(host);
+  await addOnlinePlayer(host,'Alice');
 
   const bob = await browser.newContext();
   const guest = await bob.newPage();
-  await guest.goto(`/lobby/join/${code.trim()}?e2e=1`);
-  await guest.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-  await guest.click('button:has-text("Add")');
+  await guest.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+  await joinOnlineLobby(guest,code);
+  await addOnlinePlayer(guest,'Bob');
   await expect(host.locator('text=Bob')).toBeVisible({ timeout: 5000 });
 
   return { alice, bob, host, guest };

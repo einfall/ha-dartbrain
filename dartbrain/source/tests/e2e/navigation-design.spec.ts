@@ -102,7 +102,7 @@ test('keeps collection in the camera tabs and camera actions on the board', asyn
   await expect(top.getByRole('button', { name: 'Kameras', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name:'Kameras', exact:true })).toHaveCount(1);
   await expect(top.getByRole('button', { name: /Bildsammlung/ })).toHaveCount(0);
-  await expect(top.getByRole('button', {name:'Spiel beenden', exact:true})).toBeVisible();
+  await expect(top.getByRole('button', {name:'Spiel beenden', exact:true})).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ansicht wählen', exact: true })).toBeVisible();
   await expect(top.getByRole('button', { name: /^Cameras/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Kameras', exact: true }).click();

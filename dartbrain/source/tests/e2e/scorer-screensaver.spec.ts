@@ -25,8 +25,7 @@ async function openScorer(browser: Browser) {
 
 async function pair(player: Page, scorer: Page) {
   await player.goto('/');
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
-  await player.getByRole('button', { name: 'Pair scoring device' }).click();
+  await player.getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
   await scorer.getByPlaceholder('CODE').fill(code);

@@ -47,7 +47,9 @@ import { CONFIG_DEFAULTS } from '../shared/config';
 const CAMERA_OFF: BoardCameraState = { status: 'off', stream: null };
 
 export function App() {
-  const [selectedCameraKey,setSelectedCameraKey]=useState<string|null>(null);
+  // undefined follows accepted public game video; null explicitly keeps the graphical board.
+  // Physical device IDs remain private camera selections owned by this display.
+  const [selectedCameraKey,setSelectedCameraKey]=useState<string|null|undefined>(undefined);
   const [settingsCameraKey,setSettingsCameraKey]=useState('local');
   const [cameraRequested, setCameraRequested] = useState(false);
   const [boardCameraState, setBoardCameraState] = useState<BoardCameraState>(CAMERA_OFF);
@@ -168,7 +170,7 @@ export function App() {
     onClick: openBoardCamera,
     disabled: !ipadEnabled && !connected,
   } : undefined;
-  const selectedCameraId=selectedCameraKey==='local'?integrated.identity?.deviceId??null:selectedCameraKey;
+  const selectedCameraId=selectedCameraKey==='local'?integrated.identity?.deviceId??null:selectedCameraKey??null;
   const settingsCameraId=settingsCameraKey===COLLECTION_CAMERA_TAB?null:settingsCameraKey==='local'?integrated.identity?.deviceId??null:settingsCameraKey;
   const leaveWithCamera = () => { stopIpadCamera(); leaveMatch(); };
 
@@ -266,7 +268,11 @@ export function App() {
   const privatePreview=usePrivateCameraPreview({send,connected,targets:previewTargets,iceServers:media.config?.iceServers});
   privatePreviewHandler.current=privatePreview.handleMessage;
   const selectedPrivatePreview=selectedCameraKey&&selectedCameraKey!=='local'?privatePreview.feeds[selectedCameraKey]:undefined;
-  const liveFeed=selectedCameraKey&&selectedCameraKey!=='local'?null:opponentLiveFeed;
+  const liveFeed=selectedCameraKey?null:opponentLiveFeed;
+  const acceptPublicVideo=(feedId:string)=>{
+    feed.accept(feedId);
+    setSelectedCameraKey(undefined);
+  };
   const livePreviewIds=Object.entries(privatePreview.feeds).filter(([,feed])=>feed.status==='live').map(([id])=>id);
   const cameraControl=useCameraControl(send,connected,[...(deviceSettingsOpen&&settingsCameraId?[settingsCameraId]:[]),...(cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local'&&selectedCameraId?[selectedCameraId]:[])],livePreviewIds);
   cameraControlHandler.current=cameraControl.handleMessage;
@@ -416,11 +422,11 @@ export function App() {
     setSettingsCameraKey(selectedCameraKey??(cameraAllowed?'local':devices.devices[0]?.deviceId??'local'));
     setDeviceSettingsOpen(true);
   };
-  const selectCamera=(id:string|null)=>{
+  const selectCamera=(id:string|null|undefined)=>{
     setSelectedCameraKey(id);
     if(id==='local'&&!ipadEnabled)setCameraRequested(true);
   };
-  useEffect(()=>{if(!cameraInBoard)setSelectedCameraKey(null);},[cameraInBoard]);
+  useEffect(()=>{if(!cameraInBoard)setSelectedCameraKey(undefined);},[cameraInBoard]);
   const cameraChoices=[...(cameraAllowed?[{id:'local',label:localCameraName,available:connected}]:[]),
     ...devices.devices.filter(d=>d.deviceId!==integrated.identity?.deviceId).map(d=>({id:d.deviceId,label:d.label,displayLabel:cameraControl.values[d.deviceId]?.state?.cameraLabel?d.label+' · '+cameraControl.values[d.deviceId].state!.cameraLabel:d.label,available:d.active&&d.online,reason:!d.active?'Auf diesem iPad nicht aktiv':!d.online?'Gerät offline':undefined}))];
   const cameraMenuTabs=[...(cameraAllowed||ipadEnabled?[{id:'local',label:'iPad'}]:[]),...devices.devices.filter(device=>device.deviceId!==integrated.identity?.deviceId).map(device=>({id:device.deviceId,label:device.label}))];
@@ -429,7 +435,12 @@ export function App() {
     if(deviceSettingsOpen&&settingsCameraKey!==COLLECTION_CAMERA_TAB&&cameraMenuTabs.length&&!cameraMenuTabs.some(tab=>tab.id===settingsCameraKey))setSettingsCameraKey(cameraMenuTabs[0].id);
   },[deviceSettingsOpen,settingsCameraKey,cameraMenuTabIds]);
   const connectedCameraCount=activeCameras.length+(ipadEnabled&&boardCameraState.stream?.getVideoTracks().some(track=>track.readyState==='live')&&!activeCameras.some(camera=>camera.deviceId===integrated.identity?.deviceId)?1:0);
-  const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} cameraCount={connectedCameraCount} onSelect={selectCamera} onManage={openCameras}/>:undefined;
+  const publicView=videoFeeds.some(candidate=>!candidate.own&&candidate.choice==='accepted')?{
+    label:'Livebild im Spiel',
+    displayLabel:opponentLiveFeed?.status==='live'?'Livebild · '+(opponentLiveFeed.label??'Spielkamera'):'Grafische Scheibe',
+  }:undefined;
+  const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} publicView={publicView}
+    cameraCount={connectedCameraCount} onSelect={selectCamera} onManage={openCameras}/>:undefined;
   const remoteActive=selectedCameraKey&&selectedCameraKey!=='local'?(cameraControl.values[selectedCameraKey]?.state?.cameraActive??selectedDevice?.cameraActive??false):false;
   const remotePreview=remoteActive&&selectedCameraKey?cameraControl.values[selectedCameraKey]?.state?.previewFrame:undefined;
   const matchCamera=selectedCameraKey&&selectedCameraKey!=='local'?{
@@ -589,7 +600,7 @@ export function App() {
             liveFeed={liveFeed}
             straightenVideo={selectedCameraKey?false:straightenVideo}
             videoOffers={videoFeeds}
-            onAcceptVideo={feed.accept}
+            onAcceptVideo={acceptPublicVideo}
             onDeclineVideo={feed.decline}
             navigate={navigate}
             error={error}
@@ -597,7 +608,7 @@ export function App() {
         } />
 
         <Route path="/spectate/:id" element={
-          <SpectateWrapper spectate={spectate} connected={connected} connectionGeneration={connectionGeneration} lobby={lobby} match={match} view={view} standings={standings} panel={panel} modes={modes} leaveMatch={leaveMatch} navigate={navigate} error={error} evidence={evidenceImages} liveFeed={liveFeed} straightenVideo={straightenVideo} videoOffers={videoFeeds} onAcceptVideo={feed.accept} onDeclineVideo={feed.decline} />
+          <SpectateWrapper spectate={spectate} connected={connected} connectionGeneration={connectionGeneration} lobby={lobby} match={match} view={view} standings={standings} panel={panel} modes={modes} leaveMatch={leaveMatch} navigate={navigate} error={error} evidence={evidenceImages} liveFeed={liveFeed} straightenVideo={straightenVideo} videoOffers={videoFeeds} onAcceptVideo={acceptPublicVideo} onDeclineVideo={feed.decline} />
         } />
 
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -662,7 +673,7 @@ export function App() {
         <VideoOfferDialog
           feedId={pendingVideoOffer.feedId}
           label={pendingVideoOffer.label}
-          onAccept={feed.accept}
+          onAccept={acceptPublicVideo}
           onDecline={feed.decline}
         />
       )}

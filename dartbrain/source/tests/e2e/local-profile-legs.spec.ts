@@ -32,10 +32,10 @@ test('shows only the points earned after double-in, including a later bust', asy
   await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
   const card = page.locator('[data-player="Lisa"]');
   await clickS20(page);
-  await expect(page.getByText('Visit: 0', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('visit-total')).toHaveText('0');
   await expect(card.getByText('301', { exact: true })).toBeVisible();
   await clickD20(page);
-  await expect(page.getByText('Visit: 40', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('visit-total')).toHaveText('40');
   await expect(card.getByText('261', { exact: true })).toBeVisible();
   await clickT20(page);
   await submitVisit(page);
@@ -44,7 +44,7 @@ test('shows only the points earned after double-in, including a later bust', asy
   await expect(card.getByText('21', { exact: true })).toBeVisible();
   await clickS20(page);
   await expect(card.getByText('Bust!', { exact: true })).toBeVisible();
-  await expect(page.getByText('Visit: 0', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('visit-total')).toHaveText('0');
   await submitVisit(page);
   await expect(card.getByText('21', { exact: true })).toBeVisible();
 });
@@ -138,8 +138,10 @@ test('selects profiles on the tablet and plays 301 through a deciding third leg'
   await expectLegs('Ben', 1);
   await page.getByRole('button', { name: 'Statistik von Julia' }).tap();
   const stats = page.getByRole('dialog', { name: 'Spielerstatistik' });
-  await expect(stats.getByTestId('profile-stat-wins')).toHaveText('1');
+  await stats.getByRole('tab', {name:'Übersicht',exact:true}).tap();
+  await expect(stats.getByTestId('profile-stat-matches')).toHaveText('1 / 1');
   await expect(stats.getByRole('row', { name: /Ben 1 1 0/ })).toBeVisible();
+  await stats.getByRole('tab', {name:'Matchverlauf',exact:true}).tap();
   await stats.getByText('Sätze 1:0', { exact: true }).tap();
   await expect(stats.getByText('1 Gewinnsatz · 2 Gewinnlegs je Satz')).toBeVisible();
   const score = stats.getByRole('table', { name: 'Legs je Satz' });

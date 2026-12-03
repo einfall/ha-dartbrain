@@ -1,11 +1,10 @@
+import { openCollectionTab } from './collectionHelpers';
 import { expect, type Page } from '@playwright/test';
 import { test, operatorKey } from './dartbrain-fixtures';
 import { setupLocalMatch } from './appHelpers';
 
 async function openTrial(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Erkennung & Trainingsbilder' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Erkennung & Trainingsbilder' });
+  const dialog = await openCollectionTab(page);
   if (await dialog.getByLabel(/^Betreiberschlüssel/).isVisible()) {
     await dialog.getByLabel(/^Betreiberschlüssel/).fill(operatorKey);
     await dialog.getByRole('button', { name: 'Entsperren' }).click();

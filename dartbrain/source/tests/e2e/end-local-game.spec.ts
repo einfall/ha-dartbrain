@@ -27,7 +27,7 @@ async function captureEndStates(context: BrowserContext) {
 }
 
 async function catalog(page: Page) {
-  return (await (await page.request.get('/api/dartbrain/watchable-matches')).json()).matches as { id: string; ownerOnline: boolean }[];
+  return (await (await page.request.get('/api/dartbrain/watchable-matches', { maxRetries: 2 })).json()).matches as { id: string; ownerOnline: boolean }[];
 }
 
 async function expectAborted(page: Page, matchId: string) {
@@ -165,4 +165,23 @@ test('ends a discovered offline display game from another browser and keeps its 
     await expect(returningOwner.getByTestId('home-game-' + matchId)).toHaveCount(0);
     await returningOwner.close();
   } finally { await other.close(); }
+});
+
+test('a confirmed Home cancellation drops its revoked resume credential and permits a fresh game after reload', async ({ page }) => {
+  await setupLocalMatch(page, ['Cancelled'], 301);
+  const matchId = page.url().split('/match/')[1];
+  await page.getByRole('button', { name: 'Startseite', exact: true }).click();
+  const row = page.getByTestId('home-game-' + matchId);
+  await row.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Spiel beenden?', exact: true })
+    .getByRole('button', { name: 'Ja, Spiel beenden', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('dartbrain_reconnect'))).toBeNull();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Systemstatus' })).toContainText('Server verbunden');
+  await expect(page.getByText('Cannot resume this session', { exact: true })).toHaveCount(0);
+  await setupLocalMatch(page, ['Fresh'], 501);
+  await expect(page.locator('[data-player="Fresh"]').getByText('501', { exact: true })).toBeVisible();
+  await clickT20(page);
+  await expect(page.locator('[data-player="Fresh"]').getByText('441', { exact: true })).toBeVisible();
 });

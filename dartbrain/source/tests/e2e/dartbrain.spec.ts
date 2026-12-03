@@ -1,16 +1,21 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Locator } from '@playwright/test';
 import { clickT19, clickT20, setSwitch, setupLocalMatch, submitVisit } from './appHelpers';
 import { operatorKey, startTestBroker, test } from './dartbrain-fixtures';
 
 test.use({ giphyApiKey: 'test-app-key' });
 
 async function openSettings(page: Page, name: string) {
+  await page.setExtraHTTPHeaders({Authorization:'Bearer '+operatorKey});
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('menuitem', { name, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name, exact: true });
-  await dialog.getByLabel(/^Betreiberschlüssel/).fill(operatorKey);
-  await dialog.getByRole('button', { name: 'Entsperren', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name:'Einstellungen', exact: true });
+  await dialog.getByRole('tab',{name:name==='Home Assistant (MQTT)'?'Home Assistant':name,exact:true}).click();
   return dialog;
+}
+
+/** Keep actual pointer checks: the sticky save footer may cover controls at the scroll edge. */
+async function checkEffectOption(checkbox:Locator) {
+  await checkbox.evaluate(element=>element.scrollIntoView({block:'center',inline:'nearest'}));
+  await checkbox.check();
 }
 
 async function openEffects(page: Page) {
@@ -27,10 +32,10 @@ test('publishes each hit and then the corrected visit on separate topics for the
     await setupLocalMatch(page, ['Alice']);
     const dialog = await openSettings(page, 'Home Assistant (MQTT)');
     await setSwitch(dialog.getByRole('switch', { name: 'MQTT aktivieren' }), true);
-    await dialog.getByLabel('Broker', { exact: true }).fill('127.0.0.1');
-    await dialog.getByLabel('Port', { exact: true }).fill(String(broker.port));
+    await dialog.getByLabel('MQTT-Broker-URL', { exact: true }).fill('mqtt://127.0.0.1:'+broker.port);
     await dialog.getByLabel('Benutzername', { exact: true }).fill('board');
     await dialog.getByLabel('Passwort', { exact: true }).fill('test-only');
+    await dialog.getByText('Bisherige MQTT-Topics',{exact:true}).click();
     await dialog.getByLabel(/^Treffer-Topic/).fill('dartbrain/integration/wurf');
     await dialog.getByLabel('Aufnahme-Topic', { exact: true }).fill('dartbrain/integration/aufnahme');
     const probed = page.waitForResponse(r => r.url().endsWith('/api/dartbrain/mqtt/test') && r.request().method() === 'POST');
@@ -38,22 +43,23 @@ test('publishes each hit and then the corrected visit on separate topics for the
     expect((await probed).ok()).toBe(true);
 
     const saved = page.waitForResponse(r => r.url().endsWith('/api/dartbrain/mqtt') && r.request().method() === 'PUT');
-    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Speichern & anwenden', exact: true }).click();
     const response = await saved;
     expect(response.ok()).toBe(true);
     expect(await response.text()).not.toContain('test-only');
     await page.keyboard.press('Escape');
     await expect.poll(broker.connections).toBeGreaterThanOrEqual(2);
 
+    const legacyMessages=()=>broker.messages.filter(packet=>['dartbrain/integration/wurf','dartbrain/integration/aufnahme'].includes(packet.topic));
     for (let i = 0; i < 3; i++) await clickT20(page);
-    await expect.poll(() => broker.messages.length).toBe(3);
+    await expect.poll(() => legacyMessages().length).toBe(3);
     await page.getByRole('button', { name: /^Wurf 2 korrigieren:/ }).click();
     const correction = page.getByRole('dialog', { name: 'Wurf 2 korrigieren' });
     const correctBoard = correction.getByTestId('dartboard');
     const bounds = await correctBoard.boundingBox();
     if (!bounds) throw new Error('Correction board missing');
     await correctBoard.click({ position: { x: bounds.width / 2, y: bounds.height * 0.134 } });
-    await expect(page.locator('[data-visit-slot]').nth(1)).toHaveText('D20');
+    await expect(page.locator('[data-visit-slot]').nth(1).locator('[data-dart-value]')).toHaveText('D20');
     await submitVisit(page);
     await page.reload();
 
@@ -67,7 +73,7 @@ test('publishes each hit and then the corrected visit on separate topics for the
 
     // This last publish is a watermark for all earlier checks, including reload and the other board.
     await clickT20(page);
-    await expect.poll(() => broker.messages.length).toBe(5);
+    await expect.poll(() => legacyMessages().length).toBe(5);
     const hits = broker.messages.filter(packet => packet.topic === 'dartbrain/integration/wurf').map(packet => {
       expect(packet).toMatchObject({ qos: 0, retain: false, topic: 'dartbrain/integration/wurf' });
       return JSON.parse(packet.payload.toString());
@@ -78,7 +84,7 @@ test('publishes each hit and then the corrected visit on separate topics for the
     for (const hit of hits) {
       expect(hit).toMatchObject({ event_type: 'dart_hit', label: 'T20', points: 60, base: 20, mult: 3, source: 'manual' });
     }
-    const final = broker.messages[3];
+    const final = legacyMessages()[3];
     expect(final).toMatchObject({ qos: 0, retain: false, topic: 'dartbrain/integration/aufnahme' });
     expect(JSON.parse(final.payload.toString())).toMatchObject({
       event_type: 'visit_finalized', player_name: 'Alice', match_id: hits[0].match_id,
@@ -140,7 +146,7 @@ test('previews a rule and plays one visual cycle while the longer sound continue
     ['Sound', 'sound.wav', 'audio/wav', threeSecondWav()],
     ['GIF / Video', 'loop.gif', 'image/gif', gif],
   ] as const) {
-    await dialog.getByRole('checkbox', { name, exact: true }).check({ force: true });
+    await checkEffectOption(dialog.getByRole('checkbox', { name, exact: true }));
     await dialog.getByLabel('Quelle für ' + name, { exact: true }).selectOption('upload');
     const uploaded = page.waitForResponse(r => r.url().includes('/api/dartbrain/assets?') && r.request().method() === 'POST');
     await dialog.getByLabel(name + ' hochladen', { exact: true }).setInputFiles({ name: filename, mimeType, buffer });
@@ -152,8 +158,9 @@ test('previews a rule and plays one visual cycle while the longer sound continue
   await dialog.getByRole('button', { name: 'Vorschau', exact: true }).click();
   await expect(overlay).toHaveCount(0);
   await expect(inline).toBeVisible();
-  await expect(inline).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.effectAudioTest)).toEqual({ starts: 1, ends: 0 });
+  // The animation plays once; its last frame remains visible until the longer sound finishes.
+  await expect(inline).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.effectAudioTest.ends)).toBe(1);
 
   const saved = page.waitForResponse(r => r.url().endsWith('/api/dartbrain/effects') && r.request().method() === 'PUT');
@@ -161,11 +168,11 @@ test('previews a rule and plays one visual cycle while the longer sound continue
   expect((await saved).ok()).toBe(true);
   await page.keyboard.press('Escape');
   await page.reload();
-  await page.getByRole('button', { name: 'Ton aktivieren' }).click();
+  // The actual board gesture unlocks automatic sound; there is no separate activation switch.
   await expect(overlay).toHaveCount(0);
   await Promise.all([clickT20(page), expect(overlay).toBeVisible()]);
-  await expect(overlay).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.effectAudioTest)).toEqual({ starts: 1, ends: 0 });
+  await expect(overlay).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.effectAudioTest.ends)).toBe(1);
   await page.reload();
   await expect(page.getByTestId('visit-total')).toHaveText('60');
@@ -186,7 +193,7 @@ test('configures a GIF and sound for Bust and Checkout and plays each on a submi
     for (const [name, filename, mimeType, buffer] of [
       ['Sound', 'sound.wav', 'audio/wav', threeSecondWav()], ['GIF / Video', 'loop.gif', 'image/gif', gif],
     ] as const) {
-      await rule.getByRole('checkbox', { name, exact: true }).check({ force: true });
+      await checkEffectOption(rule.getByRole('checkbox', { name, exact: true }));
       await rule.getByLabel('Quelle für ' + name, { exact: true }).selectOption('upload');
       const uploaded = page.waitForResponse(r => r.url().includes('/api/dartbrain/assets?') && r.request().method() === 'POST');
       await rule.getByLabel(name + ' hochladen', { exact: true }).setInputFiles({ name: filename, mimeType, buffer });
@@ -268,7 +275,7 @@ test('previews Myinstants sounds, marks the imported result and keeps the local 
   const dialog = await openEffects(page);
   await dialog.getByRole('button', { name: 'Regel hinzufügen' }).click();
   await dialog.getByRole('button', { name: 'Miss', exact: true }).click();
-  await dialog.getByRole('checkbox', { name: 'Sound', exact: true }).check({ force: true });
+  await checkEffectOption(dialog.getByRole('checkbox', { name: 'Sound', exact: true }));
   await expect(dialog.getByLabel('Quelle für Sound', { exact: true })).toHaveValue('myinstants');
   const query = dialog.getByLabel('Suchbegriff', { exact: true });
   await expect(query).toHaveValue('dart');
@@ -347,7 +354,7 @@ test('searches Voicy, previews a clip and saves its source with the local sound'
   const dialog = await openEffects(page);
   await dialog.getByRole('button', { name: 'Regel hinzufügen' }).click();
   await dialog.getByRole('button', { name: 'Bull', exact: true }).click();
-  await dialog.getByRole('checkbox', { name: 'Sound', exact: true }).check({ force: true });
+  await checkEffectOption(dialog.getByRole('checkbox', { name: 'Sound', exact: true }));
   const selector = dialog.getByLabel('Quelle für Sound', { exact: true });
   await expect(selector).toHaveValue('myinstants');
   await selector.selectOption('voicy');
@@ -398,7 +405,7 @@ test('searches GIPHY, previews a result and stores only its identifier on a fiel
   const dialog = await openEffects(page);
   await dialog.getByRole('button', { name: 'Regel hinzufügen' }).click();
   await dialog.getByRole('button', { name: 'Bull', exact: true }).click();
-  await dialog.getByRole('checkbox', { name: 'GIF / Video', exact: true }).check({ force: true });
+  await checkEffectOption(dialog.getByRole('checkbox', { name: 'GIF / Video', exact: true }));
   await expect(dialog.getByLabel('Quelle für GIF / Video', { exact: true })).toHaveValue('giphy');
   await dialog.getByLabel('GIFs suchen', { exact: true }).fill('Bullseye');
   const thumbnail = dialog.getByRole('button', { name: 'Vorschau: Fixture bullseye' });
@@ -456,7 +463,7 @@ test('swipes through saved GIPHY GIFs, previews the visible GIF and plays random
   const picker = dialog.getByRole('group', { name: 'Dartfeld', exact: true });
   await picker.getByText('3×', { exact: true }).click();
   await picker.getByRole('button', { name: '20', exact: true }).click();
-  await dialog.getByRole('checkbox', { name: 'GIF / Video', exact: true }).check({ force: true });
+  await checkEffectOption(dialog.getByRole('checkbox', { name: 'GIF / Video', exact: true }));
   const query = dialog.getByLabel('GIFs suchen', { exact: true });
   for (const word of ['first', 'second']) {
     await query.fill(word);
@@ -486,7 +493,7 @@ test('swipes through saved GIPHY GIFs, previews the visible GIF and plays random
   const second = dots.getByRole('button', { name: 'GIF 2 von 2', exact: true });
   const gallery = reopened.locator('.effect-gif-viewport');
   await expect(first).toHaveAttribute('aria-current', 'page');
-  await gallery.scrollIntoViewIfNeeded();
+  await gallery.evaluate(element=>element.scrollIntoView({block:'center',inline:'nearest'}));
   if (process.env.E2E_CAPTURE_DASHBOARD) {
     await reopened.locator('.effect-rule').screenshot({ path: testInfo.outputPath('gif-gallery.png') });
   }
@@ -565,7 +572,7 @@ test('saves Double, Triple and multiple individual fields and confirms removal f
       await picker.getByText('3×', { exact: true }).click();
       await expect(selected).toHaveAttribute('aria-pressed', 'true');
     }
-    await dialog.getByRole('checkbox', { name: 'Sound', exact: true }).check({ force: true });
+    await checkEffectOption(dialog.getByRole('checkbox', { name: 'Sound', exact: true }));
     await dialog.getByLabel('Quelle für Sound', { exact: true }).selectOption('upload');
     await dialog.getByLabel('Sound hochladen', { exact: true }).setInputFiles({
       name: 'sound.wav', mimeType: 'audio/wav', buffer: threeSecondWav(),

@@ -1,5 +1,6 @@
 import { currentEffectAssetUrl } from '../shared/dartEffects';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { isAvatarId } from '../shared/avatarCatalog';
@@ -432,8 +433,9 @@ export function applyBackup(input: unknown, boardKey: string): BackupApplied {
           if (!previous) importedMatches += Number(add.run(p.id, m.matchId, m.finishedAt, JSON.stringify(m)).changes);
           else if (previous.completed === false && m.completed !== false)
             complete.run(m.finishedAt, JSON.stringify(m), p.id, m.matchId);
-          // Only fill a legacy gap when every recorded scalar agrees; conflicting or richer local results win.
-          else if (!previous.setResult && m.setResult && Object.entries(previous).every(([key, value]) => Reflect.get(m, key) === value))
+          // Compare recorded JSON values structurally: parsing creates new arrays for identical leg stats.
+          // Only fill the missing set result; conflicting or richer local results still win.
+          else if (!previous.setResult && m.setResult && Object.entries(previous).every(([key, value]) => isDeepStrictEqual(Reflect.get(m, key), value)))
             enrich.run(JSON.stringify(m.setResult), p.id, m.matchId);
         }
       }

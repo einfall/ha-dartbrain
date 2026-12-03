@@ -1,20 +1,16 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { clickT20, clickT19, clickD12, setSwitch, submitVisit, setupLocalMatch } from './appHelpers';
+import { clickT20, clickT19, clickD12, setSwitch, submitVisit, setupLocalMatch, prepareLocalProfiles } from './appHelpers';
+import { createOnlineLobby, joinOnlineLobby, addOnlinePlayer } from './onlineLobbyHelpers';
 
 async function autoFitMetrics(card: Locator, text: string) {
   return card.getByText(text, { exact: true }).evaluate((line) => {
     const host = line.parentElement;
     const playerCard = line.closest<HTMLElement>('[data-player]');
     if (!host || !playerCard) throw new Error('auto-fit score is outside a player card');
-    const footer = [...playerCard.querySelectorAll<HTMLElement>('*')]
-      .find((element) => element.children.length === 0
-        && /throwing|waiting|departed/.test(element.textContent ?? ''));
-    if (!footer) throw new Error('player card has no status footer');
 
     const lineRect = line.getBoundingClientRect();
     const hostRect = host.getBoundingClientRect();
     const cardRect = playerCard.getBoundingClientRect();
-    const footerRect = footer.getBoundingClientRect();
     return {
       fontSize: Number.parseFloat(getComputedStyle(line).fontSize),
       lineInsideHost: lineRect.left >= hostRect.left - 1
@@ -24,9 +20,16 @@ async function autoFitMetrics(card: Locator, text: string) {
       centerDelta: Math.abs(
         (lineRect.top + lineRect.height / 2) - (hostRect.top + hostRect.height / 2),
       ),
-      footerBottomGap: cardRect.bottom - footerRect.bottom,
+      scoreBottomGap: cardRect.bottom - hostRect.bottom,
     };
   });
+}
+
+async function openLayoutSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  await dialog.getByRole('tab', { name: 'Darstellung', exact: true }).click();
+  return dialog;
 }
 
 async function resizeGridItemVertically(page: Page, id: string, deltaY: number) {
@@ -84,22 +87,14 @@ async function scorePlayerBoxes(score: Locator, players: Locator) {
 
 test.describe('N-players matches', () => {
   test('3-player local match with Count-Up mode', async ({ page }) => {
-    await page.goto('/');
-    await page.click('text=Spielen');
+    await prepareLocalProfiles(page, ['Alice', 'Bob', 'Carol']);
 
     // Switch to Count-Up
     const selector = page.getByLabel('Game');
     await selector.selectOption('count-up');
 
-    // Add 3 players
-    for (const name of ['Alice', 'Bob', 'Carol']) {
-      await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-      await page.click('button:has-text("Add")');
-      await expect(page.locator(`text=${name}`)).toBeVisible();
-    }
-
     // Start match
-    await page.click('text=Start Match');
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     // All 3 players should have cards
@@ -108,56 +103,55 @@ test.describe('N-players matches', () => {
     await expect(page.locator('[data-player="Carol"]')).toBeVisible();
 
     // Alice is up first
-    await expect(page.locator('[data-player="Alice"]').locator('text=▶ throwing')).toBeVisible();
+    await expect(page.locator('[data-player="Alice"]')).toHaveAttribute('aria-current', 'true');
     await clickT20(page);
     await submitVisit(page);
 
     // Bob is up second
-    await expect(page.locator('[data-player="Bob"]').locator('text=▶ throwing')).toBeVisible();
+    await expect(page.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
     await clickT20(page);
     await submitVisit(page);
 
     // Carol is up third
-    await expect(page.locator('[data-player="Carol"]').locator('text=▶ throwing')).toBeVisible();
+    await expect(page.locator('[data-player="Carol"]')).toHaveAttribute('aria-current', 'true');
     await clickT20(page);
     await submitVisit(page);
 
     // Back to Alice
-    await expect(page.locator('[data-player="Alice"]').locator('text=▶ throwing')).toBeVisible();
+    await expect(page.locator('[data-player="Alice"]')).toHaveAttribute('aria-current', 'true');
   });
 
-  test('5-player local x01 match, panel component included', async ({ page }) => {
+  test('5-player local x01 match keeps independent scores and profile statistics', async ({ page }) => {
     // x01 is the default mode and declares no cap of its own, so a plain local lobby already takes
     // the deployment's five. This is the shape a person actually plays; count-up above is dev-only.
-    await page.goto('/');
-    await page.click('text=Spielen');
-
     const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
-    for (const name of names) {
-      await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-      await page.click('button:has-text("Add")');
-      await expect(page.getByText(name, { exact: true })).toBeVisible();
-    }
-    await expect(page.getByText('Full — 5 max', { exact: true })).toBeVisible();
+    await prepareLocalProfiles(page, names);
+    await expect(page.getByText('5/5', { exact: true })).toBeVisible();
+    await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
 
-    await page.click('text=Start Match');
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     await page.waitForURL('**/match/**');
 
-    // A score card each, and — from x01's own panel file — a statistics card each beside them. That
-    // second count is the one worth having: the component derives its cards from the panel rows
-    // rather than from a player count it was told, and this is where that is actually exercised.
+    // Each selected profile has its own score card and opens the same live statistics.
     for (const name of names) await expect(page.locator(`[data-player="${name}"]`)).toBeVisible();
-    await expect(page.getByText('3-dart average', { exact: true })).toHaveCount(5);
+    await expect(page.getByRole('button', { name: /^Statistik von / })).toHaveCount(5);
+    await expect(page.locator('[data-grid-item="mode-panel"]')).toHaveCount(0);
 
     // Five independent countdowns: a visit comes off the thrower's score and nobody else's.
-    await expect(page.locator('[data-player="Alice"]').locator('text=▶ throwing')).toBeVisible();
+    await expect(page.locator('[data-player="Alice"]')).toHaveAttribute('aria-current', 'true');
     await clickT20(page);
     await submitVisit(page);
 
     await expect(page.locator('[data-player="Alice"]')).toContainText('441');
     await expect(page.locator('[data-player="Bob"]')).toContainText('501');
     await expect(page.locator('[data-player="Eve"]')).toContainText('501');
-    await expect(page.locator('[data-player="Bob"]').locator('text=▶ throwing')).toBeVisible();
+    await expect(page.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
+    await page.getByRole('button', { name: 'Statistik von Alice', exact: true }).click();
+    const statistics = page.getByRole('dialog', { name: 'Spielerstatistik', exact: true });
+    await expect(statistics.getByTestId('live-profile-remaining')).toHaveText('441');
+    await expect(statistics.getByTestId('live-profile-average')).toHaveText('60,0');
+    await expect(statistics.getByTestId('live-profile-darts')).toHaveText('3');
+    await statistics.getByRole('button', { name: 'Schließen', exact: true }).click();
   });
 
   test('a crowded roster keeps every card\'s contents inside it, on a screen that scales', async ({ page }) => {
@@ -193,7 +187,7 @@ test.describe('N-players matches', () => {
     expect(await spilling(), 'verdict cards on the summary').toEqual([]);
   });
 
-  test('mode-provided score text refits in both directions and leaves the status footer pinned', async ({ page }) => {
+  test('mode-provided score text refits in both directions and fills the remaining card height', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await setupLocalMatch(page, ['Alice'], 301);
 
@@ -201,12 +195,11 @@ test.describe('N-players matches', () => {
     await expect.poll(async () => (await autoFitMetrics(alice, '301')).lineInsideHost).toBe(true);
     const compactScore = await autoFitMetrics(alice, '301');
     expect(compactScore.centerDelta).toBeLessThan(2);
-    expect(compactScore.footerBottomGap).toBeLessThan(20);
+    expect(compactScore.scoreBottomGap).toBeLessThan(20);
 
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await setSwitch(page.getByRole('menu', { name: 'Settings' })
-      .getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await page.keyboard.press('Escape');
+    const layout = await openLayoutSettings(page);
+    await setSwitch(layout.getByRole('switch', { name: 'Edit Match Layout' }), true);
+    await layout.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
     await resizeGridItemVertically(page, 'scores', 160);
     await expect.poll(async () => (await autoFitMetrics(alice, '301')).fontSize)
       .toBeGreaterThan(compactScore.fontSize);
@@ -221,11 +214,12 @@ test.describe('N-players matches', () => {
     const expandedBust = await autoFitMetrics(alice, 'Bust!');
     expect(expandedBust.lineInsideHost).toBe(true);
     expect(expandedBust.centerDelta).toBeLessThan(2);
-    expect(expandedBust.footerBottomGap).toBeLessThan(20);
+    expect(expandedBust.scoreBottomGap).toBeLessThan(20);
 
     const expandedBoxHeight = (await page.locator('[data-grid-item="scores"]').boundingBox())!.height;
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('menu', { name: 'Settings' }).getByText('Reset layout', { exact: true }).click();
+    await openLayoutSettings(page);
+    await layout.getByRole('button', { name: 'Reset layout', exact: true }).click();
+    await layout.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
     await expect.poll(async () => (await page.locator('[data-grid-item="scores"]').boundingBox())!.height)
       .toBeLessThan(expandedBoxHeight);
     await expect.poll(async () => (await autoFitMetrics(alice, 'Bust!')).fontSize)
@@ -233,27 +227,20 @@ test.describe('N-players matches', () => {
     const compactBust = await autoFitMetrics(alice, 'Bust!');
     expect(compactBust.lineInsideHost).toBe(true);
     expect(compactBust.centerDelta).toBeLessThan(2);
-    expect(compactBust.footerBottomGap).toBeLessThan(20);
+    expect(compactBust.scoreBottomGap).toBeLessThan(20);
   });
 
   test('5-player local Whac-A-Mole, played through to the finale', async ({ page }) => {
     // Whac-A-Mole counts turns rather than rounds, so five players share a run of twenty rather
     // than stretching one over five times the darts. Twenty is the shortest run on offer: four
     // turns each, and short enough to play out here.
-    await page.goto('/');
-    await page.click('text=Spielen');
+    const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
+    await prepareLocalProfiles(page, names);
     await page.getByLabel('Game').selectOption('whac-a-mole');
     // Exact, or it also matches "Dig time (turns)".
     await page.getByLabel('Turns', { exact: true }).selectOption('20');
 
-    const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
-    for (const name of names) {
-      await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-      await page.click('button:has-text("Add")');
-      await expect(page.getByText(name, { exact: true })).toBeVisible();
-    }
-
-    await page.click('text=Start Match');
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     // The mode's own HUD: a row per player, and a turn counter that counts turns.
@@ -294,14 +281,9 @@ test.describe('N-players matches', () => {
 
   test('Whac-A-Mole responds to card width and height while keeping content reachable', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
-    await page.goto('/');
-    await page.click('text=Spielen');
+    await prepareLocalProfiles(page, ['Alice', 'Bob']);
     await page.getByLabel('Game').selectOption('whac-a-mole');
-    for (const name of ['Alice', 'Bob']) {
-      await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
-      await page.click('button:has-text("Add")');
-    }
-    await page.click('text=Start Match');
+    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     const bonus = page.locator('[data-visit-slot]').last();
@@ -331,10 +313,9 @@ test.describe('N-players matches', () => {
     const secondPlayer = (await playerRows[1].boundingBox())!;
     expect(firstPlayer.y + firstPlayer.height).toBeLessThanOrEqual(secondPlayer.y);
 
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await setSwitch(page.getByRole('menu', { name: 'Settings' })
-      .getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await page.keyboard.press('Escape');
+    const layout = await openLayoutSettings(page);
+    await setSwitch(layout.getByRole('switch', { name: 'Edit Match Layout' }), true);
+    await layout.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
 
     await resizeGridItemToWidth(page, 'mode-panel', 4, async () => {
       await expect(panel).toHaveAttribute('data-grid-width', '4');
@@ -425,15 +406,12 @@ test.describe('N-players matches', () => {
     const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext()));
     const [host, second, third] = await Promise.all(contexts.map((ctx) => ctx.newPage()));
 
-    await host.goto('/');
-    await host.getByRole('button', { name: 'Online Match', exact: true }).click();
+    const { inviteCode: code } = await createOnlineLobby(host);
     await host.getByLabel('Game').selectOption('count-up');
-    await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await host.click('button:has-text("Add")');
+    await addOnlinePlayer(host, 'Alice');
 
-    const code = (await host.locator('code').textContent())!.trim();
     for (const [page, name] of [[second, 'Bob'], [third, 'Carol']] as const) {
-      await page.goto(`/lobby/join/${code}`);
+      await joinOnlineLobby(page, code);
       await page.getByRole('textbox', { name: 'New player', exact: true }).fill(name);
       await page.click('button:has-text("Add")');
       await expect(page.getByText(name, { exact: true })).toBeVisible();
@@ -461,25 +439,18 @@ test.describe('N-players matches', () => {
     const guest = await ctx2.newPage();
 
     // Host creates online match
-    await host.goto('/');
-    await host.getByRole('button', { name: 'Online Match', exact: true }).click();
+    const { inviteCode: code } = await createOnlineLobby(host);
 
     // Switch to Count-Up
     const selector = host.getByLabel('Game');
     await selector.selectOption('count-up');
 
     // Host adds Alice and Carol
-    await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await host.click('button:has-text("Add")');
-    await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Carol');
-    await host.click('button:has-text("Add")');
-
-    // Get invite code
-    const code = (await host.locator('code').textContent())?.trim();
-    expect(code).toBeTruthy();
+    await addOnlinePlayer(host, 'Alice');
+    await addOnlinePlayer(host, 'Carol');
 
     // Guest joins
-    await guest.goto(`/lobby/join/${code}`);
+    await joinOnlineLobby(guest, code);
     await guest.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
     await guest.click('button:has-text("Add")');
 

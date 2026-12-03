@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import {openCameraMenu} from './cameraMenuHelpers';
 
 // Copying things onto the clipboard: the invite code a player sends an opponent, and the address a
 // phone is pointed at to become a camera.
@@ -7,10 +8,10 @@ import { test, expect, type Page } from '@playwright/test';
 // is shared and is neither of those things — `components/CopyableText.tsx`, and in particular the
 // route it takes when there is no clipboard api at all.
 
-/** Open the top bar's device panel and start pairing. */
+/** Device pairing lives in the camera menu rather than in a second header shortcut. */
 async function openPairingDialog(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Kameras' }).first().click();
-  await page.getByRole('button', { name: 'Pair scoring device' }).click();
+  const menu=await openCameraMenu(page);
+  await menu.getByRole('button', { name: 'Gerät verbinden', exact:true }).click();
   await expect(page.getByRole('img', { name: 'Pairing code, as a QR code' })).toBeVisible();
 }
 
@@ -64,8 +65,18 @@ test.describe('copying the invite code', () => {
   test('the code and the share link both copy, and both say so', async ({ browser }) => {
     const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
     const host = await context.newPage();
-    await host.goto('/');
-    await host.getByRole('button', { name: 'Online Match', exact: true }).click();
+    // Home now focuses on local play. Keep testing the retained invitation component through the
+    // guarded development transport, without depending on the removed online navigation card.
+    await host.goto('/?e2e=1');
+    await expect.poll(()=>host.evaluate(()=>Boolean((window as unknown as {
+      __ws?: {sessionId():string|null};
+    }).__ws?.sessionId()))).toBe(true);
+    await host.evaluate(()=>(window as unknown as {__ws:{send(message:object):void}}).__ws.send({
+      type:'create_lobby',acceptsJoins:true,
+    }));
+    await expect.poll(()=>host.evaluate(()=>JSON.parse(sessionStorage.getItem('dartbrain_reconnect')??'{}').lobbyId)).toBeTruthy();
+    const lobbyId=await host.evaluate(()=>JSON.parse(sessionStorage.getItem('dartbrain_reconnect')!).lobbyId as string);
+    await host.goto('/lobby/'+lobbyId);
 
     const code = (await host.locator('text=Invite Code').locator('..').locator('code').textContent())!.trim();
     expect(code).toMatch(/^[A-Z0-9]{4,8}$/);

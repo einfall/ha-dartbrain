@@ -1,3 +1,5 @@
+import {openCameraMenu,openCameraDevice,closeCameraMenu} from './cameraMenuHelpers';
+import {createOnlineLobby,joinOnlineLobby,addOnlinePlayer} from './onlineLobbyHelpers';
 // Live board video end to end: a real camera, a real H.264 encoder, a real peer connection, and a
 // real decoder painting the production match board on two frontends at once.
 //
@@ -20,7 +22,7 @@ import { invertMatrix3x3, transformPoint } from '../../src/shared/vision/homogra
 import { undistortNormalizedPoint } from '../../src/shared/vision/lensDistortion';
 import type { BoardGeometry } from '../../src/shared/vision/feedGeometry';
 import { DEFAULT_BOARD_THRESHOLD } from '../../src/shared/vision/constants';
-import { clickT20, closeScorerSettings, pairingCode, renameScorerDevice, scoringDeviceControls, setSwitch, skipOnboarding, startScorerCamera, submitVisit } from './appHelpers';
+import { clickT20, closeScorerSettings, pairingCode, prepareLocalProfiles, renameScorerDevice, scoringDeviceControls, setSwitch, skipOnboarding, startScorerCamera, submitVisit } from './appHelpers';
 
 // `empty` first, so that is what the camera opens on: the first key is the initial scene, and a
 // feed that starts by showing a board nobody has thrown at is the honest starting state.
@@ -43,16 +45,16 @@ async function openScorer(browser: Browser) {
 
 /** Pair this phone to that frontend and nominate it as the board camera. */
 async function pairAndNominate(player: Page, scorer: Page, name: string) {
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
-  await player.getByRole('button', { name: 'Pair scoring device' }).click();
+  await (await openCameraMenu(player)).getByRole('button', {name:'Gerät verbinden',exact:true}).click();
   const code = (await pairingCode(player).textContent())!.trim();
 
   await scorer.getByPlaceholder('CODE').fill(code);
   await scorer.getByRole('button', { name: 'Pair' }).click();
   await renameScorerDevice(scorer, name);
 
-  await setSwitch(scoringDeviceControls(player, name).getByRole('switch', { name: 'Board camera' }), true);
-  await player.getByRole('button', { name: 'Kameras' }).first().click();
+  await openCameraDevice(player,name);
+  await setSwitch(scoringDeviceControls(player, name).getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' }), true);
+  await closeCameraMenu(player);
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -204,17 +206,17 @@ function distance(a: number[], b: number[]): number {
 async function onlineMatch(browser: Browser, guestDiagnostics = true) {
   const alice = await browser.newContext();
   const host = await alice.newPage();
-  await host.goto('/?e2e=1');
-  await host.getByRole('button', { name: 'Online Match', exact: true }).click();
-  await host.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-  await host.click('button:has-text("Add")');
-  const code = (await host.locator('text=Invite Code').locator('..').locator('code').textContent())!;
+  // These transport assertions keep one visit open until they explicitly hand the board over.
+  await alice.addInitScript(()=>localStorage.setItem('dartbrain.play.advance','off'));
+  const {inviteCode:code}=await createOnlineLobby(host);
+  await addOnlinePlayer(host,'Alice');
 
   const bob = await browser.newContext();
   const guest = await bob.newPage();
-  await guest.goto(`/lobby/join/${code.trim()}${guestDiagnostics ? '?e2e=1' : ''}`);
-  await guest.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-  await guest.click('button:has-text("Add")');
+  await bob.addInitScript(()=>localStorage.setItem('dartbrain.play.advance','off'));
+  if(guestDiagnostics)await guest.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+  await joinOnlineLobby(guest,code);
+  await addOnlinePlayer(guest,'Bob');
   await expect(host.locator('text=Bob')).toBeVisible({ timeout: 5000 });
 
   return { alice, bob, host, guest };
@@ -261,6 +263,28 @@ test.describe('board video', () => {
     await expect(watching.page.getByTestId('live-board-feed')).toBeVisible();
     await expect(host.getByTestId('live-board-feed')).toHaveCount(0);
     await expect(host.getByTestId('dartboard')).toBeVisible();
+    await expect(guest.getByTestId('selected-camera-name')).toHaveText('Livebild · Alice');
+    await expect(guest.getByTestId('board-camera-fps')).toHaveText(/FPS$/);
+    await expect(guest.getByTestId('board-camera-rate')).toHaveText(/^\d+,\d{2} MB\/s$/);
+
+    // Choosing graphics is explicit. Already accepted public video can be selected again without
+    // asking for consent again or turning the other player's camera into an own managed device.
+    await guest.getByRole('button',{name:'Ansicht wählen',exact:true}).click();
+    await guest.getByRole('menuitem',{name:'Grafik',exact:true}).click();
+    await expect(guest.getByTestId('live-board-feed')).toHaveCount(0);
+    await expect(guest.getByTestId('board-camera-metrics')).toHaveCount(0);
+    await expect(guest.getByTestId('selected-camera-name')).toHaveText('Grafische Scheibe');
+    await guest.getByRole('button',{name:'Ansicht wählen',exact:true}).click();
+    await guest.getByRole('menuitem',{name:'Livebild im Spiel',exact:true}).click();
+    await expect(guest.getByTestId('live-board-feed')).toBeVisible();
+    await expect(guest.getByTestId('selected-camera-name')).toHaveText('Livebild · Alice');
+    await expect(guest.getByRole('dialog',{name:'Live board video',exact:true})).toHaveCount(0);
+    const guestCameras=await openCameraMenu(guest);
+    await expect(guestCameras.getByRole('tab',{name:'Alice board',exact:true})).toHaveCount(0);
+    await expect(guestCameras.getByRole('group',{name:'Scoring device: Alice board',exact:true})).toHaveCount(0);
+    await expect(guestCameras.getByRole('button',{name:'Kamera beenden',exact:true})).toHaveCount(0);
+    await closeCameraMenu(guest);
+    await expect(guest.getByTestId('live-board-feed')).toBeVisible();
     // The middle board column may have spare vertical room at both breakpoints. That outer space is
     // useful for the visit controls; it must not stretch the board/video surface that sits in it.
     for (const width of [1100, 1400]) {
@@ -338,7 +362,7 @@ test.describe('board video', () => {
     // screens because no Bob camera exists; the virtual board is immediately visible underneath.
     const framesBeforeTurn = (await published(scorer.page)).frames;
     const spectatorDecodedBeforeTurn = await decodedFrames(watching.page);
-    await host.getByRole('button', { name: 'Submit Visit' }).click();
+    await submitVisit(host);
     await expect(guest.getByTestId('live-board-feed')).toHaveCount(0);
     await expect(watching.page.getByTestId('live-board-feed')).toHaveCount(0);
     await expect(guest.getByTestId('dartboard')).toBeVisible();
@@ -348,7 +372,7 @@ test.describe('board video', () => {
       .toBeGreaterThan(spectatorDecodedBeforeTurn);
 
     // Alice becomes current again and the already-running feed is revealed without a restart.
-    await guest.getByRole('button', { name: 'Submit Visit' }).click();
+    await submitVisit(guest);
     await expect(guest.getByTestId('live-board-feed')).toBeVisible();
     await expect(watching.page.getByTestId('live-board-feed')).toBeVisible();
     expect((await published(scorer.page)).frames).toBeGreaterThan(framesBeforeTurn);
@@ -357,13 +381,13 @@ test.describe('board video', () => {
     // the ownership edge, stops the scorer's otherwise orphaned encoder, and uncovers the fallback.
     // Switching the nominated device off is how "no board camera" is said now: there is no control
     // of its own for it, because there is nothing left to select once every switch is off.
-    await host.getByRole('button', { name: /Kameras/ }).first().click();
-    await setSwitch(scoringDeviceControls(host, 'Alice board').getByRole('switch', { name: 'Board camera' }), false);
+    await openCameraDevice(host,'Alice board');
+    await setSwitch(scoringDeviceControls(host, 'Alice board').getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' }), false);
     await expect.poll(() => published(scorer.page), { timeout: 10_000 }).toBeNull();
     await expect(guest.getByTestId('live-board-feed')).toHaveCount(0);
     await expect(watching.page.getByTestId('live-board-feed')).toHaveCount(0);
 
-    await setSwitch(scoringDeviceControls(host, 'Alice board').getByRole('switch', { name: 'Board camera' }), true);
+    await setSwitch(scoringDeviceControls(host, 'Alice board').getByRole('switch', { name: 'Live-Boardkamera für Mitspieler' }), true);
     await declineOffer(guest);
     await acceptOffer(watching.page);
     await guest.getByRole('button', { name: 'Play live video from Alice' }).click();
@@ -371,7 +395,7 @@ test.describe('board video', () => {
       .toBeGreaterThan(0);
     expect((await sourceOffer(scorer.page)).feedId).not.toBe(firstFeedId);
     await expect(guest.getByTestId('live-board-feed')).toBeVisible();
-    await setSwitch(host.getByRole('switch', { name: 'Share media' }), false);
+    await setSwitch(host.getByRole('switch', { name: 'Kamerabilder im Spiel teilen' }), false);
     await expect.poll(() => published(scorer.page), { timeout: 10_000 }).toBeNull();
     await expect(guest.getByTestId('live-board-feed')).toHaveCount(0);
     await expect(guest.getByTestId('dartboard')).toBeVisible();
@@ -488,7 +512,7 @@ test.describe('board video', () => {
 
     const aliceFrames = (await published(aliceScorer.page)).frames;
     const bobFrames = (await published(bobScorer.page)).frames;
-    await host.getByRole('button', { name: 'Submit Visit' }).click();
+    await submitVisit(host);
 
     // Bob's turn selects the other already-decoding feed everywhere it should. Neither publisher
     // restarts or pauses merely because its picture is currently hidden.
@@ -548,7 +572,7 @@ test.describe('board video', () => {
     // Now the darts are *scored*. Alice's frontend asks for each one's photograph and, at the same
     // moment and the same square, tells the camera to go and look at it.
     await scan(scorer.page);
-    await expect(host.getByText('Visit: 140')).toBeVisible({ timeout: 20_000 });
+    await expect(host.getByTestId('visit-total')).toHaveText('140',{ timeout: 20_000 });
 
     // A quarter of the board instead of all of it — on the *opponent's* screen, who never sent a
     // command and is watching the shot Alice called.
@@ -811,6 +835,7 @@ test.describe('board video', () => {
     expect((await placePoint(guest, 0.5, 0.5))!.css).toBe('none');
 
     await guest.getByRole('button', { name: 'Settings' }).click();
+    await guest.getByRole('dialog',{name:'Einstellungen',exact:true}).getByRole('tab',{name:'Darstellung',exact:true}).click();
     await setSwitch(guest.getByRole('switch', { name: 'Straighten board video' }), true);
     await guest.keyboard.press('Escape');
 
@@ -960,19 +985,15 @@ test.describe('board video', () => {
   test('a local match offers one shared board feed only to spectators', async ({ browser }) => {
     const local = await browser.newContext();
     const player = await local.newPage();
-    await player.goto('/?e2e=1');
-    await player.click('text=Spielen');
-    await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Alice');
-    await player.click('button:has-text("Add")');
-    await player.getByRole('textbox', { name: 'New player', exact: true }).fill('Bob');
-    await player.click('button:has-text("Add")');
+    await player.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
+    await prepareLocalProfiles(player,['Alice','Bob']);
 
     const scorer = await openScorer(browser);
     await pairAndNominate(player, scorer.page, 'Local board');
     await startScorerCamera(scorer.page);
     expect(await published(scorer.page)).toBeNull();
 
-    await player.click('text=Start Match');
+    await player.getByRole('button',{name:'Spiel starten',exact:true}).click();
     await player.waitForURL('**/match/**');
     const matchId = player.url().split('/match/')[1].split('?')[0];
 

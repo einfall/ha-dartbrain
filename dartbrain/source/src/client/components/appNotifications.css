@@ -1,5 +1,7 @@
 .app-notifications {
   position: fixed;
+  /* Status text must not intercept camera/dialog controls beneath the floating layer. */
+  pointer-events: none;
   z-index: 11000;
   top: calc(env(safe-area-inset-top, 0px) + 60px);
   right: max(0.5rem, env(safe-area-inset-right, 0px));
@@ -9,3 +11,5 @@
   overscroll-behavior: contain;
 }
 .app-notifications .mantine-Notification-root { flex-shrink: 0; }
+
+.app-notifications .mantine-Notification-closeButton { pointer-events: auto; }
