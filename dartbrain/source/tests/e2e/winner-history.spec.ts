@@ -6,10 +6,19 @@ import { installFakeCamera, showScene } from './fakeCamera';
 import { readFileSync } from 'node:fs';
 const avatars: {id:string;url:string}[] = JSON.parse(readFileSync(new URL('../../src/shared/assets/netflix_avatars.json', import.meta.url), 'utf8')).slice(0, 2).map((avatar:{id:number;url:string})=>({...avatar,id:String(avatar.id)}));
 
-for (const viewport of [{ width: 1024, height: 600 }, { width: 390, height: 640 }]) {
-  test(`winner tabs select each player's round and keep actions visible at ${viewport.width}px`, async ({ page }, info) => {
+for (const viewport of [
+  { width: 768, height: 1024, scheme: 'light', theme: 'studio' },
+  { width: 393, height: 852, scheme: 'light', theme: 'studio' },
+  { width: 768, height: 1024, scheme: 'dark', theme: 'classic' },
+  { width: 393, height: 852, scheme: 'dark', theme: 'classic' },
+] as const) {
+  test(`winner tabs select each player's round and keep themed actions visible at ${viewport.width}px (${viewport.scheme})`, async ({ page }, info) => {
     await page.setViewportSize(viewport);
-    await page.addInitScript(() => { localStorage.setItem('dartbrain.play.advance', 'off'); localStorage.setItem('dartbrain.play.effects', 'off'); });
+    await page.addInitScript(({ scheme, theme }) => {
+      localStorage.setItem('dartbrain.play.advance', 'off'); localStorage.setItem('dartbrain.play.effects', 'off');
+      localStorage.setItem('dartbrain_frontend_color_scheme_v1', scheme);
+      localStorage.setItem('dartbrain_frontend_color_scheme_v1_theme', theme);
+    }, viewport);
     for (const [name, avatar] of [['Ben', avatars[0]], ['Jan', avatars[1]]] as const) {
       await page.route(avatar.url, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="teal"/></svg>' }));
       await page.request.post('/api/dartbrain/profiles', { data: { name, avatarId: avatar.id } });
@@ -22,6 +31,25 @@ for (const viewport of [{ width: 1024, height: 600 }, { width: 390, height: 640 
     await clickT20(page); await clickT19(page); await clickD12(page);
     const dialog = page.getByRole('dialog', { name: '🏆 Ben ist der Gewinner!', exact: true });
     await expect(dialog).toBeVisible();
+    const winner = dialog.getByTestId('checkout-round-winner');
+    await expect(winner).toContainText('Ben ist der Gewinner!');
+    await expect(winner).toContainText('Matchsieg · Runde 1');
+    await expect(winner.locator('.profile-avatar img')).toBeVisible();
+    await expect(winner.locator('svg')).toHaveCount(1);
+    const colours = await dialog.evaluate(element => {
+      const token = (name: string) => {
+        const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        const hex = /^#([a-f0-9]{6})$/i.exec(value)![1];
+        return `rgb(${[0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16)).join(', ')})`;
+      };
+      return {
+        header: getComputedStyle(element.querySelector('.checkout-round__header')!).backgroundColor,
+        expectedHeader: token('--dartbrain-surface-header'),
+        name: getComputedStyle(element.querySelector('.checkout-round__winner-name')!).color,
+        expectedName: token('--dartbrain-accent'),
+      };
+    });
+    expect(colours.header).toBe(colours.expectedHeader); expect(colours.name).toBe(colours.expectedName);
     await expect(dialog.getByRole('img', { name: 'Trefferverteilung nach Zahl' })).toHaveCount(0);
     const ben = dialog.getByRole('tab', { name: 'Ben 🏆 0 Restpunkte' });
     const jan = dialog.getByRole('tab', { name: 'Jan 267 Restpunkte' });

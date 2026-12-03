@@ -136,3 +136,59 @@ for (const mode of ['apple-flag', 'display-mode'] as const) {
     await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
   });
 }
+
+for (const mode of ['apple-flag', 'display-mode'] as const) {
+  test(`avoids native exit chrome when a standalone web app offers native fullscreen (${mode})`, async ({ page }) => {
+    await page.addInitScript(standaloneMode => {
+      if (standaloneMode === 'apple-flag') Object.defineProperty(navigator, 'standalone', { value: true });
+      else {
+        const original = window.matchMedia.bind(window);
+        window.matchMedia = query => {
+          const result = original(query);
+          if (query === '(display-mode: standalone)') Object.defineProperty(result, 'matches', { value: true });
+          return result;
+        };
+      }
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true });
+      Element.prototype.requestFullscreen = () => { throw new Error('Already standalone: native fullscreen would add browser exit chrome'); };
+    }, mode);
+    await page.goto('/');
+    const toggle = page.getByTestId('fullscreen');
+    await expect(toggle).toHaveAttribute('aria-label', 'Spielansicht vergrößern');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'inline');
+    await expect(page.getByRole('dialog', { name: 'Ohne Safari-Adressleiste' })).not.toBeVisible();
+    await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
+  });
+}
+
+test('can leave an existing native fullscreen session in a standalone app', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+    let active = true;
+    Object.defineProperty(document, 'fullscreenElement', { get: () => active ? document.documentElement : null });
+    document.exitFullscreen = () => { active = false; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); };
+    Element.prototype.requestFullscreen = () => { throw new Error('Must not reenter native mode'); };
+  });
+  await page.goto('/');
+  const toggle = page.getByTestId('fullscreen');
+  await expect(toggle).toHaveAttribute('aria-label', 'Leave full screen');
+  await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
+  await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'inline');
+});
+
+test('retains the native fullscreen route inside an installed parent application frame', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+    let full: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', { get: () => full });
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true });
+    Element.prototype.requestFullscreen = function () { full = this; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); };
+    document.exitFullscreen = () => { full = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); };
+  });
+  await page.route('**/standalone-host', route => route.fulfill({ contentType: 'text/html', body: '<iframe src="/" allow="fullscreen" allowfullscreen style="width:100%;height:800px"></iframe>' }));
+  await page.goto('/standalone-host');
+  const toggle = page.frameLocator('iframe').getByTestId('fullscreen');
+  await expect(toggle).toHaveAttribute('aria-label', 'Full screen');
+  await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'native');
+});

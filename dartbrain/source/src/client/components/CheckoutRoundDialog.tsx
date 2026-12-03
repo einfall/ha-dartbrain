@@ -1,4 +1,4 @@
-import { Button, Group, Modal, Stack, Table, Tabs, Text } from '@mantine/core';
+import { Button, Group, Modal, Stack, Table, Tabs, Text, VisuallyHidden } from '@mantine/core';
 import { useState } from 'react';
 import type { MatchState, PendingCheckout } from '../../shared/types';
 import { recordDartHit, type HitStats } from '../../shared/profileHitStats';
@@ -25,8 +25,23 @@ export function CheckoutRoundDialog({ match, checkout, pending, onNext, onEnd, o
       recordDartHit(dart, stats.hits, stats.positions);
     }
   }
-  return <Modal opened centered size="xl" title={`🏆 ${winner?.name ?? 'Der Spieler'} ist der Gewinner!`}
-    classNames={{ content: 'checkout-round', header: 'checkout-round__header', body: 'checkout-round__body' }}
+  const winnerName = winner?.name ?? 'Der Spieler';
+  return <Modal opened centered size="xl"
+    title={<><VisuallyHidden>🏆 {winnerName} ist der Gewinner!</VisuallyHidden><span aria-hidden="true" className="checkout-round__winner" data-testid="checkout-round-winner">
+      <span className="checkout-round__winner-avatar">
+        <ProfileAvatar avatarId={winner?.avatarId} name={winnerName} size={56} />
+        <span className="checkout-round__trophy" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7-3h6v3" />
+          </svg>
+        </span>
+      </span>
+      <span className="checkout-round__winner-copy">
+        <span className="checkout-round__winner-label">{checkout.matchFinished ? 'Matchsieg' : 'Rundensieg'} · Runde {checkout.leg}</span>
+        <span className="checkout-round__winner-name">{winnerName} ist der Gewinner!</span>
+      </span>
+    </span></>}
+    classNames={{ content: 'checkout-round', header: 'checkout-round__header', title: 'checkout-round__title', body: 'checkout-round__body' }}
     yOffset="clamp(.5rem, 3dvh, 1.5rem)"
     onClose={onReview} closeOnClickOutside={false} closeOnEscape={!pending} withCloseButton={!pending}>
     <Tabs value={selected} onChange={playerId => { if (playerId) setSelection({ key: checkout.key, playerId }); }}
@@ -42,7 +57,7 @@ export function CheckoutRoundDialog({ match, checkout, pending, onNext, onEnd, o
       </Tabs.List>
       <Tabs.Panel key={selected} value={selected} className="checkout-round__scroll" tabIndex={0}>
         <Stack component="section" aria-label={'Rundenstatistik von ' + player?.name}>
-          <Text size="sm" c="dimmed">Runde {checkout.leg}{checkout.matchFinished ? ' · Die Partie ist entschieden.' : ' · Weiter startet die nächste Runde.'}</Text>
+          <Text size="sm" c="dimmed"><VisuallyHidden>Runde {checkout.leg}. </VisuallyHidden>{checkout.matchFinished ? 'Die Partie ist entschieden.' : 'Weiter startet die nächste Runde.'}</Text>
           <ProfileHeatmap positions={stats.positions} />
           <Table aria-label={'Getroffene Felder von ' + player?.name}>
             <Table.Thead><Table.Tr><Table.Th>Feld</Table.Th><Table.Th>Treffer</Table.Th></Table.Tr></Table.Thead>

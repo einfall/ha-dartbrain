@@ -4,6 +4,9 @@ import { isStandaloneWebApp, nativeFullscreen } from '../lib/fullscreen';
 
 const FALLBACK_DESCRIPTION = 'Browserleisten können sichtbar bleiben.';
 
+// An installed parent such as Home Assistant can still contain a smaller DartBrain frame.
+const isStandaloneGame = () => window.top === window && isStandaloneWebApp(window);
+
 export function FullscreenButton() {
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
@@ -12,9 +15,10 @@ export function FullscreenButton() {
   const pendingEnter = useRef(false);
   const operation = useRef(0);
   const native = nativeFullscreen(document);
+  const standalone = isStandaloneGame();
   const showFallback = useCallback(() => {
     setInline(true);
-    setHelpOpen(!isStandaloneWebApp(window));
+    setHelpOpen(!isStandaloneGame());
   }, []);
 
   useEffect(() => {
@@ -55,6 +59,9 @@ export function FullscreenButton() {
     const current = ++operation.current;
     if (inline) { pendingEnter.current = false; setInline(false); setHelpOpen(false); return; }
     const api = nativeFullscreen(document);
+    // Installed web apps already fill their window without Safari's native exit overlay.
+    // An existing native session still needs its normal exit path, even in a web app.
+    if (!api.active && isStandaloneGame()) { setInline(true); setHelpOpen(false); return; }
     if (!api.active && !api.request) { showFallback(); return; }
     const entering = !api.active;
     pendingEnter.current = entering;
@@ -78,7 +85,7 @@ export function FullscreenButton() {
   };
 
   const label = full ? 'Leave full screen' : inline ? 'Spielansicht verkleinern'
-    : native.request ? 'Full screen' : 'Spielansicht vergrößern';
+    : native.request && !standalone ? 'Full screen' : 'Spielansicht vergrößern';
   return (
     <>
     <ActionIcon
@@ -113,7 +120,7 @@ export function FullscreenButton() {
           <List.Item>Aktiviere „Als Web-App öffnen“, falls diese Option angezeigt wird, und tippe auf „Hinzufügen“.</List.Item>
           <List.Item>Starte DartBrain anschließend über das neue Symbol auf deinem Home-Bildschirm.</List.Item>
         </List>
-        <Text size="sm" c="dimmed">So öffnet sich die Web-App ohne Safari-Adressleiste. Die Systemstatusleiste kann weiterhin sichtbar sein.</Text>
+<Text size="sm" c="dimmed">So öffnet sich die Web-App ohne Safari-Adressleiste. Dort verwendet DartBrain seine Spielansicht ohne zusätzlichen nativen Vollbildmodus und dessen Safari-X. Im nativen Safari-Vollbild gehört das X zum Browser und lässt sich durch DartBrain nicht ausblenden. Die Systemstatusleiste kann weiterhin sichtbar sein.</Text>
         <Button onClick={() => setHelpOpen(false)}>Spielansicht verwenden</Button>
       </Stack>
     </Modal>

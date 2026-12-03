@@ -1,3 +1,9 @@
+## 1.12.1
+
+- Gewinnerdialog mit Theme-Kartenkopf, Profilbild, einheitlichem Pokalsymbol und hervorgehobener Gewinnerüberschrift. Spieler-Tabs, Heatmap und feste Abschlussleiste bleiben erhalten.
+- Eigenständig gestartete Home-Bildschirm-Web-Apps verwenden beim Vollbildknopf die Fenstervergrößerung und öffnen keinen zusätzlichen nativen Vollbildmodus samt Safari-X. Normale Browsertabs und eingebettete Ansichten behalten den bisherigen nativen Vollbildweg; bestehende native Sitzungen lassen sich weiter verlassen.
+- Vollbild-Hilfe und Spielanleitung erklären die Safari-eigene Schließensteuerung und den Home-Bildschirm-Web-App-Modus.
+
 ## 1.12.0
 
 - Spielansicht berücksichtigt die tatsächliche Höhe von Board-Titel, Status und „Board ist leer“. Tablet-Bedienkarten bleiben erreichbar; auf Handys kann weiter gescrollt werden. Höhenmessung und Hintergrund funktionieren auch bei verändertem App-Zoom.
