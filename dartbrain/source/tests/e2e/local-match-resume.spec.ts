@@ -98,8 +98,12 @@ test('resumes a corrected local visit after sleep and a hard restart, then perma
   await expect.poll(resumedCount, { timeout: 20_000 }).toBeGreaterThan(beforeRestart);
   await expect(resumed.locator('[data-player="Mara"]').getByText('201', { exact: true })).toBeVisible();
 
-  await resumed.getByRole('button', { name: 'Spiel beenden' }).click();
-  await resumed.getByRole('button', { name: 'Partie beenden' }).click();
+  await resumed.getByRole('button', { name: 'Startseite', exact: true }).click();
+  const game = resumed.getByTestId('home-game-' + matchId);
+  await game.getByRole('button', { name: 'Spiel beenden', exact: true }).click();
+  await resumed.getByRole('dialog', { name: 'Spiel beenden?', exact: true })
+    .getByRole('button', { name: 'Ja, Spiel beenden', exact: true }).click();
+  await expect(game).toHaveCount(0);
   await expect(resumed).toHaveURL(dartbrainServer.url + '/');
   await expect(resumed.getByRole('button', { name: /Spiel fortsetzen/ })).toHaveCount(0);
   await dartbrainServer.restart();
@@ -129,6 +133,7 @@ test('spectator links preserve both local games and their open visits across tab
   test.setTimeout(60_000);
   await setupLocalMatch(page, ['Mara'], 301);
   const ownUrl = page.url();
+  const ownId = new URL(ownUrl).pathname.split('/').at(-1)!;
   const ownSpectatorUrl = ownUrl.replace('/match/', '/spectate/');
   await clickT20(page);
   await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
@@ -137,23 +142,26 @@ test('spectator links preserve both local games and their open visits across tab
   const opened = page.waitForEvent('popup');
   await page.evaluate(url => { window.open(url, '_blank'); }, ownSpectatorUrl);
   const watcher = await opened;
-  await expect(watcher.getByText('spectating', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Spiel beenden' })).toBeVisible();
+  await expect(watcher.getByLabel('Zuschauermodus')).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Spiel beenden', exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
   await watcher.close();
 
   const other = await context.newPage();
   await setupLocalMatch(other, ['Lena'], 301);
+  const otherId = new URL(other.url()).pathname.split('/').at(-1)!;
   const otherSpectatorUrl = other.url().replace('/match/', '/spectate/');
   for (const url of [ownSpectatorUrl, otherSpectatorUrl]) {
     await page.goto(url);
-    await expect(page.getByText('spectating', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Zuschauermodus')).toBeVisible();
     await expect(page).toHaveURL(url);
-    await page.getByRole('button', { name: 'Leave', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Spiel fortsetzen · Lena' })).toBeVisible();
-    await page.getByRole('button', { name: 'Spiel fortsetzen · Mara' }).click();
+    await page.getByRole('button', { name: 'Beobachtung beenden', exact: true }).click();
+    await expect(page.getByTestId('home-game-' + otherId).getByRole('button', { name: 'Spiel fortsetzen', exact: true })).toBeVisible();
+    await page.getByTestId('home-game-' + ownId).getByRole('button', { name: 'Spiel fortsetzen', exact: true }).click();
     await expect(page).toHaveURL(ownUrl);
     await expect(page.locator('[data-dart-value]').first()).toHaveText('T20');
-    await expect(page.getByRole('button', { name: 'Spiel beenden' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Spiel beenden', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
   }
   await clickT20(other);
   await expect(other.locator('[data-dart-value]').first()).toHaveText('T20');

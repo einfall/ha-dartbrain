@@ -1,3 +1,9 @@
+## 1.11.2
+
+- „Spiel beenden“ aus der Kopfzeile laufender lokaler Partien entfernt. Der Abbruch bleibt auf Home und in der Rundenübersicht erreichbar; Zuschauer- und sonstige Ausstiege bleiben verfügbar.
+- Größeres DartBrain-Logo bei unveränderten Headerhöhen.
+- Neuer Home-Eintrag „Anleitung“ öffnet die aktuelle bebilderte Spielanleitung mit PDF-Download in einem eigenen Tab, auch unter Home-Assistant-Ingress.
+
 ## 1.11.1
 
 - Sichtbare Umrandung für „Spiel fortsetzen“ auf Home. Deaktivierte Sitzungsaktionen wie „Spiel beobachten“ behalten einen zum hellen und dunklen Design passenden Rahmen.

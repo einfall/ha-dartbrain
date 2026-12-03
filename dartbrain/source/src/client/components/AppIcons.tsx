@@ -159,3 +159,10 @@ export function ViewSwitchIcon() {
     <path d="M9 5v14m4-8 2-2 2 2m0 2-2 2-2-2" />
   </svg>;
 }
+
+export function GuideIcon() {
+  return <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor"
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Zm0 0v15" />
+  </svg>;
+}

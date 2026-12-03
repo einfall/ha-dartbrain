@@ -53,7 +53,6 @@ export function App() {
   const [boardCameraState, setBoardCameraState] = useState<BoardCameraState>(CAMERA_OFF);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [disconnectCamera, setDisconnectCamera] = useState<{ deviceId: string | null; label: string } | null>(null);
-  const [exitMatchId, setExitMatchId] = useState<string | null>(null);
   const [visitHistoryMatchId, setVisitHistoryMatchId] = useState<string | null>(null);
   // Keep the playback layer when the board is remounted for the match result or a layout change.
   const [boardEffectHost] = useState(() => document.createElement('div'));
@@ -299,7 +298,7 @@ export function App() {
   const visibleMatch = match && matchRoute?.params.id === match.id ? match : null;
   const narrowHeader = useMediaQuery('(max-width: 26rem)');
   const showVisitHistory = !isSpectator && visibleMatch?.settings.mode === 'x01' && visibleMatch.status === 'in_progress';
-  const confirmExit = !!visibleMatch?.localMatch && visibleMatch.status === 'in_progress' && !isSpectator;
+  const hideMatchExit = !!visibleMatch?.localMatch && visibleMatch.status === 'in_progress' && !isSpectator;
   const [checkoutEffectComplete, setCheckoutEffectComplete] = useState<string | null>(null);
   const [reviewedCheckout, setReviewedCheckout] = useState<string | null>(null);
   const checkout = visibleMatch && !isSpectator && ownPlayerIds.includes(view?.checkout?.winnerId ?? '') ? view?.checkout : undefined;
@@ -314,7 +313,6 @@ export function App() {
   }, [match, navigate]);
 
   const leaveVisibleMatch = () => {
-    setExitMatchId(null);
     leaveWithCamera();
     if (!visibleMatch?.localMatch || isSpectator) navigate('/');
   };
@@ -323,7 +321,6 @@ export function App() {
     if (pathname === '/') return;
     if (cameraInBoard && ipadEnabled && match) parkedCameraMatch.current = match.id;
     if (isSpectator) leaveMatch();
-    setExitMatchId(null);
     setVisitHistoryMatchId(null);
     navigate('/', { replace: true });
   };
@@ -454,8 +451,8 @@ export function App() {
         matchHeader={visibleMatch && view ? {
           headline: view.headline,
           spectator: isSpectator,
-          exitLabel: isSpectator ? 'Beobachtung beenden' : confirmExit ? 'Spiel beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
-          onExit: confirmExit ? () => setExitMatchId(visibleMatch.id) : leaveVisibleMatch,
+          exitLabel: isSpectator ? 'Beobachtung beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
+          onExit: hideMatchExit ? undefined : leaveVisibleMatch,
           onOpenVisitHistory: showVisitHistory ? () => setVisitHistoryMatchId(visibleMatch.id) : undefined,
         } : undefined}
         connected={connected}
@@ -649,17 +646,6 @@ export function App() {
         <CheckoutRoundDialog match={visibleMatch} checkout={checkout} pending={submitPending || !connected}
           onReview={() => setReviewedCheckout(checkout.key)} onNext={submitVisit}
           onEnd={() => { finishAfterCheckout.current = { matchId: visibleMatch.id, leg: checkout.leg }; submitVisit(); }} />}
-      {confirmExit && exitMatchId === visibleMatch.id && (
-        <Modal opened centered title="Spiel beenden?" onClose={() => setExitMatchId(null)} closeButtonProps={{ 'aria-label': 'Schließen' }}>
-          <Stack>
-            <Text>Die laufende Partie wird abgebrochen. Sie zählt für niemanden als Sieg oder Niederlage.</Text>
-            <Group justify="flex-end">
-              <Button variant="default" data-autofocus onClick={() => setExitMatchId(null)}>Weiterspielen</Button>
-              <Button color="red" onClick={leaveVisibleMatch}>Partie beenden</Button>
-            </Group>
-          </Stack>
-        </Modal>
-      )}
       <MediaDebugPanel media={media} evidenceTimings={evidence.timings} feed={displayFeed} />
       {visibleMatch && mediaSettingUp && (
         <Overlay fixed zIndex={500} backgroundOpacity={1} color="var(--dartbrain-app-bg)"

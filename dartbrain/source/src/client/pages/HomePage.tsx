@@ -1,13 +1,14 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Alert, Button, Container, Group, Modal, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { DartBrainSettings } from '../components/dartbrain/DartBrainSettings';
-import { CameraIcon, DartboardIcon, PlayersIcon, SettingsIcon, StatisticsIcon } from '../components/AppIcons';
+import { CameraIcon, DartboardIcon, GuideIcon, PlayersIcon, SettingsIcon, StatisticsIcon } from '../components/AppIcons';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import type { BoardCameraState, IpadCameraAction } from '../components/IpadCameraPanel';
 import type { RecentLocalMatch } from '../../shared/recentMatch';
 import { forgetSavedLocalMatch, savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
 import { useWatchableMatches } from '../hooks/useWatchableMatches';
 import { ObserveGameButton } from '../components/ObserveGameButton';
+import { GAME_GUIDE_URL } from '../lib/links';
 import './home.css';
 
 interface HomePageProps {
@@ -143,6 +144,7 @@ export function HomePage({
                 disabled={!connected} onClick={onConnectDevice} />
               <HomeAction label="Einstellungen" description="Spiel und Kamera einrichten" icon={<SettingsIcon />}
                 onClick={() => setSettingsOpen(true)} />
+              <HomeAction label="Anleitung" description="Spiel und Kameras erklärt" icon={<GuideIcon />} href={GAME_GUIDE_URL} />
             </SimpleGrid>
           </Stack>
           <Stack className="home-recent" component="section" gap="xs" aria-label="Letzte Begegnung">
@@ -177,16 +179,19 @@ export function HomePage({
   );
 }
 
-function HomeAction({ label, description, icon, disabled, onClick }: {
-  label: string; description: string; icon: ReactNode; disabled?: boolean; onClick: () => void;
+function HomeAction({ label, description, icon, disabled, onClick, href }: {
+  label: string; description: string; icon: ReactNode; disabled?: boolean; onClick?: () => void; href?: string;
 }) {
   const descriptionId = useId();
-  return <UnstyledButton type="button" className="home-action" aria-label={label}
-    aria-describedby={descriptionId} disabled={disabled} onClick={onClick}>
+  const content = <>
     <span className="home-action__icon">{icon}</span>
     <Text component="span" fw={700} size="sm">{label}</Text>
     <Text component="span" id={descriptionId} size="sm" c="dimmed">{description}</Text>
-  </UnstyledButton>;
+  </>;
+  return href ? <UnstyledButton component="a" className="home-action" aria-label={label}
+    aria-describedby={descriptionId} href={href} target="_blank" rel="noopener noreferrer">{content}</UnstyledButton>
+    : <UnstyledButton type="button" className="home-action" aria-label={label}
+      aria-describedby={descriptionId} disabled={disabled} onClick={onClick}>{content}</UnstyledButton>;
 }
 
 function RecentMatch({ match, connected, onRematch }: {

@@ -22,6 +22,7 @@ test('keeps the first 301 visit, replaces its correction, resumes once and retai
  test.setTimeout(60000);
  await page.addInitScript(()=>{localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.play.effects','off');});
  await setupLocalMatch(page,['Ben'],301);
+ const matchId=new URL(page.url()).pathname.split('/').at(-1)!;
  await clickT20(page);await clickS20(page);await clickT19(page);await submitVisit(page);
  await expect.poll(async()=> (await benHistory(page)).matches[0]?.points).toBe(137);
  await dartbrainServer.restart();await page.reload();
@@ -42,9 +43,10 @@ test('keeps the first 301 visit, replaces its correction, resumes once and retai
  await expect(page.getByText('Ohne Matchwertung',{exact:true})).toBeVisible();
  await expect(page.getByText('Verloren',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Startseite',exact:true}).click();
- await page.getByRole('button',{name:'Spiel fortsetzen',exact:true}).click();
- await page.getByRole('button',{name:'Spiel beenden',exact:true}).click();
- await page.getByRole('dialog',{name:'Spiel beenden?',exact:true}).getByRole('button',{name:'Partie beenden',exact:true}).click();
+ const game=page.getByTestId('home-game-'+matchId);
+ await game.getByRole('button',{name:'Spiel beenden',exact:true}).click();
+ await page.getByRole('dialog',{name:'Spiel beenden?',exact:true}).getByRole('button',{name:'Ja, Spiel beenden',exact:true}).click();
+ await expect(game).toHaveCount(0);
  await page.getByRole('button',{name:'Spielerprofile',exact:true}).click();
  await page.getByRole('button',{name:'Ben öffnen',exact:true}).click();
  await page.getByRole('button',{name:'Statistik von Ben',exact:true}).click();

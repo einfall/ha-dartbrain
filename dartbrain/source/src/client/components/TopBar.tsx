@@ -24,7 +24,7 @@ import { HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
 import { AutoFitText } from './AutoFitText';
 import { modeTextProps } from './modeText';
-import { SOURCE_CODE_URL } from '../lib/links';
+import { GAME_GUIDE_URL, SOURCE_CODE_URL } from '../lib/links';
 import { PairDeviceDialog } from './PairDeviceDialog';
 import { useLayoutEditor } from '../layout/LayoutEditorContext';
 import {
@@ -39,7 +39,7 @@ import {
 interface TopBarProps {
   home?: boolean;
   onHome: () => void;
-  matchHeader?: { headline: ViewText; spectator: boolean; exitLabel: string; onExit: () => void; onOpenVisitHistory?: () => void };
+  matchHeader?: { headline: ViewText; spectator: boolean; exitLabel: string; onExit?: () => void; onOpenVisitHistory?: () => void };
   ipadCamera?: IpadCameraAction;
   connected: boolean;
   devices: DeviceView[];
@@ -95,8 +95,6 @@ export function TopBar({
     });
   };
 
-  const guidePath = import.meta.env.DEV ? '/spielanleitung/index.html' : '../spielanleitung/index.html';
-  const guideUrl = new URL(guidePath, import.meta.url).href;
   const layoutControls = <section className="dartbrain-settings__section">
     <Group justify="space-between" gap="md" wrap="nowrap">
       <Text fz="sm">Zoom</Text>
@@ -167,7 +165,7 @@ export function TopBar({
     )}
     {editor.active && <Button variant="default" color="red" onClick={editor.reset}>Reset layout</Button>}
     <Group gap="xs">
-      <Button component="a" href={guideUrl} target="_blank" rel="noopener noreferrer" variant="subtle">Spielanleitung mit Bildern</Button>
+      <Button component="a" href={GAME_GUIDE_URL} target="_blank" rel="noopener noreferrer" variant="subtle">Spielanleitung mit Bildern</Button>
       <Button component="a" href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" variant="subtle">Source code</Button>
       {import.meta.env.PROD && <Button component="a" href="/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer"
         variant="subtle">Third-party notices</Button>}
@@ -178,7 +176,7 @@ export function TopBar({
     <>
       <AppShell.Header bg="var(--dartbrain-header-bg)" withBorder>
         <div className={`top-bar${matchHeader ? ' top-bar--match' : ''}`}>
-          <div className="top-bar__brand" aria-label="DartBrain"><Mark /><span className="top-bar__brand-name">DartBrain</span></div>
+          <div className="top-bar__brand" aria-label="DartBrain"><Mark size="2.25rem" /><span className="top-bar__brand-name">DartBrain</span></div>
           {matchHeader && <div className="top-bar__match">
             <AutoFitText component="h2" fitHeight={false} color={headlineStyle.c} fontWeight={headlineStyle.fw}
               fontFamily="var(--mantine-font-family-headings)" maximumFontSize={26} text={textOf(matchHeader.headline)} />
@@ -198,7 +196,7 @@ export function TopBar({
 
             {!matchHeader?.spectator && <ActionIcon variant={editor.editing ? 'light' : 'default'} size="lg" aria-label="Settings" title="Einstellungen"
               onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon>}</>}
-            {matchHeader && <Button className="top-bar__exit" variant="default" aria-label={matchHeader.exitLabel}
+            {matchHeader?.onExit && <Button className="top-bar__exit" variant="default" aria-label={matchHeader.exitLabel}
               title={matchHeader.exitLabel} disabled={!connected && !matchHeader.spectator} onClick={matchHeader.onExit}>
               <span>{matchHeader.exitLabel}</span>
             </Button>}
