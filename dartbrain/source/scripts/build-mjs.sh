@@ -24,11 +24,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+SOURCE_DIR="$PWD"
 VERSION="${1:-$(node -p "require('./package.json').version")}"
+if [[ ! "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+  echo "Invalid version" >&2; exit 1
+fi
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dartbrain-build.XXXXXX")"
+trap 'rm -rf -- "$WORK_DIR"' EXIT
+for input in src scripts tests docs package.json package-lock.json .npmrc tsconfig.json tsconfig.client.json tsconfig.server.json tsconfig.node.json vite.config.ts vitest.config.ts playwright.config.ts LICENSE dartbrain.config.example.jsonc; do
+  cp -R -- "$SOURCE_DIR/$input" "$WORK_DIR/$input"
+done
+ln -s "$SOURCE_DIR/node_modules" "$WORK_DIR/node_modules"
+cd "$WORK_DIR"
 OUT="release"
 STAGE="$OUT/dartbrain-$VERSION"
-
-rm -rf "$OUT" && mkdir -p "$STAGE"
+mkdir -p "$STAGE"
 
 # ── 1. Our own licence, before anything expensive ────────────────────
 #    The AGPL asks that a copy travel with every conveyed copy of the
@@ -60,8 +70,8 @@ npm run build
 #    file rather than two answers to one question.
 #
 #    The metafile that makes the server half exact comes from a throwaway
-#    esbuild pass, run while embeddedAssetsBundle.ts is still the null
-#    stub — small and quick, and never executed. Which packages the
+#    esbuild pass, run against the copied embeddedAssetsBundle.ts null
+#    stub in this build’s private staging tree — small and quick, and never executed. Which packages the
 #    server pulls in does not depend on the client blob, so the list it
 #    yields is the list the real bundle below will have.
 #
@@ -71,25 +81,6 @@ npm run build
 #    follows a dynamic import that a running program never will, and
 #    would both inline the whole dev toolchain and list its licences as
 #    though this archive redistributed them.
-
-cleanup() {
-  cat << 'EOF' > src/server/embeddedAssetsBundle.ts
-/**
- * In standard repository runs, this is `null` (the server falls back to `CLIENT_DIR` if set, or to
- * the Vite dev client when `DEV_CLIENT` asks for one, or serves no client at all).
- *
- * When bundled by `scripts/build-mjs.sh`, this file is temporarily replaced with the
- * Base64-encoded, gzipped JSON dictionary containing every file in `dist/client`.
- */
-export const EMBEDDED_CLIENT_BUNDLE: string | null = null;
-EOF
-  # Leave dist/ as `npm run build` would: the full notice belongs to the .mjs, not to a source
-  # installation, which redistributes nothing and should not claim to.
-  if [ -d dist/client ]; then
-    node scripts/third-party-notices.mjs --client-only dist/client/THIRD-PARTY-NOTICES.txt > /dev/null
-  fi
-}
-trap cleanup EXIT
 
 echo "=== Reading server dependencies ==="
 npx esbuild src/server/index.ts \
@@ -178,4 +169,9 @@ fi
 
 echo ""
 echo "=== Done ==="
-ls -lh "$OUT/dartbrain-$VERSION.zip"
+mkdir -p "$SOURCE_DIR/release"
+# Publish atomically; concurrent versions have independent staging trees and archives.
+TEMP_ARCHIVE="$(mktemp "$SOURCE_DIR/release/.dartbrain-$VERSION.XXXXXX")"
+cp -- "$OUT/dartbrain-$VERSION.zip" "$TEMP_ARCHIVE"
+mv -f -- "$TEMP_ARCHIVE" "$SOURCE_DIR/release/dartbrain-$VERSION.zip"
+ls -lh "$SOURCE_DIR/release/dartbrain-$VERSION.zip"

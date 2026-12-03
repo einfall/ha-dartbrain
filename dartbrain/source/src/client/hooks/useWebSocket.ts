@@ -2,6 +2,8 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import type { ServerMessage } from '../../shared/protocol';
 import { getWsUrl, reconnectForPath, sendSocketBestEffort } from '../lib/ws';
 import { e2eEnabled } from '../lib/e2e';
+import { SocketQueue } from '../lib/socketQueue';
+import { ACCESS_CHANGED_EVENT } from '../lib/visiblePolling';
 
 type MessageHandler = (msg: ServerMessage) => void;
 
@@ -37,17 +39,16 @@ export function useWebSocket(onMessage: MessageHandler, options: Options = {}) {
   const reconnectAttempt = useRef(0);
   const intentionalClose = useRef(false);
   const awaitingSeat = useRef(false);
-  const pendingMessages = useRef<object[]>([]);
+  const pendingMessages = useRef(new SocketQueue());
   const handlerRef = useRef(onMessage);
   useEffect(() => { handlerRef.current = onMessage; });
 
   const flushPending = useCallback(() => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    for (const msg of pendingMessages.current) {
-      ws.send(JSON.stringify(msg));
+    for (const encoded of pendingMessages.current.take(window.location.pathname)) {
+      ws.send(encoded);
     }
-    pendingMessages.current = [];
   }, []);
 
   const connect = useCallback(() => {
@@ -89,13 +90,17 @@ export function useWebSocket(onMessage: MessageHandler, options: Options = {}) {
           sessionIdRef.current = msg.sessionId;
           setSessionId(msg.sessionId);
         }
+        if (msg.type === 'seat_taken_over') pendingMessages.current.clear();
         handlerRef.current(msg);
+        if (msg.type === 'connected' || msg.type === 'seat_taken_over' || msg.code === 'resume_rejected') {
+          window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));
+        }
         if (awaitingSeat.current) {
           const restored = ['lobby_state', 'match_state', 'match_started'].includes(msg.type)
             && msg.yourPlayerIds !== undefined;
           if (restored || msg.code === 'resume_rejected') {
             awaitingSeat.current = false;
-            if (!restored) pendingMessages.current = [];
+            if (!restored) pendingMessages.current.clear();
             setConnected(true);
             flushPending();
           }
@@ -127,7 +132,7 @@ export function useWebSocket(onMessage: MessageHandler, options: Options = {}) {
     if (!awaitingSeat.current && wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
     } else {
-      pendingMessages.current.push(msg);
+      if (!standbyRef.current) pendingMessages.current.enqueue(msg, window.location.pathname);
     }
   }, []);
 
@@ -135,7 +140,7 @@ export function useWebSocket(onMessage: MessageHandler, options: Options = {}) {
     if (standby) {
       // Anything queued while asleep would be sent on waking, minutes later, describing a moment
       // that has passed. Nothing here is worth that.
-      pendingMessages.current = [];
+      pendingMessages.current.clear();
       clearTimeout(reconnectTimer.current);
       wsRef.current?.close();
       return;

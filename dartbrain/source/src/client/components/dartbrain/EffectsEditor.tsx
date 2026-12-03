@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Modal, NativeSelect, NumberInput, PasswordInput, Pill, Radio, SegmentedControl, Slider, Stack, Switch, Text,
+  ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Modal, NativeSelect, NumberInput, PasswordInput, Pill, Radio, SegmentedControl, Stack, Switch, Text,
 } from '@mantine/core';
 import type { EffectRule, EffectSettings } from '../../../shared/dartEffects';
 import { effectTriggerKeys, exactEffectFields, gameEffectTypes, giphyIds, giphySelection } from '../../../shared/dartEffects';
 import { parseLabel } from '../../../shared/scoring';
-import { effectVolume, playEffect, refreshEffectSettings, saveEffectVolume, unlockEffectSound } from '../../effects/playback';
+import { playEffect, refreshEffectSettings, unlockEffectSound } from '../../effects/playback';
 import { saveEffectDisplay, savePlayPreference, useEffectDisplay, usePlayPreference } from '../../lib/playPreferences';
 import { TrashIcon } from '../AppIcons';
 import { DartFieldPicker, type DartMultiplier } from '../DartFieldPicker';
@@ -132,7 +132,6 @@ export function EffectsEditor({ active }: { active: boolean }) {
   const [category, setCategory] = useState('points');
   const [editing, setEditing] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
-  const [volume, setVolume] = useState(effectVolume);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const preview = useRef<RulePreview | null>(null);
   const previewHosts = useRef(new Map<string, HTMLDivElement>());
@@ -255,20 +254,13 @@ export function EffectsEditor({ active }: { active: boolean }) {
             Gespeicherte und importierte GIFs werden direkt von GIPHY geladen.
             Nur die GIF-Suche benötigt einen eigenen App-Schlüssel. Schlüssel werden nicht exportiert.
           </Text>}
-          <Switch label="Treffer-Effekte auf diesem Gerät" checked={masterEnabled} onChange={event => savePlayPreference('effects', event.currentTarget.checked)} />
+          <Switch label="GIF-Effekte auf diesem Gerät" checked={masterEnabled} onChange={event => savePlayPreference('effects', event.currentTarget.checked)} />
           <Group justify="space-between" gap="xs">
             <Text fw={600} size="sm">GIF-Anzeige im Spiel</Text>
             <SegmentedControl aria-label="GIF-Anzeige im Spiel" size="sm" value={gifDisplay} onChange={saveEffectDisplay}
               data={[{ value: 'board', label: 'Board' }, { value: 'fullscreen', label: 'Vollbild' }]} />
           </Group>
-          <div>
-            <Group justify="space-between" gap="xs">
-              <Text fw={600} size="sm">Testen &amp; Lautstärke</Text>
-              <Text size="sm" c="dimmed">{volume} %</Text>
-            </Group>
-            <Slider mt="sm" label={value => `${value} %`} thumbLabel="Effektlautstärke" thumbValueText={value => `${value} Prozent`}
-              value={volume} onChange={value => { setVolume(value); saveEffectVolume(value); }} />
-          </div>
+          <Text size="sm" c="dimmed">Ton ist für hinterlegte Sounds automatisch bereit. Lautstärke und Stummschalten werden am Gerät gesteuert.</Text>
         </section>
         {rules.filter(rule => (rule.match.kind === 'game') === (category === 'game')).map((rule, index) => (
           <Card key={rule.id} withBorder padding="sm" className="effect-rule" data-editing={editing === rule.id || undefined} aria-label={'Regel ' + (index + 1)}>

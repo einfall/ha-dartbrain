@@ -17,7 +17,10 @@ let state: { directory: string; db: DatabaseSync; legacy?: DatabaseSync } | unde
 let mutation = Promise.resolve();
 const listeners = new Set<() => void>();
 const exportPins=new Map<string,Set<string>>();
-export const collectionChanged = () => { for (const listener of listeners) listener(); };
+// Only derived status aggregates are cached. Live recording/permission checks still read SQLite.
+const statusCache = new Map<string, CollectionStatus>();
+const invalidateStatus = () => statusCache.clear();
+export const collectionChanged = () => { invalidateStatus(); for (const listener of listeners) listener(); };
 export const onCollectionChanged = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); };
 export function collectionLock<T>(action: () => Promise<T>): Promise<T> {
   const task = mutation.then(action);
@@ -25,7 +28,7 @@ export function collectionLock<T>(action: () => Promise<T>): Promise<T> {
   return task;
 }
 export const settleCollection = () => mutation;
-export function closeCollection(): void { state?.legacy?.close(); state?.db.close(); state = undefined; }
+export function closeCollection(): void { invalidateStatus(); state?.legacy?.close(); state?.db.close(); state = undefined; }
 const nameOf = (value: unknown) => {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 100 || /[\x00-\x1f]/.test(value))
     throw new InputError('Bitte einen Sessionnamen mit 1–100 Zeichen eingeben.');
@@ -63,8 +66,10 @@ function db(): DatabaseSync {
     CREATE TABLE IF NOT EXISTS capture_dataset_images (datasetId TEXT NOT NULL,imageId TEXT NOT NULL,
       hash TEXT NOT NULL,beforeHash TEXT,json TEXT NOT NULL,PRIMARY KEY(datasetId,imageId));
     CREATE INDEX IF NOT EXISTS captures_session ON capture_images(sessionId,role);
+    CREATE INDEX IF NOT EXISTS captures_board ON capture_images(boardKey,sessionId,role);
     CREATE INDEX IF NOT EXISTS throws_session ON capture_throws(sessionId);
     CREATE INDEX IF NOT EXISTS links_dart ON capture_links(dartId);
+    CREATE INDEX IF NOT EXISTS links_throw ON capture_links(throwId,imageId);
     CREATE INDEX IF NOT EXISTS sessions_board ON capture_sessions(boardKey);`);
   if(!handle.prepare('PRAGMA table_info(capture_links)').all().some(row=>row.name==='selected'))handle.exec('ALTER TABLE capture_links ADD COLUMN selected INTEGER NOT NULL DEFAULT 0');
   state = { directory, db: handle };
@@ -158,39 +163,58 @@ function imageCount(id: string): number {
   return Number(db().prepare("SELECT count(*) AS n FROM capture_images WHERE sessionId=? AND role='after'").get(id)!.n);
 }
 export function collectionSession(id: string, board: string): CollectionSession {
-  const row = sessionRow(id,board);
-  const totals = db().prepare(`SELECT count(*) FILTER(WHERE role='after') AS images,
+  const session = readCollectionStatus(board).sessions.find(session => session.id === id);
+  if (!session) throw absent();
+  return structuredClone(session);
+}
+export function collectionStatus(board: string): CollectionStatus {
+  return structuredClone(readCollectionStatus(board));
+}
+function readCollectionStatus(board: string): CollectionStatus {
+  const handle = db(); // Reopening a different data directory also clears the cache.
+  const cached = statusCache.get(board);
+  if (cached) return cached;
+  const selected = selectedSession(board);
+  // Two grouped scans replace image/link aggregates and selection lookups for every session.
+  const rows = handle.prepare(`WITH image_totals AS (
+    SELECT sessionId,count(*) FILTER(WHERE role='after') AS images,
     count(*) FILTER(WHERE role='before') AS beforeImages,coalesce(sum(json_extract(json,'$.bytes')),0) AS bytes,
     max(CASE WHEN role='after' THEN json_extract(json,'$.capturedAt') END) AS last,
     count(*) FILTER(WHERE role='after' AND json_extract(json,'$.review')='automatic') AS automatic,
     count(*) FILTER(WHERE role='after' AND json_extract(json,'$.review')='manual') AS manual,
     count(*) FILTER(WHERE role='after' AND json_extract(json,'$.review')='excluded') AS excluded,
     count(*) FILTER(WHERE role='after' AND json_extract(json,'$.emptyConfirmed')=1) AS empty
-    FROM capture_images WHERE sessionId=?`).get(id)!;
-  const throws = db().prepare(`SELECT count(DISTINCT l.throwId) AS n FROM capture_links l JOIN capture_images i ON i.id=l.imageId
-    WHERE i.sessionId=? AND i.role='after'`).get(id)!.n;
-  const collected = Math.max(0,Number(totals.images)-(row.goalBase ?? 0));
-  return { id,name:row.name,state:row.state,selected:selectedSession(board)===id,createdAt:row.createdAt,
-    lastCaptureAt:totals.last===null ? null:Number(totals.last),throws:Number(throws),images:Number(totals.images),
-    beforeImages:Number(totals.beforeImages),bytes:Number(totals.bytes),automatic:Number(totals.automatic),manual:Number(totals.manual),
-    excluded:Number(totals.excluded),empty:Number(totals.empty),reason:row.reason,
-    goal:row.goalAdditional===null ? null : { base:row.goalBase!,additional:row.goalAdditional,collected,
-      remaining:Math.max(0,row.goalAdditional-collected),overshoot:Math.max(0,collected-row.goalAdditional) } };
-}
-export function collectionStatus(board: string): CollectionStatus {
-  const sessions = db().prepare('SELECT id FROM capture_sessions WHERE boardKey=? ORDER BY createdAt DESC,id').all(board)
-    .map(row=>collectionSession(String(row.id),board));
-  const datasets = db().prepare('SELECT json FROM capture_datasets WHERE boardKey=? ORDER BY rowid DESC').all(board)
+    FROM capture_images WHERE boardKey=? GROUP BY sessionId
+  ), throw_totals AS (
+    SELECT i.sessionId,count(DISTINCT l.throwId) AS throws FROM capture_images i
+    JOIN capture_links l ON l.imageId=i.id WHERE i.boardKey=? AND i.role='after' GROUP BY i.sessionId
+  ) SELECT s.*,t.images,t.beforeImages,t.bytes,t.last,t.automatic,t.manual,t.excluded,t.empty,u.throws
+    FROM capture_sessions s LEFT JOIN image_totals t ON t.sessionId=s.id LEFT JOIN throw_totals u ON u.sessionId=s.id
+    WHERE s.boardKey=? ORDER BY s.createdAt DESC,s.id`).all(board,board,board);
+  const sessions: CollectionSession[] = rows.map(row => {
+    const images = Number(row.images ?? 0), base = Number(row.goalBase ?? 0), additional = Number(row.goalAdditional);
+    const collected = Math.max(0, images-base);
+    return { id:String(row.id),name:String(row.name),state:row.state as CollectionSession['state'],selected:selected===row.id,createdAt:Number(row.createdAt),
+      lastCaptureAt:row.last===null ? null:Number(row.last),throws:Number(row.throws ?? 0),images,
+      beforeImages:Number(row.beforeImages ?? 0),bytes:Number(row.bytes ?? 0),automatic:Number(row.automatic ?? 0),manual:Number(row.manual ?? 0),
+      excluded:Number(row.excluded ?? 0),empty:Number(row.empty ?? 0),reason:row.reason===null?null:String(row.reason),
+      goal:row.goalAdditional===null ? null : {base,additional,collected,remaining:Math.max(0,additional-collected),overshoot:Math.max(0,collected-additional)} };
+  });
+  const datasets = handle.prepare('SELECT json FROM capture_datasets WHERE boardKey=? ORDER BY rowid DESC').all(board)
     .map(row=>JSON.parse(String(row.json)) as DatasetVersion);
-  return { sessions,activeSessionId:selectedSession(board),recording:sessions.some(s=>s.selected && s.state==='recording'),pending:0,
+  const status: CollectionStatus = { sessions,activeSessionId:selected,recording:sessions.some(s=>s.selected && s.state==='recording'),pending:0,
     images:sessions.reduce((a,s)=>a+s.images,0),throws:sessions.reduce((a,s)=>a+s.throws,0),bytes:sessions.reduce((a,s)=>a+s.bytes,0),
     automatic:sessions.reduce((a,s)=>a+s.automatic,0),manual:sessions.reduce((a,s)=>a+s.manual,0),datasets,archive:'durable-originals' };
+  if(statusCache.size>=128)statusCache.delete(statusCache.keys().next().value!);
+  statusCache.set(board,status);
+  return status;
 }
 export function createCollectionSession(board: string, name: unknown, goal: CaptureGoal = {mode:'unlimited'}): CollectionSession {
   if(goal?.mode!=='unlimited' && !(goal?.mode==='additional' && Number.isSafeInteger(goal.count) && goal.count>0 && goal.count<=1_000_000))throw new InputError('Ungültiges Bildziel.');
   const validName=nameOf(name);
   const id = randomUUID();
   db().prepare("INSERT INTO capture_sessions VALUES (?,?,?,'paused',?,NULL,NULL,NULL)").run(id,board,validName,Date.now());
+  invalidateStatus();
   selectCollectionSession(board,id);
   resumeCollectionSession(board,id,goal);
   return collectionSession(id,board);
@@ -198,6 +222,7 @@ export function createCollectionSession(board: string, name: unknown, goal: Capt
 export function selectCollectionSession(board: string,id: string): void {
   sessionRow(id,board);
   db().prepare("UPDATE capture_sessions SET state='paused',reason=NULL WHERE boardKey=? AND state!='paused'").run(board);
+  invalidateStatus(); // Selection can fail after the previous recording session was paused.
   db().prepare('INSERT INTO capture_boards VALUES (?,?) ON CONFLICT(boardKey) DO UPDATE SET sessionId=excluded.sessionId').run(board,id);
   collectionChanged();
 }
@@ -259,6 +284,7 @@ export async function saveCapture(input: SaveCapture,png:Buffer): Promise<Collec
       if(input.role==='after'&&input.dartId&&input.tipIndex===null&&!image.emptyConfirmed&&!image.labels.some(l=>l.dartId===input.dartId))
         image.labels.push({id:'unseen-'+input.dartId,image:null,label:null,points:null,visibility:'unknown',origin:'model',scoreOrigin:'model',excluded:false,dartId:input.dartId});
       db().prepare('INSERT OR IGNORE INTO capture_links (imageId,throwId,dartId) VALUES (?,?,?)').run(image.id,input.throwId,input.dartId ?? null);
+      invalidateStatus(); // A subsequent metadata/correction write can fail after this link commits.
       if(input.selectedForScore)db().prepare('UPDATE capture_links SET selected=1 WHERE imageId=? AND throwId=?').run(image.id,input.throwId);
       updateImage(image);
       if(input.role==='before'&&input.afterId)db().prepare('INSERT OR REPLACE INTO capture_before_links VALUES (?,?)').run(input.afterId,image.id);
@@ -285,9 +311,11 @@ export async function saveCapture(input: SaveCapture,png:Buffer): Promise<Collec
       if(input.role==='before'&&input.afterId)db().prepare('INSERT OR REPLACE INTO capture_before_links VALUES (?,?)').run(input.afterId,image.id);
       db().exec('COMMIT');
     } catch(error) {db().exec('ROLLBACK');throw error;}
+    invalidateStatus(); // The image is durable even if applying a previously saved correction fails.
     applySavedCorrection(image.id,input.board,input.throwId);
-    const session=collectionSession(input.sessionId,input.board);
-    if (image.role==='after' && session.state==='recording' && session.goal && session.goal.remaining===0) {
+    const session=sessionRow(input.sessionId,input.board);
+    // Recording needs just the indexed image count for this goal, never a scan of all sessions.
+    if (image.role==='after' && session.state==='recording' && session.goalAdditional!==null && imageCount(input.sessionId)-(session.goalBase ?? 0)>=session.goalAdditional) {
       db().prepare("UPDATE capture_sessions SET state='finishing',reason='Bildziel erreicht – bereits ausgelöste Perspektiven werden noch zugeordnet.' WHERE id=?").run(input.sessionId);
     }
     collectionChanged();
@@ -344,7 +372,12 @@ export async function imageBytes(id:string,board:string):Promise<Buffer> {
   }
   throw absent();
 }
-function updateImage(image:CollectionImage):void { db().prepare('UPDATE capture_images SET json=? WHERE id=?').run(JSON.stringify(image),image.id); }
+function updateImage(image:CollectionImage):void {
+  db().prepare('UPDATE capture_images SET json=? WHERE id=?').run(JSON.stringify(image),image.id);
+  // Correction loops may update one image successfully before another image's revision fails.
+  // Invalidating here also remains safe if an enclosing transaction subsequently rolls back.
+  invalidateStatus();
+}
 
 function applySavedCorrection(imageId:string,board:string,throwId:string):void {
   const row=db().prepare('SELECT correction FROM capture_throws WHERE id=? AND boardKey=?').get(throwId,board);
@@ -464,6 +497,7 @@ async function removeCollectionImages(board:string,id:string,revision:unknown,co
       }
       handle.exec('COMMIT');
     } catch(error) {handle.exec('ROLLBACK');throw error;}
+    invalidateStatus();
     const releasedBytes=await garbageCollect();collectionChanged();return {deleted:true,releasedBytes};
   });
 }
@@ -508,14 +542,35 @@ export async function migrateOriginalArchive():Promise<void> {
   });
 }
 
-async function datasetCandidates(board:string,ids:string[]):Promise<CollectionExportImage[]> {
-  const rows=ids.flatMap(id=>{
+const METADATA_BATCH_SIZE = 256;
+/** Read metadata and before-image associations together, in bounded SQLite result batches.
+ * All batches finish synchronously before archive I/O yields, freezing this version's labels.
+ * Recording remains free to append while legacy originals are being archived afterwards. */
+function frozenSessionImages(board:string,ids:string[]) {
+  const frozen:Array<{row:ImageRow;image:CollectionImage;before?:ImageRow;beforeImage?:CollectionImage}>=[];
+  const query=db().prepare(`SELECT i.*,i.rowid AS cursor,b.id AS beforeId,b.boardKey AS beforeBoard,
+    b.sessionId AS beforeSession,b.hash AS beforeHash,b.legacyId AS beforeLegacy,b.json AS beforeJson
+    FROM capture_images i LEFT JOIN capture_before_links l ON l.afterId=i.id LEFT JOIN capture_images b ON b.id=l.beforeId
+    WHERE i.sessionId=? AND i.boardKey=? AND i.role='after' AND i.rowid>? ORDER BY i.rowid LIMIT ?`);
+  for(const id of ids) {
     sessionRow(id,board);
-    return db().prepare("SELECT * FROM capture_images WHERE sessionId=? AND role='after' ORDER BY rowid").all(id) as unknown as ImageRow[];
-  });
-  // Freeze every label before awaiting file I/O. Later game/gallery edits belong to a future version.
-  const frozen=rows.map(row=>({row,image:JSON.parse(row.json) as CollectionImage,
-    before:db().prepare('SELECT i.* FROM capture_images i JOIN capture_before_links l ON l.beforeId=i.id WHERE l.afterId=?').get(row.id) as unknown as ImageRow|undefined}))
+    let cursor=0;
+    for(;;) {
+      const rows=query.all(id,board,cursor,METADATA_BATCH_SIZE);
+      for(const row of rows) {
+        const before=row.beforeId===null?undefined:{id:String(row.beforeId),boardKey:String(row.beforeBoard),sessionId:String(row.beforeSession),
+          hash:row.beforeHash===null?null:String(row.beforeHash),legacyId:row.beforeLegacy===null?null:String(row.beforeLegacy),json:String(row.beforeJson)};
+        frozen.push({row:row as unknown as ImageRow,image:JSON.parse(String(row.json)) as CollectionImage,before,
+          ...(before&&{beforeImage:JSON.parse(before.json) as CollectionImage})});
+      }
+      if(rows.length<METADATA_BATCH_SIZE)break;
+      cursor=Number(rows.at(-1)!.cursor);
+    }
+  }
+  return frozen;
+}
+async function datasetCandidates(board:string,ids:string[]):Promise<CollectionExportImage[]> {
+  const frozen=frozenSessionImages(board,ids)
     .filter(({image})=>image.review!=='excluded'&&(image.emptyConfirmed||image.labels.some(l=>!l.excluded&&l.visibility==='visible'&&l.image)))
     .sort((a,b)=>Number(b.image.independentReview===true)-Number(a.image.independentReview===true)||
       Number(b.image.review==='manual')-Number(a.image.review==='manual')||b.image.receivedAt-a.image.receivedAt);
@@ -526,7 +581,7 @@ async function datasetCandidates(board:string,ids:string[]):Promise<CollectionEx
     const previous=unique.get(hash);
     if(previous){previous.image.sources!.push(source);continue;}
     item.image.sources=[source];
-    const beforeImage=item.before?JSON.parse(item.before.json) as CollectionImage:undefined;
+    const beforeImage=item.beforeImage;
     if(beforeImage)item.image.beforeImage=beforeImage;
     unique.set(hash,{image:item.image,hash,beforeHash:item.before?await ensureArchived(item.before):null,...(beforeImage&&{beforeImage})});
   }
@@ -561,8 +616,12 @@ export async function createCollectionDataset(board:string,raw:unknown):Promise<
 
 export function datasetImages(board:string,id:string):Array<{image:CollectionImage;hash:string;beforeHash:string|null}> {
   if(!db().prepare('SELECT 1 FROM capture_datasets WHERE id=? AND boardKey=?').get(id,board))throw absent();
-  return db().prepare('SELECT * FROM capture_dataset_images WHERE datasetId=? ORDER BY imageId').all(id)
-    .map(row=>{const image=JSON.parse(String(row.json)) as CollectionImage;return {image,hash:String(row.hash),beforeHash:row.beforeHash===null?null:String(row.beforeHash),...(image.beforeImage&&{beforeImage:image.beforeImage})};});
+  const images:CollectionExportImage[]=[];
+  for(const row of db().prepare('SELECT * FROM capture_dataset_images WHERE datasetId=? ORDER BY imageId').iterate(id)) {
+    const image=JSON.parse(String(row.json)) as CollectionImage;
+    images.push({image,hash:String(row.hash),beforeHash:row.beforeHash===null?null:String(row.beforeHash),...(image.beforeImage&&{beforeImage:image.beforeImage})});
+  }
+  return images;
 }
 
 export interface CollectionExportImage {image:CollectionImage;hash:string;beforeHash:string|null;beforeImage?:CollectionImage}
@@ -572,13 +631,11 @@ export async function collectionExport(board:string,kind:'session'|'dataset',id:
     let images:CollectionExportImage[];
     if(kind==='dataset')images=datasetImages(board,id);
     else {
-      sessionRow(id,board);images=[];
-      const rows=db().prepare("SELECT * FROM capture_images WHERE sessionId=? AND role='after' ORDER BY rowid").all(id) as unknown as ImageRow[];
-      for(const row of rows) {
-        const image=JSON.parse(row.json) as CollectionImage;
-        const prior=db().prepare('SELECT i.* FROM capture_images i JOIN capture_before_links l ON l.beforeId=i.id WHERE l.afterId=?').get(image.id) as unknown as ImageRow|undefined;
+      images=[];
+      const frozen=frozenSessionImages(board,[id]);
+      for(const {row,image,before:prior,beforeImage} of frozen) {
         images.push({image,hash:await ensureArchived(row),beforeHash:prior?await ensureArchived(prior):null,
-          ...(prior&&{beforeImage:JSON.parse(prior.json) as CollectionImage})});
+          ...(beforeImage&&{beforeImage})});
       }
     }
     const pin=randomUUID();

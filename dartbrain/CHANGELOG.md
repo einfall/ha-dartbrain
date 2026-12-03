@@ -1,3 +1,14 @@
+## 1.7.0
+
+- Ton wird automatisch bei der normalen Bedienung freigegeben. Keine separate App-Stummschaltung oder App-Lautstärke mehr; die Lautstärke und Stummschaltung des Geräts gelten. Browser können weiterhin eine erste Berührung verlangen. GIF-Anzeige bleibt separat schaltbar.
+- Im Spiel sitzt die Kameraverwaltung auf dem Board: ein Kamera-Symbol mit Zahl der verbundenen Kameras; „Ansicht“ wählt Grafik, USB- oder Handy-Kamera. Zusätzliche Kamera-Schaltfläche in der Spielkopfzeile entfällt.
+- VideoDecoder wird nach endgültigen Fehlern begrenzt neu erzeugt; fehlgeschlagene LiteRT-Initialisierung kann wiederholt werden. Nicht genutzten GPU-Graustufenpuffer nach Ergebnisvergleich entfernt.
+- App, Scorer und Einstellungseditoren werden bedarfsgerecht geladen; fehlgeschlagene Editor-Downloads lassen sich ohne Verlust der Partie erneut laden. Versteckte UI-Abfragen pausieren, Berechtigungsfehler werden nicht dauerhaft wiederholt.
+- Sammlungsstatus mit invalidiertem Aggregatcache und Datensatz-Metadaten in begrenzten Join-Abfragen. Lokale Spielstände speichern historische Aufnahmen in versionierten Blöcken und bleiben synchron/transaktional gesichert.
+- Vorschau für statische Kalibrierbilder zeichnet nur bei Änderungen, Live-Vorschau begrenzt auf 10 fps. WebSocket-Warteschlange erhält Größen-/Altersgrenzen; alte Würfe werden nach Wiederverbindung nicht nachgespielt.
+- Session-Indizes und sichere Broadcast-Serialisierung; Spielbefehle und App-Routen in eigene Module getrennt. Standalone-Builds arbeiten in eigenen temporären Verzeichnissen und ändern keine Quellen.
+- Details, Messwerte, Prüfungen und Migrationshinweise in docs/optimizations-1.7.0.md.
+
 ## 1.6.7
 
 - Ungenutzte Client-Imports, GithubIcon, ein nicht verwendeter Server-Wrapper sowie die ungenutzte Client-Versionskonstante samt Vite-Verdrahtung entfernt. Dynamische Spielmodi, Vision-Worker und getestete Diagnose-Schnittstellen bleiben erhalten.

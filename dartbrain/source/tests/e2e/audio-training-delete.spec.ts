@@ -6,9 +6,9 @@ import {clickT20,clickS20,clickD20,setupLocalMatch,submitVisit} from './appHelpe
 
 function wav(){const a=Buffer.alloc(44+16000);a.write('RIFF');a.writeUInt32LE(a.length-8,4);a.write('WAVEfmt ',8);a.writeUInt32LE(16,16);a.writeUInt16LE(1,20);a.writeUInt16LE(1,22);a.writeUInt32LE(8000,24);a.writeUInt32LE(16000,28);a.writeUInt16LE(2,32);a.writeUInt16LE(16,34);a.write('data',36);a.writeUInt32LE(16000,40);for(let n=0;n<8000;n++)a.writeInt16LE(Math.round(Math.sin(n*2*Math.PI*440/8000)*8000),44+n*2);return a;}
 
-test('activates zero-volume audio explicitly, decodes a real sound and recovers after suspension',async({page},info)=>{
+test('automatically plays sound at device gain, ignores old app mute and resumes on interaction',async({page},info)=>{
  await page.addInitScript(()=>{
-  localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.effectVolume','0');
+  localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.play.effects','off');localStorage.setItem('dartbrain.effectVolume','0');
   const state=window as unknown as {__audio?:AudioContext;__sounds:number;__audioSession:{type:string}};state.__sounds=0;state.__audioSession={type:'auto'};
   Object.defineProperty(navigator,'audioSession',{value:state.__audioSession,configurable:true});
   const Base=window.AudioContext;window.AudioContext=class extends Base {constructor(){super();state.__audio=this;}
@@ -19,15 +19,13 @@ test('activates zero-volume audio explicitly, decodes a real sound and recovers 
  const current=await page.request.get('/api/dartbrain/effects');
  expect((await page.request.put('/api/dartbrain/effects',{headers:{...headers,'If-Match':current.headers().etag},data:{giphyApiKey:'',rules:[{id:'audio',match:{kind:'ring',value:'T'},sound,visual:null}]}})).ok()).toBe(true);
  await setupLocalMatch(page,['Ben'],501);
- await page.getByRole('button',{name:'Ton einschalten',exact:true}).click();
- await expect(page.getByRole('button',{name:'Ton testen',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Ton (einschalten|aktivieren|testen)/})).toHaveCount(0);
  await clickT20(page);
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__sounds:number}).__sounds)).toBe(1);
- expect(await page.evaluate(()=>localStorage.getItem('dartbrain.effectVolume'))).toBe('100');
- expect(await page.evaluate(()=>(window as unknown as {__audioSession:{type:string}}).__audioSession.type)).toBe('playback');
+ expect(await page.evaluate(()=>localStorage.getItem('dartbrain.effectVolume'))).toBe('0');
+ expect(await page.evaluate(()=>(window as unknown as {__audioSession:{type:string}}).__audioSession.type)).toBe('auto');
  await page.evaluate(()=>(window as unknown as {__audio:AudioContext}).__audio.suspend());
- await expect(page.getByRole('button',{name:'Ton aktivieren',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Ton aktivieren',exact:true}).click();await clickT20(page);
+ await clickT20(page);
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__sounds:number}).__sounds)).toBe(2);
  await page.screenshot({path:info.outputPath('audio-control.png')});
 });

@@ -187,7 +187,7 @@ export function TopBar({
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
             {!matchHeader?.spectator && <CollectionStatusButton devices={devices}/>}
             {connection}
-            {!matchHeader?.spectator && <Button className="top-bar__camera-button" variant="default" size="compact-sm"
+            {!matchHeader && <Button className="top-bar__camera-button" variant="default" size="compact-sm"
               leftSection={<CameraIcon />} aria-label="Kameras" title="Kameras verbinden und verwalten" aria-haspopup="dialog"
               onClick={onCameraSettings}>Kameras{scoring > 0 ? ' · ' + scoring : ''}</Button>}
 

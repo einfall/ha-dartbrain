@@ -1,13 +1,12 @@
+import { LobbyWrapper,MatchWrapper,SpectateWrapper } from './components/AppRoutes';
 import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import {useCameraControl} from './hooks/useCameraControl';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
 import {RemoteCameraPanel} from './components/RemoteCameraPanel';
-import { SpectateStatus } from './components/SpectateStatus';
-import type {RemoteBoardPreview} from './components/RemoteBoardImage';
 import type {CameraControlStateMessage} from '../shared/cameraControl';
-import { Routes, Route, Navigate, matchPath, useLocation, useNavigate, useParams } from 'react-router';
-import { useCallback, useEffect, useRef, useState, type RefCallback, type ReactNode } from 'react';
-import { Alert, AppShell, Button, Center, Group, Loader, Modal, Overlay, Stack, Text } from '@mantine/core';
+import { Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router';
+import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
+import { AppShell, Button, Center, Group, Loader, Modal, Overlay, Stack, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useMatch } from './hooks/useMatch';
 import { handleEffectMessage, HitEffects } from './effects/HitEffects';
@@ -25,10 +24,7 @@ import {
   loadBoardCamera, loadMediaEnabled, loadStraightenVideo,
   saveBoardCamera, saveMediaEnabled, saveStraightenVideo,
 } from './lib/mediaStorage';
-import { useNavigationGuard } from './hooks/useNavigationGuard';
 import { HomePage } from './pages/HomePage';
-import { LobbyPage } from './pages/LobbyPage';
-import { MatchScreen } from './pages/MatchScreen';
 import { JoinHandler } from './pages/JoinHandler';
 import { TopBar } from './components/TopBar';
 import { PlayerProfiles, PlayerStatisticsPage } from './components/profiles/PlayerProfiles';
@@ -39,14 +35,9 @@ import { playPreference } from './lib/playPreferences';
 import { loadReconnectInfo } from './lib/ws';
 import { cameraDiagnostic } from './lib/cameraDiagnostics';
 import type { ServerMessage } from '../shared/protocol';
-import type { ControlMessage, VideoFeedId } from '../shared/media';
-import type { VideoFeedView } from './hooks/useVideoFeed';
-import type { DartThrow, Lobby, MatchState, ModePanel, ModeView, RematchAnswer } from '../shared/types';
-import type { DartSlotTarget } from '../shared/visitEdits';
+import type { ControlMessage } from '../shared/media';
 import { boardCount } from '../shared/types';
-import type { ModeDescriptor } from '../shared/settings';
 import { modeBans } from '../shared/settings';
-import type { Standings } from '../shared/matchFormat';
 import { CONFIG_DEFAULTS } from '../shared/config';
 
 const CAMERA_OFF: BoardCameraState = { status: 'off', stream: null };
@@ -141,15 +132,15 @@ export function App() {
   );
   const ipadEnabled = cameraRequested && cameraAllowed;
   const ipadStills = useRef<StillSource | null>(null);
-  const cameraInBoard = pathname.startsWith('/match/') && localMatch && match?.status === 'in_progress';
+  const cameraInBoard = pathname.startsWith('/match/') && !!match && !isSpectator;
   useEffect(() => {
-    if (!cameraInBoard || !match?.id || !connected || autoCameraMatch.current === match.id) return;
+    if (!cameraInBoard || !localMatch || match?.status !== 'in_progress' || !connected || autoCameraMatch.current === match.id) return;
     autoCameraMatch.current = match.id;
     if (playPreference('autoCamera') && loadSettings().camera) {
       setCameraRequested(true);
       cameraDiagnostic('ipad.auto-start');
     }
-  }, [cameraInBoard, match?.id, connected]);
+  }, [cameraInBoard, localMatch, match?.id, match?.status, connected]);
   useEffect(() => { if (!cameraAllowed) stopIpadCamera(); }, [cameraAllowed, stopIpadCamera]);
   useEffect(() => {
     if (!ipadEnabled) return;
@@ -438,7 +429,8 @@ export function App() {
   useEffect(()=>{if(!cameraInBoard){setSelectedCameraKey(null);setCameraControlOpen(false);}},[cameraInBoard]);
   const cameraChoices=[...(cameraAllowed?[{id:'local',label:localCameraName,available:connected}]:[]),
     ...devices.devices.filter(d=>d.deviceId!==integrated.identity?.deviceId).map(d=>({id:d.deviceId,label:d.label,available:d.active&&d.online&&d.media==='video',reason:!d.active?'Auf diesem iPad nicht aktiv':!d.online?'Gerät offline':d.media!=='video'?'Live-Medienfreigabe am Gerät aktivieren':undefined}))];
-  const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} onSelect={selectCamera} onSettings={()=>setCameraControlOpen(true)} onManage={()=>setDeviceSettingsOpen(true)}/>:undefined;
+  const connectedCameraCount=activeCameras.length+(ipadEnabled&&boardCameraState.stream?.getVideoTracks().some(track=>track.readyState==='live')&&!activeCameras.some(camera=>camera.deviceId===integrated.identity?.deviceId)?1:0);
+  const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} cameraCount={connectedCameraCount} onSelect={selectCamera} onManage={()=>setDeviceSettingsOpen(true)}/>:undefined;
   const remotePreview=selectedCameraKey&&selectedCameraKey!=='local'?cameraControl.values[selectedCameraKey]?.state?.previewFrame:undefined;
   const matchCamera=selectedCameraKey&&selectedCameraKey!=='local'?{
     status:(selectedDevice?.cameraError?'error':selectedFeed?.status==='live'||remotePreview&&Date.now()-remotePreview.capturedAt<5000?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
@@ -611,11 +603,11 @@ export function App() {
         closeButtonProps={{ 'aria-label': 'Kameras schließen' }}>
         <Stack>
           <Text size="sm" c="dimmed">Kameras verbinden, für diese Spielanzeige aktivieren und ihre Medienfreigabe verwalten.
-            Die Ansicht und Einstellungen einer einzelnen Kamera wählst du während der Partie an der Board-Karte.</Text>
-          {cameraInBoard && selectedCameraKey && <Button variant="default" disabled={!selectedCameraOnline} onClick={() => {
-            setDeviceSettingsOpen(false);
-            setCameraControlOpen(true);
-          }}>Einstellungen für {selectedCameraName}</Button>}
+            Hier findest du auch die Einstellungen jeder Kamera. Den Bildausschnitt wählst du über „Ansicht“ auf der Board-Karte.</Text>
+          {cameraInBoard && <Stack gap="xs">{cameraChoices.map(choice=><Button key={choice.id} variant="default" disabled={!choice.available}
+            aria-label={'Kameraeinstellungen: '+choice.label} onClick={()=>{
+              selectCamera(choice.id);setDeviceSettingsOpen(false);setCameraControlOpen(true);
+            }}>{choice.label} einstellen</Button>)}</Stack>}
           {ipadAction && (!cameraInBoard || !ipadEnabled) && <Button variant="light" disabled={ipadAction.disabled} onClick={() => {
             setDeviceSettingsOpen(false);
             ipadAction.onClick();
@@ -684,235 +676,5 @@ export function App() {
         />
       )}
     </AppShell>
-  );
-}
-
-interface LobbyWrapperProps {
-  ipadCamera?: IpadCameraAction;
-  lobby: Lobby | null;
-  modes: ModeDescriptor[];
-  ownPlayerIds: string[];
-  isSpectator: boolean;
-  /** Whether this user created the lobby — the server's answer, sent to this connection alone. */
-  isHost: boolean;
-  startMatch: () => void;
-  joinLobby: (code: string) => void;
-  leaveMatch: () => void;
-  updateSettings: (settings: any) => void;
-  addLocalPlayer: (name: string, profileId?: string) => void;
-  removePlayer: (playerId: string) => void;
-  reorderPlayer: (playerId: string, direction: 'up' | 'down') => void;
-  navigate: (path: string, opts?: { replace?: boolean }) => void;
-  error: string | null;
-}
-
-function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMatch, joinLobby, leaveMatch, ipadCamera, updateSettings, addLocalPlayer, removePlayer, reorderPlayer, navigate, error }: LobbyWrapperProps) {
-  useNavigationGuard(lobby, error, navigate);
-
-  if (!lobby) return <LoadingRoute label="Loading lobby…" />;
-  return (
-    <LobbyPage
-      lobby={lobby}
-      ipadCamera={ipadCamera}
-      modes={modes}
-      isCreator={isHost}
-      ownPlayerIds={ownPlayerIds}
-      isSpectator={isSpectator}
-      onStartGame={startMatch}
-      onJoinPlayer={joinLobby}
-      error={error}
-      onLeave={() => { leaveMatch(); navigate('/'); }}
-      onUpdateSettings={updateSettings}
-      onAddLocalPlayer={addLocalPlayer}
-      onRemovePlayer={removePlayer}
-      onReorderPlayer={reorderPlayer}
-    />
-  );
-}
-
-interface MatchWrapperProps {
-  cameraPicker?:ReactNode;
-  cameraSelection?:string|null;
-  remotePreview?: RemoteBoardPreview;
-  boardCameraControl?: BoardCameraControl;
-  effectHost: RefCallback<HTMLDivElement>;
-  connected: boolean;
-  match: MatchState | null;
-  view: ModeView | null;
-  standings: Standings | null;
-  panel?: ModePanel;
-  ownPlayerIds: string[];
-  isSpectator: boolean;
-  addDart: (dart: DartThrow) => void;
-  correctDart: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
-  confirmBoardEmpty: (expectedTurn:string)=>void;
-  setDartSlot: (target: DartSlotTarget, dart: DartThrow | null) => void;
-  visitHistoryOpen: boolean;
-  onCloseVisitHistory: () => void;
-  dismissError: () => void;
-  deleteDart: (visitId: string, dartId: string, expected: string) => void;
-  undoDart: () => void;
-  submitVisit: () => void;
-  submitPending: boolean;
-  onVoteRematch: (playerId: string, answer: RematchAnswer | 'neutral') => void;
-  evidence: (string | undefined)[] | null;
-  evidenceTips?: ([number, number] | undefined)[];
-  evidenceHistory?: Record<string, string>;
-  liveFeed: ReturnType<typeof selectVideoFeed>;
-  straightenVideo: boolean;
-  videoOffers: readonly VideoFeedView[];
-  onAcceptVideo: (feedId: VideoFeedId) => void;
-  onDeclineVideo: (feedId: VideoFeedId) => void;
-  navigate: (path: string, opts?: { replace?: boolean }) => void;
-  error: string | null;
-}
-
-function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
-  useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
-
-  if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
-  return (
-    <>
-      {!connected && <Alert color="yellow" role="status">Verbindung unterbrochen. Die Partie wird fortgesetzt, sobald der Server wieder erreichbar ist.</Alert>}
-      {error && <Alert color="orange" withCloseButton closeButtonLabel="Meldung schließen" onClose={dismissError}>{error}</Alert>}
-      <div inert={!connected} data-pending-checkout={view?.checkout ? 'true' : undefined}>
-        <MatchScreen
-          key={match.id}
-          cameraPicker={cameraPicker}
-          cameraSelection={cameraSelection}
-          remotePreview={remotePreview}
-          boardCameraControl={boardCameraControl}
-          effectHost={effectHost}
-          match={match}
-          view={view}
-          standings={standings}
-          panel={panel}
-          ownPlayerIds={ownPlayerIds}
-          isSpectator={isSpectator}
-          onAddDart={addDart}
-          onDeleteDart={deleteDart}
-          onCorrectDart={correctDart}
-          onSetDartSlot={setDartSlot}
-          onConfirmBoardEmpty={confirmBoardEmpty}
-          visitHistoryOpen={visitHistoryOpen}
-          onCloseVisitHistory={onCloseVisitHistory}
-          onUndoDart={undoDart}
-          onSubmitVisit={submitVisit}
-          submitPending={submitPending}
-          onVoteRematch={onVoteRematch}
-          evidence={evidence}
-          evidenceTips={evidenceTips}
-          evidenceHistory={evidenceHistory}
-          liveFeed={liveFeed}
-          straightenVideo={straightenVideo}
-          videoOffers={videoOffers}
-          onAcceptVideo={onAcceptVideo}
-          onDeclineVideo={onDeclineVideo}
-        />
-      </div>
-    </>
-  );
-}
-
-interface SpectateWrapperProps {
-  spectate: (id: string) => void;
-  connected: boolean;
-  connectionGeneration: number;
-  lobby: Lobby | null;
-  match: MatchState | null;
-  view: ModeView | null;
-  standings: Standings | null;
-  panel?: ModePanel;
-  modes: ModeDescriptor[];
-  leaveMatch: () => void;
-  navigate: (path: string, opts?: { replace?: boolean }) => void;
-  error: string | null;
-  evidence: (string | undefined)[] | null;
-  liveFeed: ReturnType<typeof selectVideoFeed>;
-  straightenVideo: boolean;
-  videoOffers: readonly VideoFeedView[];
-  onAcceptVideo: (feedId: VideoFeedId) => void;
-  onDeclineVideo: (feedId: VideoFeedId) => void;
-}
-
-function SpectateWrapper({ spectate, connected, connectionGeneration, lobby, match, view, standings, panel, modes, leaveMatch, navigate, error, evidence, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo }: SpectateWrapperProps) {
-  const { id } = useParams<{ id: string }>();
-  const lastSpectateRef = useRef<string | null>(null);
-
-  // The same guard the other two routes have, and this route needs it most: a watcher arrives
-  // holding nothing, so the effect that sends an empty page home has to leave `/spectate/` alone
-  // until the server has answered. That exemption is what left a mistyped or expired link on a
-  // spinner with nothing coming — the server does say `Lobby or match not found`, and until now
-  // nobody on this route was listening.
-  useNavigationGuard(lobby ?? match, error, navigate);
-
-  useEffect(() => {
-    if (!id || !connected) return;
-    const requestKey = `${connectionGeneration}:${id}`;
-    if (lastSpectateRef.current === requestKey) return;
-    lastSpectateRef.current = requestKey;
-    spectate(id);
-  }, [id, connected, connectionGeneration, spectate]);
-
-  const handleLeave = () => {
-    leaveMatch();
-    navigate('/');
-  };
-
-  if (lobby) {
-    return (
-      <LobbyPage
-        lobby={lobby}
-        modes={modes}
-        isCreator={false}
-        ownPlayerIds={[]}
-        isSpectator={true}
-        onStartGame={() => {}}
-        onLeave={handleLeave}
-        onUpdateSettings={() => {}}
-        onAddLocalPlayer={() => {}}
-        onRemovePlayer={() => {}}
-        onReorderPlayer={() => {}}
-      />
-    );
-  }
-
-  if (match && view && standings) {
-    return (
-      <>
-      <SpectateStatus matchId={match.id} finished={match.status === 'finished'} connected={connected} />
-      <MatchScreen
-        match={match}
-        view={view}
-        standings={standings}
-        panel={panel}
-        ownPlayerIds={[]}
-        isSpectator={true}
-        onAddDart={() => {}}
-        onUndoDart={() => {}}
-        onSubmitVisit={() => {}}
-        onVoteRematch={() => {}}
-        evidence={evidence}
-        liveFeed={liveFeed}
-        straightenVideo={straightenVideo}
-        videoOffers={videoOffers}
-        onAcceptVideo={onAcceptVideo}
-        onDeclineVideo={onDeclineVideo}
-      />
-      </>
-    );
-  }
-
-  return <LoadingRoute label="Loading…" />;
-}
-
-function LoadingRoute({ label }: { label: string }) {
-  return (
-    <Center mih="calc(100dvh - 52px)">
-      <Stack align="center" gap="sm">
-        <Loader color="green" />
-        <Text c="dimmed">{label}</Text>
-      </Stack>
-    </Center>
   );
 }

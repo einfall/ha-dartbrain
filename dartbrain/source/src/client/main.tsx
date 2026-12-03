@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { Center, Loader, MantineProvider } from '@mantine/core';
-import { App } from './App';
+import { deferredComponent } from './components/DeferredComponent';
 import { LayoutEditorProvider } from './layout/LayoutEditorContext';
 import { appCssVariables, appTheme } from './layout/appTheme';
 import { DEFAULT_APP_COLOR_SCHEME, appColorSchemeManager } from './layout/appColorScheme';
@@ -31,7 +31,7 @@ const colorSchemeManager = appColorSchemeManager(appTarget);
 // It is also mounted outside StrictMode, because the vision runtime it grows in phase 5 owns a
 // camera stream and a motion detector, and a double mount would start two of each.
 if (scorer) {
-  const ScorerApp = React.lazy(() => import('./ScorerApp').then(module => ({ default: module.ScorerApp })));
+  const ScorerApp = deferredComponent(async () => ({ default: (await import('./ScorerApp')).ScorerApp }), 'Kamera wird geladen …');
   root.render(
     <MantineProvider
       theme={appTheme}
@@ -45,6 +45,7 @@ if (scorer) {
     </MantineProvider>,
   );
 } else {
+  const App = deferredComponent(async () => ({ default: (await import('./App')).App }), 'DartBrain wird geladen …');
   root.render(
     <MantineProvider
       theme={appTheme}

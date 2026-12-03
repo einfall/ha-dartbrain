@@ -6,10 +6,12 @@ import { CameraIcon, CollectionIcon } from '../AppIcons';
 import { loadSettings } from '../../lib/scorerStorage';
 import { DartBrainSettings } from './DartBrainSettings';
 import { CollectionControls } from './CollectionControls';
-import { CollectionGallery } from './CollectionGallery';
-import { SessionSummary } from './TrainingEditor';
+import { deferredComponent } from '../DeferredComponent';
+import { SessionSummary } from './SessionSummary';
 import { collectionAction,useCollectionStatus } from './collectionApi';
 import { errorText } from './settingsApi';
+
+const CollectionGallery = deferredComponent(async () => ({ default: (await import('./CollectionGallery')).CollectionGallery }));
 
 export function CollectionStatusButton({devices}:{devices:DeviceView[]}) {
   const {status,error}=useCollectionStatus();

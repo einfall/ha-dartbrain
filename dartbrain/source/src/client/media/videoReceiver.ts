@@ -62,6 +62,9 @@ export interface ReceiverOptions {
  * only by a decoder that has stopped emitting entirely. See where it is applied.
  */
 const MAX_PENDING_GEOMETRY = 120;
+// A broken codec/device must not allocate decoders forever. A painted frame proves the replacement
+// works and replenishes this budget; merely submitting a keyframe does not.
+const MAX_DECODER_RECREATIONS = 3;
 
 export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame }: ReceiverOptions): VideoReceiver {
   const canvas = document.createElement('canvas');
@@ -77,6 +80,11 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
   let queuedGeometry: BoardGeometry | null = null;
   const pendingGeometry = new Map<number, BoardGeometry | null>();
   let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  let decoder: VideoDecoder | null = null;
+  let decoderGeneration = 0;
+  let recreations = 0;
+  let retryDecoderAt = 0;
+  let decoderExhausted = false;
 
   function cancelRecovery(): void {
     if (recoveryTimer !== null) clearTimeout(recoveryTimer);
@@ -87,7 +95,7 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
   // and a repair keyframe can itself disappear on the unreliable media channel.
   function recover(): void {
     synced = false;
-    if (closed || recoveryTimer !== null) return;
+    if (closed || decoderExhausted || recoveryTimer !== null) return;
     recoveryTimer = setTimeout(() => {
       recoveryTimer = null;
       recover();
@@ -96,45 +104,88 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
     requestKeyframe();
   }
 
-  const decoder = new VideoDecoder({
-    output: (frame) => {
-      try {
-        const restingGeometry = pendingGeometry.get(frame.timestamp);
-        if (closed || !context || restingGeometry === undefined) return;
-        // An output can skip frames. Each entry holds the resolved state, so skipped updates still
-        // apply to later pictures, and their unused entries can be discarded.
-        for (const seq of pendingGeometry.keys()) {
-          if (seq > frame.timestamp) break;
-          pendingGeometry.delete(seq);
-        }
-        context.drawImage(frame, 0, 0, canvas.width, canvas.height);
-        stats = { ...stats, restingGeometry };
-        onFrame?.();
-      } finally {
-        frame.close();
-      }
-    },
-    error: (e) => {
-      stats = { ...stats, error: e instanceof Error ? e.message : String(e) };
-      // Whatever state the decoder is in, it is not one we can continue from.
-      pendingGeometry.clear();
-      queuedGeometry = stats.restingGeometry;
-      recover();
-    },
-  });
-
-  try {
-    decoder.configure({
-      codec: profile.codec,
-      codedWidth: profile.width,
-      codedHeight: profile.height,
-      // Annex B keyframes carry their own parameter sets, so there is no `description` to pass and
-      // nothing to negotiate — which is exactly what lets a viewer join a feed already in progress.
-      optimizeForLatency: true,
-    });
-  } catch (e) {
-    stats = { ...stats, error: e instanceof Error ? e.message : String(e) };
+  function clearPending(): void {
+    pendingGeometry.clear();
+    queuedGeometry = stats.restingGeometry;
   }
+
+  function retireDecoder(): void {
+    const previous = decoder;
+    decoder = null;
+    decoderGeneration += 1;
+    clearPending();
+    try { previous?.close(); } catch { /* a fatal codec error has already closed it */ }
+  }
+
+  function decoderFailed(error: unknown, fatal: boolean): void {
+    stats = { ...stats, error: error instanceof Error ? error.message : String(error) };
+    clearPending();
+    if (fatal) {
+      retireDecoder();
+      retryDecoderAt = performance.now() + VIDEO.keyframeMinIntervalMs;
+      if (recreations >= MAX_DECODER_RECREATIONS) {
+        decoderExhausted = true;
+        stats = { ...stats, error: `${stats.error} (decoder recovery limit reached)` };
+        cancelRecovery();
+      }
+    }
+    recover();
+  }
+
+  function configureDecoder(initial = false): boolean {
+    if (closed || decoderExhausted || (!initial && performance.now() < retryDecoderAt)) return false;
+    if (!initial && recreations >= MAX_DECODER_RECREATIONS) {
+      decoderExhausted = true;
+      stats = { ...stats, error: 'Video decoder unavailable (decoder recovery limit reached)' };
+      cancelRecovery();
+      return false;
+    }
+    if (!initial) recreations += 1;
+    const generation = ++decoderGeneration;
+    try {
+      const next = new VideoDecoder({
+        output: (frame) => {
+          try {
+            // Browsers may already have queued callbacks when close/error retires a decoder.
+            // A sequence number alone cannot establish which decoder produced that picture.
+            if (closed || generation !== decoderGeneration || !context) return;
+            const restingGeometry = pendingGeometry.get(frame.timestamp);
+            if (restingGeometry === undefined) return;
+            for (const seq of pendingGeometry.keys()) {
+              if (seq > frame.timestamp) break;
+              pendingGeometry.delete(seq);
+            }
+            context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+            recreations = 0;
+            stats = { ...stats, restingGeometry, error: undefined };
+            onFrame?.();
+          } finally {
+            frame.close();
+          }
+        },
+        error: (error) => {
+          if (closed || generation !== decoderGeneration) return;
+          // WebCodecs closes a decoder before invoking this callback. It cannot be configured or
+          // decoded again; wait for a fresh keyframe and construct a replacement instead.
+          decoderFailed(error, true);
+        },
+      });
+      decoder = next;
+      next.configure({
+        codec: profile.codec,
+        codedWidth: profile.width,
+        codedHeight: profile.height,
+        // Annex B keyframes carry SPS/PPS, so a replacement needs no out-of-band description.
+        optimizeForLatency: true,
+      });
+      return next.state === 'configured';
+    } catch (error) {
+      decoderFailed(error, true);
+      return false;
+    }
+  }
+
+  configureDecoder(true);
 
   function drop(): void {
     stats = { ...stats, dropped: stats.dropped + 1 };
@@ -170,7 +221,14 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
         return;
       }
 
-      if (decoder.state !== 'configured') { recover(); drop(); return; }
+      if (decoder?.state !== 'configured') {
+        if (decoder) {
+          retireDecoder();
+          retryDecoderAt = performance.now() + VIDEO.keyframeMinIntervalMs;
+        }
+        if (!header.key || !configureDecoder()) { recover(); drop(); return; }
+      }
+      const activeDecoder = decoder!;
 
       const restingGeometry = header.restingGeometry === undefined
         ? queuedGeometry : header.restingGeometry;
@@ -186,7 +244,7 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
         pendingGeometry.delete(oldest.value);
       }
       try {
-        decoder.decode(new EncodedVideoChunk({
+        activeDecoder.decode(new EncodedVideoChunk({
           type: header.key ? 'key' : 'delta',
           // Paint immediately, without scheduling by source time. A unique sequence timestamp
           // pairs outputs with metadata even when the source encoder repeats timestamps.
@@ -206,9 +264,7 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
           bytes: stats.bytes + payload.byteLength,
         };
       } catch (e) {
-        pendingGeometry.delete(header.seq);
-        stats = { ...stats, error: e instanceof Error ? e.message : String(e) };
-        recover();
+        decoderFailed(e, activeDecoder.state === 'closed');
       }
     },
 
@@ -218,8 +274,7 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
       if (closed) return;
       closed = true;
       cancelRecovery();
-      pendingGeometry.clear();
-      try { decoder.close(); } catch { /* already gone */ }
+      retireDecoder();
     },
   };
 }

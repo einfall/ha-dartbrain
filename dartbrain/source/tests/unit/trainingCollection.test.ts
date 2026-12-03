@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { crc32,deflateSync } from 'node:zlib';
 import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { beginCollectionCapture,closeTrainingDatabase,dropTrainingUpload,finishTrainingUpload,readTrainingSample,recordTrainingCorrection,reserveTrainingUpload,saveTrainingSettings } from '../../src/server/trainingStore';
-import { collectionDeletionPreview,clearCollectionSession,collectionExport,collectionImage,collectionImages,collectionSession,collectionStatus,createCollectionDataset,createCollectionSession,datasetImages,deleteCollectionSession,imageBytes,migrateOriginalArchive,pauseCollectionSession,resumeCollectionSession,reviseCollectionImage,selectCollectionSession,settleCollection } from '../../src/server/trainingCollection';
+import { collectionDeletionPreview,clearCollectionSession,collectionExport,collectionImage,collectionImages,collectionSession,collectionStatus,createCollectionDataset,createCollectionSession,datasetImages,deleteCollectionSession,imageBytes,migrateOriginalArchive,pauseCollectionSession,recordCollectionCorrection,registerCapture,resumeCollectionSession,reviseCollectionImage,saveCapture,selectCollectionSession,settleCollection,type SaveCapture } from '../../src/server/trainingCollection';
 import { scoreFromBoardCoords } from '../../src/shared/scoring';
 
 const disk=vi.hoisted(()=>({available:undefined as number|undefined}));
@@ -281,4 +281,94 @@ it('recovers a reached goal as paused when restart interrupts its remaining came
  closeTrainingDatabase();
  expect(collectionSession(session.id,board)).toMatchObject({state:'paused',images:1,throws:1,goal:{remaining:0}});
  expect(reserve('after-restart')).toBeNull();
+});
+
+it('reuses bounded status queries and invalidates counters after score edits, exclusions and clearing',async()=>{
+ const session=createCollectionSession(board,'Cached');await upload('cached',1,'camera-a');await upload('cached',2,'camera-b');
+ const initial=collectionStatus(board);expect(initial).toMatchObject({images:2,throws:1,automatic:2,manual:0});
+ initial.sessions[0].images=-100;
+ const prepare=vi.spyOn(DatabaseSync.prototype,'prepare');
+ expect(collectionStatus(board).images).toBe(2);expect(collectionSession(session.id,board).images).toBe(2);
+ expect(prepare).not.toHaveBeenCalled();
+ recordTrainingCorrection({id:'cached',x:540000,y:500000,score:scoreFromBoardCoords(540000,500000)},board);
+ prepare.mockClear();expect(collectionStatus(board)).toMatchObject({images:2,automatic:0,manual:2});
+ expect(prepare.mock.calls).toHaveLength(3);
+ const image=collectionImages(board,session.id).images[0];
+ reviseCollectionImage(board,image.id,{revision:image.revision,eventId:'exclude-cached',action:'exclude'});
+ expect(collectionSession(session.id,board)).toMatchObject({images:2,manual:1,excluded:1});
+ const plan=collectionDeletionPreview(board,session.id);await clearCollectionSession(board,session.id,plan.revision,true);
+ expect(collectionStatus(board)).toMatchObject({images:0,throws:0,bytes:0,automatic:0,manual:0});
+ prepare.mockRestore();
+});
+
+it('freezes all export batches before archive awaits and pins both after/before originals until release',async()=>{
+ const session=createCollectionSession(board,'Large snapshot');
+ const request=beginCollectionCapture(board,{throwId:'first',dartId:'first',matchId:'match',visitId:'visit',kind:'detected',
+  cameraId:'camera-a',cameraName:'A',frameId:'after',tipIndex:0})!;
+ reserveTrainingUpload(request.token);await finishTrainingUpload(request.token,frame('after'),png(1));
+ reserveTrainingUpload(request.beforeToken);await finishTrainingUpload(request.beforeToken,frame('before'),png(0));
+ const original=collectionImages(board,session.id).images[0];
+ const database=new DatabaseSync(join(directory,'training-collections.sqlite'));
+ const clone=database.prepare(`INSERT INTO capture_images SELECT ?,sessionId,boardKey,cameraId,?,role,hash,legacyId,
+   json_set(json,'$.id',?,'$.frameId',?) FROM capture_images WHERE id=?`);
+ database.exec('BEGIN');
+ for(let index=0;index<520;index++) {
+  const id='batch-'+index;clone.run(id,id,id,id,original.id);
+  database.prepare('INSERT INTO capture_before_links VALUES (?,?)').run(id,original.beforeImage!.id);
+ }
+ database.exec('COMMIT');database.close();
+ closeTrainingDatabase();
+ const pending=collectionExport(board,'session',session.id);
+ await Promise.resolve(); // Export has frozen metadata and yielded for its first archive hash.
+ reviseCollectionImage(board,'batch-519',{revision:0,eventId:'during-export',action:'empty'});
+ const snapshot=await pending;
+ expect(snapshot.images).toHaveLength(521);
+ expect(snapshot.images.find(entry=>entry.image.id==='batch-519')!.image).toMatchObject({review:'automatic',emptyConfirmed:false});
+ expect(snapshot.images.every(entry=>entry.beforeImage?.id===original.beforeImage!.id)).toBe(true);
+ const plan=collectionDeletionPreview(board,session.id);await deleteCollectionSession(board,session.id,plan.revision,true);
+ expect(readdirSync(join(directory,'training-archive')).filter(name=>name.endsWith('.png'))).toHaveLength(2);
+ await snapshot.release();
+ expect(readdirSync(join(directory,'training-archive')).filter(name=>name.endsWith('.png'))).toHaveLength(0);
+});
+
+it('invalidates committed image counts even when applying a saved correction subsequently fails',async()=>{
+ const session=createCollectionSession(board,'Partial upload');
+ registerCapture(board,session.id,{throwId:'partial',matchId:'match',visitId:'visit',kind:'detected'});
+ const score=scoreFromBoardCoords(540000,500000);
+ recordCollectionCorrection(board,'partial',{x:540000,y:500000,label:score.label,points:score.points});
+ expect(collectionStatus(board).images).toBe(0);
+ const database=new DatabaseSync(join(directory,'training-collections.sqlite'));
+ database.exec(`CREATE TRIGGER reject_revision BEFORE INSERT ON capture_revisions BEGIN SELECT RAISE(ABORT,'revision failure'); END`);
+ await expect(saveCapture({board,sessionId:session.id,imageId:'partial-image',throwId:'partial',dartId:'partial',matchId:'match',visitId:'visit',
+  cameraId:'camera',cameraName:'Camera',frameId:'partial',role:'after',afterId:null,kind:'detected',tipIndex:0,
+  geometry:frame('partial') as unknown as SaveCapture['geometry']},png(1))).rejects.toThrow(/revision failure/);
+ expect(database.prepare("SELECT count(*) AS n FROM capture_images WHERE role='after'").get()!.n).toBe(1);
+ expect(collectionStatus(board)).toMatchObject({images:1,throws:1,automatic:1});
+ database.close();
+});
+
+it('invalidates prior successful revisions when a later camera correction fails',async()=>{
+ const session=createCollectionSession(board,'Partial camera correction');await upload('partial',1,'camera-a');await upload('partial',2,'camera-b');
+ expect(collectionStatus(board)).toMatchObject({images:2,manual:0,automatic:2});
+ const database=new DatabaseSync(join(directory,'training-collections.sqlite'));
+ const ordered=database.prepare("SELECT i.id FROM capture_images i JOIN capture_links l ON l.imageId=i.id WHERE l.dartId=? AND i.boardKey=? AND i.role='after'").all('partial',board);
+ database.exec(`CREATE TABLE blocked_revision (imageId TEXT);
+  CREATE TRIGGER reject_second_revision BEFORE INSERT ON capture_revisions
+  WHEN NEW.imageId=(SELECT imageId FROM blocked_revision LIMIT 1) BEGIN SELECT RAISE(ABORT,'second camera failure'); END`);
+ database.prepare('INSERT INTO blocked_revision VALUES (?)').run(String(ordered[1].id));
+ const score=scoreFromBoardCoords(540000,500000);
+ expect(()=>recordCollectionCorrection(board,'partial',{x:540000,y:500000,label:score.label,points:score.points})).toThrow(/second camera failure/);
+ expect(collectionSession(session.id,board)).toMatchObject({images:2,manual:1,automatic:1});
+ database.close();
+});
+
+it('invalidates session state if changing the board selection fails after pausing recording',()=>{
+ const first=createCollectionSession(board,'First'),second=createCollectionSession(board,'Second');
+ expect(collectionStatus(board).recording).toBe(true);
+ const database=new DatabaseSync(join(directory,'training-collections.sqlite'));
+ database.exec(`CREATE TRIGGER reject_selection BEFORE INSERT ON capture_boards BEGIN SELECT RAISE(ABORT,'selection failure'); END`);
+ expect(()=>selectCollectionSession(board,first.id)).toThrow(/selection failure/);
+ expect(collectionStatus(board)).toMatchObject({activeSessionId:second.id,recording:false});
+ expect(collectionSession(second.id,board).state).toBe('paused');
+ database.close();
 });

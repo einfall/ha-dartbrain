@@ -199,16 +199,13 @@ function boardPlayers(match: MatchState, held: string[]): string[] {
  * exactly why the check is here: a spectator with a paired camera must not become a scorer.
  */
 function resolveScoringTarget(ownerSessionId: string): { match: MatchState; ownerPlayerIds: string[] } | null {
-  for (const [, client] of allClients()) {
-    if (client.deviceId || client.sessionId !== ownerSessionId) continue;
-    if (client.isSpectator || !client.matchId) return null;
-    const match = getMatch(client.matchId);
-    if (!match || match.status !== 'in_progress') return null;
-    // A frontend's cameras score for the players that frontend holds, and for no others. Holding
-    // every player in the match is not a special case of that — it is the same rule.
-    return { match, ownerPlayerIds: boardPlayers(match, playersOf(client)) };
-  }
-  return null;
+  const socket = findSessionSocket(ownerSessionId);
+  const client = socket ? getClient(socket) : undefined;
+  if (!client || client.isSpectator || !client.matchId) return null;
+  const match = getMatch(client.matchId);
+  if (!match || match.status !== 'in_progress') return null;
+  // Current seat ownership and roster order are deliberately evaluated after the indexed lookup.
+  return { match, ownerPlayerIds: boardPlayers(match, playersOf(client)) };
 }
 
 /**

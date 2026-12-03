@@ -19,9 +19,18 @@ import { maxPlayersFor } from './store';
 import { standingsOf } from '../shared/matchFormat';
 
 const clients = new Map<WebSocket, Client>();
+// Session identity is fixed for the lifetime of a registered connection. Roles/room membership
+// remain live Client fields, so camera pairing, takeover and spectator changes need no shadow copy.
+const sessionSockets = new Map<string, Set<WebSocket>>();
+const registeredSessions = new Map<WebSocket, string>();
 
 export function addClient(ws: WebSocket, client: Client): void {
+  dropClient(ws);
   clients.set(ws, client);
+  let sockets = sessionSockets.get(client.sessionId);
+  if (!sockets) sessionSockets.set(client.sessionId, sockets = new Set());
+  sockets.add(ws);
+  registeredSessions.set(ws, client.sessionId);
 }
 
 export function getClient(ws: WebSocket): Client | undefined {
@@ -29,6 +38,13 @@ export function getClient(ws: WebSocket): Client | undefined {
 }
 
 export function dropClient(ws: WebSocket): void {
+  const sessionId = registeredSessions.get(ws);
+  if (sessionId !== undefined) {
+    const sockets = sessionSockets.get(sessionId);
+    sockets?.delete(ws);
+    if (!sockets?.size) sessionSockets.delete(sessionId);
+    registeredSessions.delete(ws);
+  }
   clients.delete(ws);
 }
 
@@ -81,46 +97,60 @@ export function holdsPlayer(client: Client, playerId: string): boolean {
 const MAX_OUTBOUND_BUFFER_BYTES = 4 * 1024 * 1024;
 
 export function send(ws: WebSocket, msg: ServerMessage): void {
+  sendShared(ws,msg,new Map());
+}
+
+type SerializedVariants = Map<boolean,{raw:string;bytes:number}>;
+/** A cache belongs to one synchronous broadcast only; later mutations are serialized afresh. */
+function sendShared(ws: WebSocket, msg: ServerMessage, variants: SerializedVariants): void {
   if (ws.readyState === ws.OPEN) {
     if (ws.bufferedAmount > MAX_OUTBOUND_BUFFER_BYTES) {
       ws.terminate();
       return;
     }
+    let privateInvite = true;
     if (msg.type === 'lobby_state') {
       // An invite admits a new participant. Filter at the recipient boundary so both direct
       // replies and room broadcasts keep it private, regardless of the addressed role fields.
       const client = getClient(ws);
-      const mayInvite = client && client.lobbyId === msg.lobby.id && !client.isSpectator
-        && !client.deviceId && holdsSeat(msg.lobby.id, client.sessionId);
-      if (!mayInvite) {
+      privateInvite = Boolean(client && client.lobbyId === msg.lobby.id && !client.isSpectator
+        && !client.deviceId && holdsSeat(msg.lobby.id, client.sessionId));
+      if (!privateInvite) {
         // Broadcasts reuse this message for other recipients; never redact it in place.
         msg = { ...msg, lobby: { ...msg.lobby, inviteCode: null } };
       }
     }
-    const raw = formatMessage(msg);
-    if (ws.bufferedAmount + Buffer.byteLength(raw) > MAX_OUTBOUND_BUFFER_BYTES) {
+    let serialized = variants.get(privateInvite);
+    if (!serialized) {
+      const raw=formatMessage(msg);
+      serialized={raw,bytes:Buffer.byteLength(raw)};
+      variants.set(privateInvite,serialized);
+    }
+    if (ws.bufferedAmount + serialized.bytes > MAX_OUTBOUND_BUFFER_BYTES) {
       // A close handshake would queue behind the backlog. Terminate instead; the ordinary close
       // listener still owns departure and resource cleanup. Other broadcast recipients continue.
       ws.terminate();
       return;
     }
-    ws.send(raw);
+    ws.send(serialized.raw);
   }
 }
 
 export function broadcastToLobby(lobbyId: string, msg: ServerMessage, excludeWs?: WebSocket): void {
+  const variants:SerializedVariants=new Map();
   for (const [ws, client] of clients) {
     if (ws === excludeWs) continue;
     if (client.lobbyId === lobbyId || client.matchId === lobbyId) {
-      send(ws, msg);
+      sendShared(ws, msg,variants);
     }
   }
 }
 
 export function broadcastToMatch(matchId: string, msg: ServerMessage): void {
+  const variants:SerializedVariants=new Map();
   for (const [ws, client] of clients) {
     if (client.matchId === matchId) {
-      send(ws, msg);
+      sendShared(ws, msg,variants);
     }
   }
 }
@@ -142,8 +172,9 @@ export function usersInLobby(lobbyId: string): number {
 
 /** The frontend connection for a session, if it is here. Never a scoring device. */
 export function findSessionSocket(sessionId: string): WebSocket | null {
-  for (const [ws, client] of clients) {
-    if (!client.deviceId && client.sessionId === sessionId) return ws;
+  for (const ws of sessionSockets.get(sessionId) ?? []) {
+    const client=clients.get(ws);
+    if (client && !client.deviceId) return ws;
   }
   return null;
 }

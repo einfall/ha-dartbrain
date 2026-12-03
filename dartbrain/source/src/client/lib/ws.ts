@@ -1,3 +1,4 @@
+import { ACCESS_CHANGED_EVENT } from './visiblePolling';
 const RECONNECT_KEY = 'dartbrain_reconnect';
 
 /**
@@ -19,7 +20,10 @@ export interface ReconnectInfo {
  */
 export function saveReconnectInfo(info: ReconnectInfo): void {
   try {
-    sessionStorage.setItem(RECONNECT_KEY, JSON.stringify(info));
+    const encoded = JSON.stringify(info);
+    if (sessionStorage.getItem(RECONNECT_KEY) === encoded) return;
+    sessionStorage.setItem(RECONNECT_KEY, encoded);
+    window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));
   } catch {
     // sessionStorage unavailable
   }
@@ -42,7 +46,9 @@ export function loadReconnectInfo(): ReconnectInfo | null {
 
 export function clearReconnectInfo(): void {
   try {
+    const hadSeat = sessionStorage.getItem(RECONNECT_KEY) !== null;
     sessionStorage.removeItem(RECONNECT_KEY);
+    if (hadSeat) window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));
   } catch {
     // ignore
   }

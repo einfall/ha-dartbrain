@@ -67,7 +67,7 @@ describe('motion detector teardown', () => {
 
   it.each(['capture', 'readback'])('waits for GPU %s, suppresses late reports and releases owned resources once', async stage => {
     const reading = deferred();
-    const buffers: Array<{ destroy: ReturnType<typeof vi.fn> }> = [];
+    const buffers: Array<{ label: string; destroy: ReturnType<typeof vi.fn> }> = [];
     const mapAsync = vi.fn(() => stage === 'readback' ? reading.promise : Promise.resolve());
     const texture = { createView: () => ({}), destroy: vi.fn() };
     const pass = { setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn() };
@@ -75,8 +75,8 @@ describe('motion detector teardown', () => {
       createComputePipeline: () => ({ getBindGroupLayout: () => ({}) }),
       createShaderModule: vi.fn(), createSampler: vi.fn(), createBindGroup: vi.fn(),
       createTexture: () => texture,
-      createBuffer: ({ size }: { size: number }) => {
-        const buffer = { destroy: vi.fn(), mapAsync, getMappedRange: () => new ArrayBuffer(size), unmap: vi.fn() };
+      createBuffer: ({ label, size }: { label: string; size: number }) => {
+        const buffer = { label, destroy: vi.fn(), mapAsync, getMappedRange: () => new ArrayBuffer(size), unmap: vi.fn() };
         buffers.push(buffer);
         return buffer;
       },
@@ -109,7 +109,12 @@ describe('motion detector teardown', () => {
     reading.resolve();
     await disposing;
     await vi.advanceTimersByTimeAsync(1000);
-    expect(buffers).toHaveLength(8);
+    expect(buffers).toHaveLength(7);
+    expect(buffers.map(buffer => buffer.label)).not.toContain('ADPA motion current gray');
+    const hBlurBindings = device.createBindGroup.mock.calls.find(([group]) => group.label === 'ADPA motion h-blur bind group')![0].entries;
+    expect(hBlurBindings.map((entry: GPUBindGroupEntry) => entry.binding)).toEqual([0, 1, 2, 3]);
+    expect(hBlurBindings[2].resource.buffer.label).toBe('ADPA motion h-blur');
+    expect(hBlurBindings[3].resource.buffer.label).toBe('ADPA motion h-blur params');
     buffers.forEach(buffer => expect(buffer.destroy).toHaveBeenCalledOnce());
     expect(texture.destroy).toHaveBeenCalledOnce();
     expect(device.destroy).not.toHaveBeenCalled();

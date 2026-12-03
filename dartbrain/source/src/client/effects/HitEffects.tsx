@@ -1,15 +1,15 @@
-import { Button } from '@mantine/core';
+import { Text } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EffectSettings } from '../../shared/dartEffects';
 import type { DartHitEvent } from '../../shared/dartEvents';
 import type { PendingCheckout } from '../../shared/types';
 import type { GameEvent } from '../../shared/gameEvents';
-import { effectDisplay, playPreference, usePlayPreference } from '../lib/playPreferences';
+import { effectDisplay, playPreference } from '../lib/playPreferences';
 import type { ServerMessage } from '../../shared/protocol';
 import {
-  effectAudioState, effectEvents, effectRefresh, effectSoundEnabled, effectVolume, saveEffectVolume, playBoardReadySound,
-  gameEffect, matchEffect, playEffect, refreshEffectSettings, unlockEffectSound,
+  effectAudioState, effectEvents, effectRefresh, effectSoundEnabled, installAutomaticEffectSound,
+  gameEffect, matchEffect, playEffect, refreshEffectSettings,
 } from './playback';
 
 const hitEvent = 'live-hit';
@@ -39,9 +39,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
   const pendingSettings = useRef<Promise<void> | null>(null);
   const [rules, setRules] = useState(config.current.rules);
   const [enabledSound, setEnabledSound] = useState(effectSoundEnabled);
-  const [volume, setVolume] = useState(effectVolume);
-  const [unlockFailed, setUnlockFailed] = useState(false);
-  const masterEnabled = usePlayPreference('effects');
+  useEffect(installAutomaticEffectSound, []);
   const celebrated = useRef(new Set<string>());
   const rounds = useRef(new Set<string>());
   const seenHits = useRef(new Set<string>());
@@ -105,21 +103,20 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
         celebrated.current.add(checkout.key);
         if (celebrated.current.size > 128) celebrated.current.delete(celebrated.current.values().next().value!);
         queue = queue.then(async () => {
-          if (!playPreference('effects')) return;
           await pendingSettings.current;
           if (page.signal.aborted || !host.current) return;
           const triggers = ['checkout', 'leg_won', ...(checkout.setFinished ? ['set_won'] : []), ...(checkout.matchFinished ? ['match_won'] : [])];
           const rule = gameEffect(config.current.rules, triggers);
           if (rule) {
             const inBoard = effectDisplay() === 'board';
-            await playEffect(inBoard ? boardHost : host.current, rule, config.current.giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
+            await playEffect(inBoard ? boardHost : host.current, playPreference('effects')?rule:{...rule,visual:null}, config.current.giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
           }
         }).catch(() => {}).finally(() => { if (!page.signal.aborted) complete.current?.(checkout.key); });
       }
     }
     const live = (event: Event) => {
       const hit = (event as CustomEvent<DartHitEvent | GameEvent>).detail;
-      if (!playPreference('effects') || hit.match_id !== matchId || !owners.current.includes(hit.player_id)) return;
+      if (hit.match_id !== matchId || !owners.current.includes(hit.player_id)) return;
       if (hit.event_type === 'dart_hit' && (hit.checkout || hit.bust)) return;
       if (hit.event_type !== 'dart_hit' && hit.leg && rounds.current.has(`${hit.match_id}/${hit.leg}`)
         && ['leg_won', 'set_won', 'match_won'].includes(hit.event_type)) return;
@@ -143,10 +140,10 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
         const rule = hit.event_type === 'dart_hit' ? matchEffect(rules, hit.label, hit.points) : gameEffect(rules, triggers);
         if (!rule || signal.aborted || !host.current) return;
         const inBoard = effectDisplay() === 'board';
-        await playEffect(inBoard ? boardHost : host.current, rule, giphyApiKey, signal, inBoard ? 'board' : 'overlay');
+        await playEffect(inBoard ? boardHost : host.current, playPreference('effects')?rule:{...rule,visual:null}, giphyApiKey, signal, inBoard ? 'board' : 'overlay');
       }).catch(() => {});
     };
-    const audioState = () => { setEnabledSound(effectSoundEnabled()); setVolume(effectVolume()); };
+    const audioState = () => setEnabledSound(effectSoundEnabled());
     effectEvents.addEventListener(hitEvent, live);
     effectEvents.addEventListener(effectAudioState, audioState);
     return () => {
@@ -158,14 +155,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
 
   return createPortal(<>
     <div ref={host} />
-    {masterEnabled && matchId && ownPlayerIds.length > 0 && rules.some(rule => rule.enabled !== false && rule.sound) &&
-      <Button className="dart-effect-enable" size="xs" onClick={() => {
-        if (effectVolume() === 0) saveEffectVolume(100);
-        void unlockEffectSound().then(ok => {
-          if (ok) playBoardReadySound();
-          setEnabledSound(ok);
-          setUnlockFailed(!ok);
-        });
-      }}>{volume === 0 ? 'Ton einschalten' : unlockFailed ? 'Ton erneut aktivieren' : enabledSound ? 'Ton testen' : 'Ton aktivieren'}</Button>}
+    {!enabledSound && matchId && ownPlayerIds.length > 0 && rules.some(rule => rule.enabled !== false && rule.sound) &&
+      <Text role="status" className="dart-effect-enable" size="xs">Für Ton einmal den Bildschirm berühren. Lautstärke am Gerät steuern.</Text>}
   </>, document.body);
 }

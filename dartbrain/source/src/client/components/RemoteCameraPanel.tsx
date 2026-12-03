@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Alert,Button,Group,Modal,NativeSelect,NumberInput,SimpleGrid,Slider,Stack,Switch,Text} from '@mantine/core';
 import type {CameraControlAction,CameraControlSnapshot,CameraSettingsPatch} from '../../shared/cameraControl';
 import type {VideoFeedView} from '../hooks/useVideoFeed';
+import {startCanvasPreview} from '../lib/canvasPreview';
 
 function Preview({source,stream,zoom=1,calibration,fallback}:{source?:HTMLCanvasElement|null;stream?:MediaStream|null;zoom?:number;calibration?:CameraControlSnapshot['calibration'];fallback?:CameraControlSnapshot['previewFrame']}){
  const canvas=useRef<HTMLCanvasElement>(null),video=useRef<HTMLVideoElement>(null);
@@ -12,11 +13,10 @@ function Preview({source,stream,zoom=1,calibration,fallback}:{source?:HTMLCanvas
   return()=>{element.srcObject=null;};
  },[stream]);
  useEffect(()=>{
-  if(!source)return;let frame=0;const paint=()=>{frame=requestAnimationFrame(paint);const target=canvas.current;if(!target||!source.width||!source.height)return;
-   if(target.width!==source.width||target.height!==source.height){target.width=source.width;target.height=source.height;}
-   target.getContext('2d')?.drawImage(source,0,0);
-  };paint();return()=>cancelAnimationFrame(frame);
- },[source]);
+  if(!source||!canvas.current)return;
+  return startCanvasPreview(source,canvas.current,!calibration?.active);
+ // A new capture swaps source; a lens/snapshot update also invalidates a reused calibration canvas.
+ },[source,calibration?.active,calibration?.lens,fallback?.capturedAt]);
  return <div style={{position:'relative',width:'100%',aspectRatio:'1',maxWidth:360,margin:'0 auto',overflow:'hidden',background:'#111'}} data-testid="camera-settings-preview">
   {source?<canvas ref={canvas} style={{width:'100%',height:'100%'}}/>:stream?<video ref={video} autoPlay muted playsInline style={{width:'100%',height:'100%',objectFit:'cover',transform:calibration?.active?undefined:`scale(${zoom})`}}/>:fresh&&fallback?<img data-testid="camera-settings-fallback" src={fallback.image} alt="Private Vorschau der ausgewählten Kamera" style={{width:'100%',height:'100%',objectFit:'contain'}}/>:<Text c="white" p="md">Warte auf ein aktuelles Bild der ausgewählten Kamera …</Text>}
   {calibration?.active&&<svg data-testid="remote-calibration-overlay" viewBox="0 0 1 1" aria-label="Kalibrierung der ausgewählten Kamera" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}} fill="none" stroke="#4ade80" strokeWidth={0.002}>

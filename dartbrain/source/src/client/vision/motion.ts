@@ -137,8 +137,7 @@ const MOTION_DEFAULTS: MotionDefaults = {
 const WEBGPU_MOTION_HBLUR_SHADER = `
 @group(0) @binding(0) var sourceTexture: texture_2d<f32>;
 @group(0) @binding(1) var sourceSampler: sampler;
-@group(0) @binding(2) var<storage, read_write> currentGray: array<u32>;
-@group(0) @binding(3) var<storage, read_write> hBlur: array<u32>;
+@group(0) @binding(2) var<storage, read_write> hBlur: array<u32>;
 
 struct Params {
   analyzeSize: u32,
@@ -147,7 +146,7 @@ struct Params {
   _pad2: u32,
 };
 
-@group(0) @binding(4) var<uniform> params: Params;
+@group(0) @binding(3) var<uniform> params: Params;
 
 fn sampleDownscaledRgb(uv: vec2<f32>) -> vec3<f32> {
   let sourceDimensions = textureDimensions(sourceTexture);
@@ -201,10 +200,6 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     hSum = hSum + g * u32(weights[i]);
   }
   hBlur[index] = hSum;
-
-  // Also store the raw (un-blurred) centre-pixel grayscale — unused by the motion
-  // pipeline but kept so the CPU/GPU paths write identical state for tests.
-  currentGray[index] = sampleGrayAt(x, y);
 }
 `;
 
@@ -833,7 +828,6 @@ function createWebGpuMotionAnalyzer({ defaults, onModeChange }: { defaults: Moti
   let hBlurBindGroup: GPUBindGroup | null = null;
   let vBlurDiffAggregateBindGroup: GPUBindGroup | null = null;
 
-  const currentGrayBuffer = createStorageBuffer("ADPA motion current gray", grayBufferSize);
   const hBlurBuffer = createStorageBuffer("ADPA motion h-blur", grayBufferSize);
   const previousBlurredBuffer = createStorageBuffer("ADPA motion previous blurred", grayBufferSize);
   const currentBlurredBuffer = createStorageBuffer("ADPA motion current blurred", grayBufferSize);
@@ -889,9 +883,8 @@ function createWebGpuMotionAnalyzer({ defaults, onModeChange }: { defaults: Moti
       entries: [
         { binding: 0, resource: sourceTexture!.createView() },
         { binding: 1, resource: sampler },
-        { binding: 2, resource: { buffer: currentGrayBuffer } },
-        { binding: 3, resource: { buffer: hBlurBuffer } },
-        { binding: 4, resource: { buffer: hBlurParamsBuffer } },
+        { binding: 2, resource: { buffer: hBlurBuffer } },
+        { binding: 3, resource: { buffer: hBlurParamsBuffer } },
       ],
     });
     return hBlurBindGroup;
@@ -1029,7 +1022,7 @@ function createWebGpuMotionAnalyzer({ defaults, onModeChange }: { defaults: Moti
     dispose() {
       sourceTexture?.destroy();
       sourceTexture = null;
-      for (const buffer of [currentGrayBuffer, hBlurBuffer, previousBlurredBuffer, currentBlurredBuffer,
+      for (const buffer of [hBlurBuffer, previousBlurredBuffer, currentBlurredBuffer,
         tileCountsBuffer, readbackBuffer, hBlurParamsBuffer, vBlurParamsBuffer]) buffer.destroy();
       hBlurBindGroup = null;
       vBlurDiffAggregateBindGroup = null;

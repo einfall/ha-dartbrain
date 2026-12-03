@@ -26,6 +26,7 @@ async function openSettings(page:Page,name:string,allowFallback=false){
   await expect(live).toHaveAttribute('aria-label','Live board video: '+name);
   await expect.poll(()=>live.locator('canvas').evaluate((canvas:HTMLCanvasElement)=>canvas.width>1&&canvas.height>1&&canvas.getContext('2d')!.getImageData(0,0,1,1).data[3]>0)).toBe(true);
  }
+ await page.getByRole('button',{name:'Kameras',exact:true}).click();
  await page.getByRole('button',{name:'Kameraeinstellungen: '+name,exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Kameraeinstellungen · '+name,exact:true});
  await expect(dialog).toBeVisible();
@@ -120,6 +121,8 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await page.getByLabel('Starting Score').selectOption('301');
  await page.getByRole('button',{name:'Start Match',exact:true}).click();
  await page.waitForURL('**/match/**');
+ await expect(page.locator('.top-bar').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(0);
+ await expect(page.locator('[data-grid-item="board"]').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(1);
 }
 
 test('selects USB and two phone views on the tablet and preserves isolated zoom and lens calibrations',async({browser,page,context,baseURL},testInfo)=>{
@@ -129,6 +132,8 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
  try{
   phones.push(await addPhone(browser,page,baseURL!,'iPhone links'));
   phones.push(await addPhone(browser,page,baseURL!,'Android rechts'));
+  await expect(page.getByTestId('connected-camera-count')).toHaveText('3');
+  await page.screenshot({path:testInfo.outputPath('board-camera-controls.png')});
   await selectCamera(page,'Grafik');
   await page.getByRole('button',{name:/^Kameras/}).first().click();
   await setSwitch(page.getByRole('switch',{name:'Share media',exact:true}),false);

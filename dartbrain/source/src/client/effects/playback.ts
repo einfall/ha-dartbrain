@@ -34,16 +34,6 @@ export function chooseEffectVisual(visual: EffectRule['visual'], random = Math.r
   return id ? { kind: 'giphy', id } : null;
 }
 
-export function effectVolume(): number {
-  try { return Math.min(100, Math.max(0, Number(localStorage.getItem('dartbrain.effectVolume') ?? 100))) || 0; }
-  catch { return 100; }
-}
-
-export function saveEffectVolume(volume: number): void {
-  try { localStorage.setItem('dartbrain.effectVolume', String(volume)); } catch { /* Optional. */ }
-  effectEvents.dispatchEvent(new Event(effectAudioState));
-}
-
 let audioContext: AudioContext | undefined;
 let lastSound: { url: string; buffer: AudioBuffer } | undefined;
 
@@ -61,7 +51,7 @@ export function playBoardReadySound(): boolean {
     const start = now + offset;
     tone.frequency.value = frequency;
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.075 * effectVolume() / 100), start + 0.008);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.075), start + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.065);
     tone.connect(gain).connect(context.destination);
     tone.onended = () => { tone.disconnect(); gain.disconnect(); };
@@ -73,14 +63,12 @@ export function playBoardReadySound(): boolean {
 
 export async function unlockEffectSound(): Promise<boolean> {
   try {
-    // WebKit can otherwise classify Web Audio as ambient and obey the silent switch.
-    try { const session = (navigator as Navigator & {audioSession?: {type: string}}).audioSession; if (session) session.type = 'playback'; } catch { /* Optional browser API. */ }
     if (!audioContext || audioContext.state === 'closed') {
       const Audio = globalThis.AudioContext ?? (globalThis as typeof globalThis & {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
       if (!Audio) return false;
       audioContext = new Audio();
       audioContext.onstatechange = () => {
-        cameraDiagnostic('effects.audio', {phase:'state',audioState:audioContext?.state,volume:effectVolume()});
+        cameraDiagnostic('effects.audio', {phase:'state',audioState:audioContext?.state,volume:100});
         effectEvents.dispatchEvent(new Event(effectAudioState));
       };
     }
@@ -100,12 +88,31 @@ export async function unlockEffectSound(): Promise<boolean> {
         guard.abort();
       }
     }
-    cameraDiagnostic('effects.audio', {phase:'unlock',audioState:audioContext.state,volume:effectVolume()});
+    cameraDiagnostic('effects.audio', {phase:'unlock',audioState:audioContext.state,volume:100});
     return effectSoundEnabled();
   } catch {
-    cameraDiagnostic('effects.audio', {phase:'error',reason:'unlock-failed',volume:effectVolume()});
+    cameraDiagnostic('effects.audio', {phase:'error',reason:'unlock-failed',volume:100});
     return false;
   }
+}
+
+/** Browser policy may require the first trusted interaction; no separate app mute/volume. */
+export function installAutomaticEffectSound(): () => void {
+  const resume = () => { if (!effectSoundEnabled()) void unlockEffectSound(); };
+  const visible = () => { if (document.visibilityState === 'visible') resume(); };
+  document.addEventListener('pointerdown',resume,true);
+  document.addEventListener('click',resume,true);
+  document.addEventListener('keydown',resume,true);
+  document.addEventListener('visibilitychange',visible);
+  window.addEventListener('pageshow',visible);
+  resume();
+  return () => {
+    document.removeEventListener('pointerdown',resume,true);
+    document.removeEventListener('click',resume,true);
+    document.removeEventListener('keydown',resume,true);
+    document.removeEventListener('visibilitychange',visible);
+    window.removeEventListener('pageshow',visible);
+  };
 }
 
 async function fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
@@ -115,7 +122,7 @@ async function fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer
 }
 
 async function prepareSound(asset: EffectAsset, signal: AbortSignal): Promise<AudioBuffer | null> {
-  if (!audioContext) { cameraDiagnostic('effects.audio',{phase:'skipped',reason:'not-activated',volume:effectVolume()}); return null; }
+  if (!audioContext) { cameraDiagnostic('effects.audio',{phase:'skipped',reason:'not-activated',volume:100}); return null; }
   if (lastSound?.url === asset.url) return lastSound.buffer;
   const buffer = await audioContext.decodeAudioData(await fetchBytes(asset.url, signal));
   signal.throwIfAborted();
@@ -235,18 +242,16 @@ function delay(duration: number, signal: AbortSignal): Promise<void> {
 
 function playSound(buffer: AudioBuffer | null, signal: AbortSignal): Promise<unknown> {
   if (!buffer || !audioContext || !effectSoundEnabled() || signal.aborted) {
-    if (!signal.aborted) cameraDiagnostic('effects.audio',{phase:'skipped',reason:!buffer?'no-decoded-sound':'browser-blocked',audioState:audioContext?.state,volume:effectVolume()});
+    if (!signal.aborted) cameraDiagnostic('effects.audio',{phase:'skipped',reason:!buffer?'no-decoded-sound':'browser-blocked',audioState:audioContext?.state,volume:100});
     return Promise.resolve();
   }
   const source = audioContext.createBufferSource();
   source.buffer = buffer;
-  const gain = audioContext.createGain();
-  gain.gain.value = effectVolume() / 100;
-  source.connect(gain).connect(audioContext.destination);
+  source.connect(audioContext.destination);
   const finished = waitFor(source, 'ended', signal, buffer.duration * 1000 + 2000);
   source.start();
-  cameraDiagnostic('effects.audio',{phase:'started',audioState:audioContext.state,volume:effectVolume()});
-  return finished.finally(() => { source.stop(); source.disconnect(); gain.disconnect(); });
+  cameraDiagnostic('effects.audio',{phase:'started',audioState:audioContext.state,volume:100});
+  return finished.finally(() => { source.stop(); source.disconnect(); });
 }
 
 interface PreparedVisual {
@@ -317,7 +322,7 @@ type EffectPlacement = 'inline' | 'board' | 'overlay';
 
 export async function playEffect(host: HTMLElement, rule: EffectRule, key: string, signal: AbortSignal, placement: EffectPlacement = 'overlay'): Promise<void> {
   if (signal.aborted) return;
-  if (rule.sound && audioContext && !effectSoundEnabled()) await unlockEffectSound();
+  if (rule.sound) await unlockEffectSound();
   if (signal.aborted) return;
   const loading = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
   const chosenVisual = chooseEffectVisual(rule.visual);
@@ -325,7 +330,7 @@ export async function playEffect(host: HTMLElement, rule: EffectRule, key: strin
   const imageLoading = chosenVisual?.kind === 'giphy' && rule.sound
     ? AbortSignal.any([loading, AbortSignal.timeout(2500)]) : loading;
   const [sound, source] = await Promise.all([
-    rule.sound ? prepareSound(rule.sound, loading).catch(() => { cameraDiagnostic('effects.audio',{phase:'error',reason:'sound-load-or-decode',volume:effectVolume()}); return null; }) : null,
+    rule.sound ? prepareSound(rule.sound, loading).catch(() => { cameraDiagnostic('effects.audio',{phase:'error',reason:'sound-load-or-decode',volume:100}); return null; }) : null,
     chosenVisual ? prepareVisual(chosenVisual, key, imageLoading).catch(() => null) : null,
   ]);
   if (signal.aborted) { source?.revoke?.(); return; }

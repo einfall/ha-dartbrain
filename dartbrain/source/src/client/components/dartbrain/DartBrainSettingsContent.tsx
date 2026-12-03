@@ -1,0 +1,299 @@
+import {CollectionModal as Modal} from './CollectionModal';
+import { useEffect, useState, type ReactNode } from 'react';
+import { deferredComponent } from '../DeferredComponent';
+import { startVisiblePolling } from '../../lib/visiblePolling';
+import {
+  Alert, Button, Group, NativeSelect, NumberInput, PasswordInput, Stack, Switch, Tabs, Text, TextInput,
+} from '@mantine/core';
+import type { BindingChoice, BoardBinding, DisplayNames } from '../../../shared/backup';
+import { BindingSelector } from './BoardBinding';
+import { AppearanceControl } from '../AppearanceControl';
+import type { IpadCameraAction } from '../IpadCameraPanel';
+import { loadSettings, saveSettings } from '../../lib/scorerStorage';
+import { advanceSeconds, MAX_ADVANCE_SECONDS, saveAdvanceSeconds, savePlayPreference, usePlayPreference } from '../../lib/playPreferences';
+import { mqttEventTypes, type MqttAutomation, type MqttEventType } from '../../../shared/mqttAutomation';
+import { errorText, jsonOptions, settingsRequest } from './settingsApi';
+
+const TrainingEditor = deferredComponent(async () => ({ default: (await import('./TrainingEditor')).TrainingEditor }));
+const EffectsEditor = deferredComponent(async () => ({ default: (await import('./EffectsEditor')).EffectsEditor }));
+const BackupEditor = deferredComponent(async () => ({ default: (await import('./BackupEditor')).BackupEditor }));
+const SessionLogEditor = deferredComponent(async () => ({ default: (await import('./SessionLogEditor')).SessionLogEditor }));
+
+const tabs = [
+  ['play', 'Spiel'], ['camera', 'Kamera'], ['model', 'Modell'], ['training', 'Training'],
+  ['effects', 'Treffer-Effekte'], ['mqtt', 'Home Assistant'], ['appearance', 'Darstellung'], ['logging', 'Log'], ['backup', 'Sicherung'],
+] as const;
+export type SettingsSection = (typeof tabs)[number][0];
+
+interface BrokerSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  tls: boolean;
+  username: string;
+  hasPassword: boolean;
+  topic: string;
+  visitTopic: string;
+  transport?: 'websocket';
+  path?: string;
+  automation: MqttAutomation;
+  activity: { sent: number; skipped: number };
+  binding: BoardBinding;
+  names: DisplayNames;
+  status: 'disabled' | 'connecting' | 'connected' | 'disconnected';
+}
+
+const statusLabels = {
+  disabled: 'Ausgeschaltet', connecting: 'Verbindet …', connected: 'Verbunden',
+  disconnected: 'Getrennt', unavailable: 'Status nicht verfügbar',
+} as const;
+
+const eventLabels: Record<MqttEventType, [string, string]> = {
+  dart_hit: ['Einzelner Dart', 'Feld, Punkte, Wurfnummer und Spieler'],
+  visit_finalized: ['Aufnahme abgeschlossen', 'Gewertete Summe und korrigierte Würfe'],
+  bust: ['Bust', 'Eine Aufnahme überwirft oder endet mit ungültigem Checkout'],
+  leg_won: ['Leg gewonnen', 'Sieger und Nummer des Legs'],
+  set_won: ['Satz gewonnen', 'Sieger und Nummer des Satzes'],
+  match_won: ['Match gewonnen', 'Sieger der Partie'],
+  player_changed: ['Spielerwechsel', 'Wer jetzt an der Reihe ist'],
+  visit_corrected: ['Korrektur & Rückgängig', 'Änderungen an einer offenen Aufnahme'],
+  new_match: ['Neues Match', 'Spieler und Regeln der Partie'],
+};
+
+function brokerUrl(settings: BrokerSettings): string {
+  if (!settings.host) return '';
+  const scheme = settings.transport === 'websocket' ? (settings.tls ? 'wss' : 'ws') : (settings.tls ? 'mqtts' : 'mqtt');
+  const host = settings.host.includes(':') ? `[${settings.host}]` : settings.host;
+  return `${scheme}://${host}:${settings.port}${settings.path ?? ''}`;
+}
+
+function brokerAddress(text: string) {
+  if (!text.trim()) return { host: '', port: 1883, tls: false, transport: 'tcp' as const };
+  const parsed = new URL(text.trim());
+  const ports: Record<string, number> = { 'mqtt:': 1883, 'mqtts:': 8883, 'ws:': 80, 'wss:': 443 };
+  if (!Object.hasOwn(ports, parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('Bitte eine MQTT- oder WebSocket-Adresse ohne Zugangsdaten eingeben.');
+  }
+  const websocket = parsed.protocol === 'ws:' || parsed.protocol === 'wss:';
+  return { host: parsed.hostname, port: parsed.port ? Number(parsed.port) : ports[parsed.protocol],
+    tls: parsed.protocol === 'mqtts:' || parsed.protocol === 'wss:', transport: websocket ? 'websocket' : 'tcp',
+    ...(websocket && { path: parsed.pathname }) };
+}
+
+export interface DartBrainSettingsProps {
+  section?: SettingsSection;
+  onClose: () => void;
+  ipadCamera?: IpadCameraAction;
+  layoutControls?: ReactNode;
+}
+
+export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layoutControls }: DartBrainSettingsProps) {
+  const [active, setActive] = useState<SettingsSection>(section);
+  const [opened, setOpened] = useState(() => new Set([section]));
+  const [model, setModel] = useState(() => loadSettings().model);
+  const autoAdvance = usePlayPreference('advance');
+  const [delay, setDelay] = useState<number | string>(advanceSeconds);
+  const autoCamera = usePlayPreference('autoCamera');
+  const cameraButton = ipadCamera && <Button variant="default" disabled={ipadCamera.disabled} onClick={() => { onClose(); ipadCamera.onClick(); }}>
+    {ipadCamera.label}
+  </Button>;
+
+  return <Modal.Stack><Modal stackId="dartbrain-settings" opened onClose={onClose} centered size="xl" yOffset="clamp(.5rem, 3dvh, 1.5rem)" title="Einstellungen" aria-label="Einstellungen"
+    classNames={{ content: 'dartbrain-settings__dialog', header: 'dartbrain-settings__header', body: 'dartbrain-settings__body' }}
+    closeButtonProps={{ 'aria-label': 'Einstellungen schließen' }}>
+    <Tabs className="dartbrain-settings__layout" classNames={{ panel: 'dartbrain-settings__panel' }} value={active} onChange={value => {
+      if (!value) return;
+      const selected = value as SettingsSection;
+      setActive(selected);
+      setOpened(previous => new Set([...previous, selected]));
+    }}>
+      <Tabs.List className="dartbrain-settings__tabs" aria-label="Einstellungsbereiche">
+        {tabs.map(([value, label]) => <Tabs.Tab key={value} value={value}>{label}</Tabs.Tab>)}
+      </Tabs.List>
+      <Tabs.Panel value="play"><section className="dartbrain-settings__section">
+        <Switch label="Nach drei Darts automatisch weiter"
+          checked={autoAdvance} onChange={event => savePlayPreference('advance', event.currentTarget.checked)} />
+        <NumberInput label="Wartezeit (Sekunden)" description="Zeit zum Prüfen und Korrigieren."
+          disabled={!autoAdvance} value={delay} min={1} max={MAX_ADVANCE_SECONDS} allowDecimal={false} w={220}
+          onChange={value => {
+            setDelay(value);
+            if (typeof value === 'number') saveAdvanceSeconds(value);
+          }} onBlur={() => setDelay(advanceSeconds())} />
+      </section></Tabs.Panel>
+      <Tabs.Panel value="camera"><section className="dartbrain-settings__section">
+        <Switch label="Letzte Kamera beim Spielstart verbinden" description={loadSettings().camera || 'Wähle die Kamera einmal am Board aus.'}
+          checked={autoCamera} onChange={event => savePlayPreference('autoCamera', event.currentTarget.checked)} />
+        {cameraButton}
+      </section></Tabs.Panel>
+      <Tabs.Panel value="model"><section className="dartbrain-settings__section">
+        <NativeSelect label="Erkennungsmodell" value={model} data={[{ value: 's_960', label: '960 px' }, { value: 's_1280', label: '1280 px' }]}
+          onChange={event => { const selected = event.currentTarget.value; setModel(saveSettings({ model: selected }).model);
+            window.dispatchEvent(new CustomEvent('dartbrain-camera-model', { detail: selected })); }} />
+        {cameraButton}
+      </section></Tabs.Panel>
+      <Tabs.Panel value="training">{opened.has('training') && <TrainingEditor />}</Tabs.Panel>
+      <Tabs.Panel value="effects">{opened.has('effects') && <EffectsEditor active={active === 'effects'} />}</Tabs.Panel>
+      <Tabs.Panel value="mqtt">{opened.has('mqtt') && <MqttSettings />}</Tabs.Panel>
+      <Tabs.Panel value="appearance"><Stack><section className="dartbrain-settings__section"><AppearanceControl gallery /></section>{layoutControls}</Stack></Tabs.Panel>
+      <Tabs.Panel value="logging">{opened.has('logging') && <SessionLogEditor active={active === 'logging'} />}</Tabs.Panel>
+      <Tabs.Panel value="backup">{opened.has('backup') && <BackupEditor />}</Tabs.Panel>
+    </Tabs>
+  </Modal></Modal.Stack>;
+}
+
+function MqttSettings() {
+  const [broker, setBroker] = useState<BrokerSettings | null>(null);
+  const [etag, setEtag] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    void settingsRequest<BrokerSettings>('/mqtt', { signal: controller.signal }).then(({ data, etag }) => {
+      if (controller.signal.aborted) return;
+      setBroker(data);
+      setEtag(etag);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setError(errorText(error));
+    });
+    return () => controller.abort();
+  }, [retry]);
+
+  return (
+    <>
+      {error && <Alert color="red" mb="sm" role="alert">{error}</Alert>}
+      {!broker ? (
+        error ? <Button onClick={() => setRetry(retry + 1)}>Erneut versuchen</Button>
+          : <Text role="status">Einstellungen werden geladen …</Text>
+      ) : (
+        <BrokerEditor initial={broker} initialEtag={etag} />
+      )}
+    </>
+  );
+}
+
+function BrokerEditor({ initial, initialEtag }: {
+  initial: BrokerSettings; initialEtag: string | null;
+}) {
+  const [broker, setBroker] = useState(initial);
+  const [binding, setBinding] = useState<BindingChoice>('keep');
+  const [etag, setEtag] = useState(initialEtag);
+  const [status, setStatus] = useState<keyof typeof statusLabels>(initial.status);
+  const [url, setUrl] = useState(() => brokerUrl(initial));
+  const [activity, setActivity] = useState(initial.activity);
+  const [password, setPassword] = useState('');
+  const [removePassword, setRemovePassword] = useState(false);
+  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+
+  // Poll the live connection without replacing an operator's unsaved edits.
+  useEffect(() => {
+    const poll = startVisiblePolling(async signal => {
+      try {
+        const result = await settingsRequest<BrokerSettings>('/mqtt', { signal });
+        if (!signal.aborted) { setStatus(result.data.status); setActivity(result.data.activity); }
+      } catch (reason) {
+        if (!signal.aborted) setStatus('unavailable');
+        throw reason;
+      }
+    }, 5000);
+    return poll.stop;
+  }, []);
+
+  async function submit(action: 'save' | 'test') {
+    setError('');
+    setFeedback('');
+    setBusy(action);
+    try {
+      let address;
+      try { address = brokerAddress(url); } catch { throw new Error('Bitte eine gültige Broker-URL mit mqtt://, mqtts://, ws:// oder wss:// eingeben.'); }
+      if ((broker.enabled || action === 'test') && !address.host) throw new Error('Bitte die Broker-URL eingeben.');
+      const body = {
+        ...address, bindThisBoard: binding === 'this', enabled: broker.enabled, automation: broker.automation,
+        username: broker.username, topic: broker.topic.trim(), visitTopic: broker.visitTopic.trim(),
+        ...(removePassword || password ? { password: removePassword ? '' : password } : {}),
+      };
+      if (action === 'test') {
+        await settingsRequest('/mqtt/test', jsonOptions('POST', body));
+        setFeedback('Verbindung zum Broker erfolgreich.');
+      } else {
+        const result = await settingsRequest<BrokerSettings>('/mqtt', jsonOptions('PUT', body, etag));
+        setBroker(result.data);
+        setBinding('keep');
+        setStatus(result.data.status);
+        setUrl(brokerUrl(result.data));
+        setEtag(result.etag);
+        setPassword('');
+        setRemovePassword(false);
+        setFeedback('MQTT-Einstellungen gespeichert.');
+      }
+    } catch (error) {
+      setError(errorText(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); void submit('save'); }}>
+      <fieldset disabled={busy !== null} style={{ border: 0, margin: 0, padding: 0 }}>
+        <Stack>
+          <section className="dartbrain-settings__section">
+          <Text component="h3" fw={700} m={0}>MQTT-Verbindung</Text>
+          <Switch label="MQTT aktivieren" checked={broker.enabled}
+            onChange={(e) => setBroker({ ...broker, enabled: e.currentTarget.checked })} />
+          <BindingSelector feature="MQTT" binding={broker.binding} names={broker.names} choice={binding} onChange={setBinding}
+            onRename={names => setBroker(previous => ({ ...previous, names }))} />
+          <Text size="sm" role="status">{statusLabels[status]} · {activity.sent} gesendet · {activity.skipped} übersprungen</Text>
+          <TextInput label="MQTT-Broker-URL" placeholder="mqtt://192.168.1.10:1883"
+            value={url} onChange={event => setUrl(event.currentTarget.value)} />
+          <TextInput label="Benutzername" autoComplete="off" value={broker.username}
+            onChange={(e) => setBroker({ ...broker, username: e.currentTarget.value })} />
+          <PasswordInput label="Passwort" autoComplete="new-password" disabled={removePassword}
+            description={broker.hasPassword ? 'Gespeichert. Für eine Änderung ein neues Passwort eingeben.' : undefined}
+            value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+          {broker.hasPassword && <Switch label="Gespeichertes Passwort entfernen" checked={removePassword}
+            onChange={(e) => setRemovePassword(e.currentTarget.checked)} />}
+          <TextInput label="Basis-Topic" required value={broker.automation.baseTopic}
+            onChange={event => setBroker({ ...broker, automation: { ...broker.automation, baseTopic: event.currentTarget.value } })} />
+          <details><summary>Bisherige MQTT-Topics</summary><Stack mt="xs">
+            <TextInput label="Treffer-Topic" required value={broker.topic} onChange={event => setBroker({ ...broker, topic: event.currentTarget.value })} />
+            <TextInput label="Aufnahme-Topic" value={broker.visitTopic} onChange={event => setBroker({ ...broker, visitTopic: event.currentTarget.value })} />
+          </Stack></details>
+            <Button type="button" variant="default" loading={busy === 'test'} onClick={() => void submit('test')}>
+              Verbindung testen
+            </Button>
+          </section>
+          <section className="dartbrain-settings__section">
+            <Text component="h3" fw={700} m={0}>Ereignisse senden</Text>
+            {mqttEventTypes.map(type => <Switch key={type} className="dartbrain-settings__switch" labelPosition="left"
+              label={eventLabels[type][0]} description={eventLabels[type][1]} checked={broker.automation.events[type]}
+              onChange={event => setBroker({ ...broker, automation: { ...broker.automation,
+                events: { ...broker.automation.events, [type]: event.currentTarget.checked } } })} />)}
+          </section>
+          <section className="dartbrain-settings__section">
+            <Text component="h3" fw={700} m={0}>Spielstand & Einrichtung</Text>
+            <Switch label="Laufender Spielstand" labelPosition="left" className="dartbrain-settings__switch" checked={broker.automation.state}
+              description="Aktive Spieler, Restpunkte, Darts, Legs und Sätze als JSON."
+              onChange={event => setBroker({ ...broker, automation: { ...broker.automation, state: event.currentTarget.checked } })} />
+            <Switch label="Home Assistant Discovery" labelPosition="left" className="dartbrain-settings__switch" checked={broker.automation.discovery}
+              description="DartBrain als MQTT-Ereignisentität anmelden."
+              onChange={event => setBroker({ ...broker, automation: { ...broker.automation, discovery: event.currentTarget.checked } })} />
+            <Group>
+              <Text size="sm" ff="monospace">{broker.automation.baseTopic}/events · {broker.automation.baseTopic}/state</Text>
+              <Button variant="subtle" type="button" onClick={() => {
+                void navigator.clipboard.writeText(broker.automation.baseTopic + '/events')
+                  .then(() => setFeedback('Ereignis-Topic kopiert.'), () => setError('Das Topic konnte nicht kopiert werden.'));
+              }}>Ereignis-Topic kopieren</Button>
+            </Group>
+          </section>
+          <Button type="submit" loading={busy === 'save'}>Speichern &amp; anwenden</Button>
+          {feedback && <Text role="status" size="sm">{feedback}</Text>}
+          {error && <Alert role="alert" color="red">{error}</Alert>}
+        </Stack>
+      </fieldset>
+    </form>
+  );
+}

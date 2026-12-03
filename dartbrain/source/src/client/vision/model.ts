@@ -103,6 +103,12 @@ export async function ensureLiteRtReady() {
       .then(ensureWebGpuDevice)
       .then(() => {
         liteRtReady = true;
+      })
+      .catch((error: unknown) => {
+        // Share one in-flight attempt, but let a later camera/model load retry a transient failure.
+        // The rejected promise remains observable by every caller already awaiting this attempt.
+        liteRtPromise = null;
+        throw error;
       });
   }
   return liteRtPromise;
