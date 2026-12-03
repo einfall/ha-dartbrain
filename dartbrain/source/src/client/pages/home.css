@@ -2,6 +2,10 @@
 .home-dashboard { display: grid; gap: var(--mantine-spacing-lg); }
 .home-dashboard > * { min-width: 0; }
 .home-session-actions > * { flex: 1 1 10rem; }
+.home-session-actions > .mantine-Button-root:where(:disabled, [data-disabled]),
+.home-watch-actions > .mantine-Button-root:where(:disabled, [data-disabled]) {
+  border-color: var(--dartbrain-border-strong);
+}
 .home-resumable-session, .home-watch-list { width: 100%; min-width: 0; }
 
 .home-actions {

@@ -109,7 +109,7 @@ export function HomePage({
             {visibleResumable.map(game => <Stack key={game.id} gap={4} className="home-resumable-session" data-testid={'home-game-' + game.id}>
               <Text fw={600} size="sm">{game.players}</Text>
               <Group className="home-session-actions" gap="sm">
-                <Button size="md" variant="light" onClick={game.resume} disabled={!connected}>Spiel fortsetzen</Button>
+                <Button size="md" variant="outline" onClick={game.resume} disabled={!connected}>Spiel fortsetzen</Button>
                 <ObserveGameButton id={game.id} available={connected && !watchable.error &&
                   watchable.matches.some(match => match.id === game.id && match.ownerOnline)} />
                 <Button size="md" variant="outline" color="red" disabled={!connected || endBusy}

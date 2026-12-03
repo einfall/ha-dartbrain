@@ -1,3 +1,7 @@
+## 1.11.1
+
+- Sichtbare Umrandung für „Spiel fortsetzen“ auf Home. Deaktivierte Sitzungsaktionen wie „Spiel beobachten“ behalten einen zum hellen und dunklen Design passenden Rahmen.
+
 ## 1.11.0
 
 - Private WebRTC-Videovorschau für gekoppelte Kameras: Board und Kameramenü verwenden denselben Videostream. Die Vorschau benötigt keine Spielfreigabe, bleibt an das gekoppelte Besitzergerät gebunden und beendet sich nach dem letzten Verbraucher; Wurferkennung und Trefferübermittlung laufen weiter.
