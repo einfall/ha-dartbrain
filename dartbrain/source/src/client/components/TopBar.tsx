@@ -15,15 +15,12 @@ import {
   Text,
 } from '@mantine/core';
 import type { DeviceView, PairingCode } from '../hooks/useScoringDevices';
-import { textOf, type ViewText } from '../../shared/types';
 import type { IpadCameraAction } from './IpadCameraPanel';
 import { DartBrainSettings } from './dartbrain/DartBrainSettings';
 import { FullscreenButton } from './FullscreenButton';
 import { HomeButton } from './HomeButton';
-import { HistoryIcon, SettingsIcon } from './AppIcons';
+import { ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
-import { AutoFitText } from './AutoFitText';
-import { modeTextProps } from './modeText';
 import { GAME_GUIDE_URL, SOURCE_CODE_URL } from '../lib/links';
 import { PairDeviceDialog } from './PairDeviceDialog';
 import { useLayoutEditor } from '../layout/LayoutEditorContext';
@@ -39,7 +36,7 @@ import {
 interface TopBarProps {
   home?: boolean;
   onHome: () => void;
-  matchHeader?: { headline: ViewText; spectator: boolean; exitLabel: string; onExit?: () => void; onOpenVisitHistory?: () => void };
+  matchHeader?: { spectator: boolean; exitLabel: string; onExit?: () => void; onOpenVisitHistory?: () => void };
   ipadCamera?: IpadCameraAction;
   connected: boolean;
   devices: DeviceView[];
@@ -86,7 +83,6 @@ export function TopBar({
       </Indicator>}
     </Group>
   );
-  const headlineStyle = modeTextProps(matchHeader?.headline, { tone: 'accent', weight: 'bold' });
   const changeFrontendZoom = (change: number) => {
     setFrontendZoom((current) => {
       const next = saveAppZoom('frontend', current + change);
@@ -177,13 +173,8 @@ export function TopBar({
       <AppShell.Header bg="var(--dartbrain-header-bg)" withBorder>
         <div className={`top-bar${matchHeader ? ' top-bar--match' : ''}`}>
           <div className="top-bar__brand" aria-label="DartBrain"><Mark size="2.25rem" /><span className="top-bar__brand-name">DartBrain</span></div>
-          {matchHeader && <div className="top-bar__match">
-            <AutoFitText component="h2" fitHeight={false} color={headlineStyle.c} fontWeight={headlineStyle.fw}
-              fontFamily="var(--mantine-font-family-headings)" maximumFontSize={26} text={textOf(matchHeader.headline)} />
-            {matchHeader.spectator && <Badge className="top-bar__spectator" color="yellow" aria-label="Zuschauermodus">Beobachten</Badge>}
-          </div>}
-
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
+            {matchHeader?.spectator && <Badge className="top-bar__spectator" color="yellow" aria-label="Zuschauermodus">Beobachten</Badge>}
             {connection}
 
 
@@ -198,7 +189,8 @@ export function TopBar({
               onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon>}</>}
             {matchHeader?.onExit && <Button className="top-bar__exit" variant="default" aria-label={matchHeader.exitLabel}
               title={matchHeader.exitLabel} disabled={!connected && !matchHeader.spectator} onClick={matchHeader.onExit}>
-              <span>{matchHeader.exitLabel}</span>
+              <span className="top-bar__exit-label">{matchHeader.exitLabel}</span>
+              <span className="top-bar__exit-icon" aria-hidden="true"><ExitIcon /></span>
             </Button>}
             <HomeButton onHome={onHome} />
           </Group>

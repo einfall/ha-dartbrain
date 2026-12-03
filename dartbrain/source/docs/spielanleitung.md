@@ -52,6 +52,8 @@ Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, 
 
 Die Dartkarten zeigen deine aktuelle Aufnahme mit bis zu drei Würfen. Erfasste Treffer ändern die Restpunkte. Mit **Weiter** bestätigst du die Aufnahme; **Zurück** öffnet frühere Aufnahmen zum Prüfen. Trefferfotos erscheinen unter den Dartkarten, wenn passende Kamerabilder verfügbar sind.
 
+Die gewählte Spielart, etwa **301 — Straight Out** oder **501 — Double Out**, steht direkt unter **BOARD**. Oben zeigt die kompakte Kopfzeile das Logo mit **DartBrain**.
+
 Im Board-Widget liegt **Ansicht** direkt links neben dem Kamera-Symbol. Wähle dort die **Grafik** oder eine verbundene Kamera. Der Name darunter zeigt, welche Ansicht aktiv ist. Die Zahl am Kamera-Symbol zählt die verbundenen Kameras. Ein Tippen auf das Symbol öffnet das Kameramenü.
 
 Unten links erklärt ein Symbol zusammen mit dem Text den Kamerastatus: **Scheibe nicht erkannt** verlangt eine Prüfung von Bild und Ausrichtung. **Scheibe nicht leer** bedeutet, dass die Erkennung auf das Entfernen der Darts wartet. Ist die Scheibe tatsächlich leer und die Sperre bleibt bestehen, kannst du unten rechts **Board ist leer** wählen und bestätigen. Das hebt die Kamerasperre für diese Aufnahme auf; Punkte bleiben unverändert.

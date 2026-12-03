@@ -106,6 +106,10 @@ export function MatchScreen({
   effectHost,
 }: MatchScreenProps) {
   const [confirmEmptyOpen,setConfirmEmptyOpen]=useState(false);
+  const headlineStyle = modeTextProps(view.headline, { tone: 'accent', weight: 'bold' });
+  const boardHeadline = <AutoFitText component="h2" fitHeight={false} grow={false} horizontalAlign="start"
+    color={headlineStyle.c} fontWeight={headlineStyle.fw} fontFamily="var(--mantine-font-family-headings)"
+    maximumFontSize={18} minimumFontSize={9} text={textOf(view.headline)} />;
   const currentPlayer = match.players[match.currentPlayerIndex];
   const isMyTurn = !isSpectator && match.status === 'in_progress' && ownPlayerIds.includes(currentPlayer.id);
   const currentDarts = match.currentVisit?.darts ?? [];
@@ -222,7 +226,7 @@ export function MatchScreen({
       items.push({
         id: 'board',
         content: (
-          <GridBox title="Board" padding="sm">
+          <GridBox title="Board" subtitle={boardHeadline} padding="sm">
             <VirtualBoard darts={lastVisit?.darts ?? []} dartsPerVisit={view.dartsPerVisit}
               onAddDart={onAddDart} disabled effectHost={effectHost} />
           </GridBox>
@@ -277,7 +281,7 @@ export function MatchScreen({
       id: 'board',
       autoHeight: portrait,
       content: (
-        <GridBox title="Board" padding="sm" actions={cameraPicker??<SegmentedControl size="xs" className="match-board__view-switch" aria-label="Board-Ansicht"
+        <GridBox title="Board" subtitle={boardHeadline} padding="sm" actions={cameraPicker??<SegmentedControl size="xs" className="match-board__view-switch" aria-label="Board-Ansicht"
           value={showCamera ? 'camera' : 'virtual'} data={[{ label: 'Grafik', value: 'virtual' }, { label: 'Live', value: 'camera', disabled: !cameraAvailable || Boolean(reviewed) }]}
           onChange={value => {
             const next = value === 'camera' ? 'camera' : 'virtual';

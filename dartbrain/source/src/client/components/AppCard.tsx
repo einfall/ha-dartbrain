@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 export interface AppCardProps {
   title?: ReactNode;
+  subtitle?: ReactNode;
   titlePrefix?: ReactNode;
   headerCenter?: ReactNode;
   badge?: ReactNode;
@@ -20,6 +21,7 @@ export interface AppCardProps {
 /** Shared application card. GridBox adds RGL behavior; ordinary pages use this surface directly. */
 export function AppCard({
   title,
+  subtitle,
   titlePrefix,
   headerCenter,
   badge,
@@ -34,6 +36,7 @@ export function AppCard({
   bodyStyle,
 }: AppCardProps) {
   const hasHeader = title !== undefined
+    || subtitle !== undefined
     || titlePrefix !== undefined
     || headerCenter !== undefined
     || badge !== undefined
@@ -54,13 +57,16 @@ export function AppCard({
             wrap="nowrap"
             bg="var(--dartbrain-card-header-bg, var(--dartbrain-surface-header))"
           >
-            <Group gap="xs" wrap="nowrap" miw={0} style={{ flex: '0 1 auto' }}>
+            <Group gap="xs" wrap="nowrap" miw={0} style={{ flex: subtitle === undefined ? '0 1 auto' : '1 1 0' }}>
               {titlePrefix}
-              {title !== undefined && (
-                <Text fw={700} tt="uppercase" fz="sm" lts="0.06em" c="dimmed" truncate>
-                  {title}
-                </Text>
-              )}
+              <Box miw={0} style={subtitle === undefined ? undefined : { flex: 1 }}>
+                {title !== undefined && (
+                  <Text fw={700} tt="uppercase" fz="sm" lts="0.06em" c="dimmed" truncate>
+                    {title}
+                  </Text>
+                )}
+                {subtitle !== undefined && <Box mt={2}>{subtitle}</Box>}
+              </Box>
             </Group>
             {headerCenter !== undefined && (
               <Box miw={0} style={{ flex: '1 1 0', textAlign: 'center' }}>

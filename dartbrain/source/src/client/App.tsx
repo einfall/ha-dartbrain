@@ -11,7 +11,6 @@ import type {CameraControlStateMessage} from '../shared/cameraControl';
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
 import { AppShell, Button, Center, Group, Loader, Overlay, Stack, Text } from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
 import { useMatch } from './hooks/useMatch';
 import { handleEffectMessage, HitEffects } from './effects/HitEffects';
 import { unlockEffectSound } from './effects/playback';
@@ -296,7 +295,6 @@ export function App() {
   const navigate = useNavigate();
   const matchRoute = matchPath('/match/:id', pathname) ?? matchPath('/spectate/:id', pathname);
   const visibleMatch = match && matchRoute?.params.id === match.id ? match : null;
-  const narrowHeader = useMediaQuery('(max-width: 26rem)');
   const showVisitHistory = !isSpectator && visibleMatch?.settings.mode === 'x01' && visibleMatch.status === 'in_progress';
   const hideMatchExit = !!visibleMatch?.localMatch && visibleMatch.status === 'in_progress' && !isSpectator;
   const [checkoutEffectComplete, setCheckoutEffectComplete] = useState<string | null>(null);
@@ -444,12 +442,11 @@ export function App() {
     onSetCamera={devices.setCamera} onPowerOff={devices.powerOff} />;
 
   return (
-    <Modal.Stack><AppShell header={{ height: visibleMatch && view && narrowHeader ? 74 : 52 }} padding={0} className="app-main">
+    <Modal.Stack><AppShell header={{ height: 52 }} padding={0} className="app-main">
       <TopBar
         home={pathname === '/'}
         onHome={goHome}
         matchHeader={visibleMatch && view ? {
-          headline: view.headline,
           spectator: isSpectator,
           exitLabel: isSpectator ? 'Beobachtung beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
           onExit: hideMatchExit ? undefined : leaveVisibleMatch,

@@ -1,3 +1,8 @@
+## 1.11.3
+
+- Dynamische Spielart wie „301 — Straight Out“ direkt unter BOARD im Board-Kopf statt in der Spielkopfzeile.
+- Logo und DartBrain bleiben auch auf dem Handy in einer einzeiligen, 52 Pixel hohen Kopfleiste sichtbar. Kameraoptionen bleiben rechts im Board-Kopf; der kompakte Zuschauer-Ausstieg behält seine vollständige Beschriftung für Hilfstechniken.
+
 ## 1.11.2
 
 - „Spiel beenden“ aus der Kopfzeile laufender lokaler Partien entfernt. Der Abbruch bleibt auf Home und in der Rundenübersicht erreichbar; Zuschauer- und sonstige Ausstiege bleiben verfügbar.

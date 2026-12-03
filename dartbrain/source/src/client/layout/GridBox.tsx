@@ -6,6 +6,7 @@ import { useLayoutEditor } from './LayoutEditorContext';
 
 interface GridBoxProps {
   title?: ReactNode;
+  subtitle?: ReactNode;
   /** A mark shown ahead of the title, beside the drag handle when a match grid is being edited. */
   titlePrefix?: ReactNode;
   headerCenter?: ReactNode;
@@ -19,6 +20,7 @@ interface GridBoxProps {
 
 export function GridBox({
   title,
+  subtitle,
   titlePrefix,
   headerCenter,
   badge,
@@ -65,6 +67,7 @@ export function GridBox({
   return (
     <AppCard
       title={showHeaderContent ? title : undefined}
+      subtitle={showHeaderContent ? subtitle : undefined}
       titlePrefix={handle === null && mark === undefined ? undefined : (
         <Fragment>
           {handle}

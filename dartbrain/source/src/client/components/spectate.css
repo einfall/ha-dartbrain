@@ -9,3 +9,8 @@
     font-size: .625rem;
   }
 }
+
+/* Leave room for the full brand on the narrowest phones without hiding the spectator label. */
+@media (max-width: 22rem) {
+  .top-bar--match .top-bar__spectator { padding-inline: 3px; }
+}
