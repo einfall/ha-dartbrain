@@ -89,6 +89,13 @@ export default defineConfig({
     },
   },
   root: 'src/client',
+  experimental: {
+    // Lazy CSS/preloads must stay beside their importing module under an Ingress prefix.
+    // Keep HTML URLs root-based: the existing proxy rewrites those on deep-route reloads.
+    renderBuiltUrl(_filename, { hostType }) {
+      if (hostType === 'js') return { relative: true };
+    },
+  },
   build: {
     outDir: '../../dist/client',
     emptyOutDir: true,

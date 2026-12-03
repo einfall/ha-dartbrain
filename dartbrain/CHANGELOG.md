@@ -1,3 +1,8 @@
+## 1.7.1
+
+- Korrigiert die Ladepfade nachgeladener Styles und Module hinter dem Home-Assistant-Proxy. Spielerauswahl und Avatare werden auch auf dem iPhone wieder als kompakte Profilkarten dargestellt; Direktzugriff und Neuladen tiefer Spielrouten bleiben erhalten.
+- Grünen Verbindungspunkt aus der Kopfzeile entfernt. Der Verbindungsstatus bleibt zugänglich; bei Unterbrechung wird weiterhin gelb gewarnt.
+
 ## 1.7.0
 
 - Ton wird automatisch bei der normalen Bedienung freigegeben. Keine separate App-Stummschaltung oder App-Lautstärke mehr; die Lautstärke und Stummschaltung des Geräts gelten. Browser können weiterhin eine erste Berührung verlangen. GIF-Anzeige bleibt separat schaltbar.

@@ -83,9 +83,9 @@ export function TopBar({
         c={connected ? 'var(--dartbrain-accent)' : 'var(--dartbrain-tone-warning-fg)'} ta="right" truncate>
         {connectionLabel}
       </Text>
-      <Indicator color={connected ? 'green' : 'yellow'} processing={!connected} size={9} position="middle-center">
+      {!connected && <Indicator color="yellow" processing size={9} position="middle-center" data-testid="connection-indicator">
         <Box component="span" display="block" w={10} h={10} aria-hidden />
-      </Indicator>
+      </Indicator>}
     </Group>
   );
   const headlineStyle = modeTextProps(matchHeader?.headline, { tone: 'accent', weight: 'bold' });
