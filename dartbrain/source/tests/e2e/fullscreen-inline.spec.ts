@@ -5,13 +5,14 @@ test('uses whole-document native fullscreen on an iPad identity when the API is 
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
     Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 });
-    const state = window as unknown as { __fullscreenRoot?: string; __fullscreenOptions?: FullscreenOptions; __videoFullscreenCalls: number };
+    const state = window as unknown as { __fullscreenRoot?: string; __fullscreenOptions?: FullscreenOptions; __fullscreenHadActivation?: boolean; __videoFullscreenCalls: number };
     state.__videoFullscreenCalls = 0;
     let full: Element | null = null;
     Object.defineProperty(document, 'fullscreenElement', { get: () => full });
     Object.defineProperty(document, 'fullscreenEnabled', { get: () => true });
     Element.prototype.requestFullscreen = function (options) {
       state.__fullscreenRoot = this.tagName; state.__fullscreenOptions = options;
+      state.__fullscreenHadActivation = navigator.userActivation.isActive;
       full = this; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve();
     };
     document.exitFullscreen = () => { full = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); };
@@ -22,8 +23,10 @@ test('uses whole-document native fullscreen on an iPad identity when the API is 
   await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'native');
   expect(await page.evaluate(() => (window as unknown as { __fullscreenRoot: string }).__fullscreenRoot)).toBe('HTML');
   expect(await page.evaluate(() => (window as unknown as { __fullscreenOptions: FullscreenOptions }).__fullscreenOptions)).toEqual({ navigationUI: 'hide' });
+  expect(await page.evaluate(() => (window as unknown as { __fullscreenHadActivation: boolean }).__fullscreenHadActivation)).toBe(true);
   expect(await page.evaluate(() => (window as unknown as { __videoFullscreenCalls: number }).__videoFullscreenCalls)).toBe(0);
   await expect(page.locator('html')).not.toHaveAttribute('data-dartbrain-fullscreen', 'inline');
+  await expect(page.getByRole('dialog', { name: 'Ohne Safari-Adressleiste' })).not.toBeVisible();
   await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
 });
 
@@ -48,20 +51,38 @@ test('toggles prefixed Safari element fullscreen and follows native browser exit
   await expect(toggle).toHaveAttribute('aria-label', 'Full screen');
 });
 
-test('uses a reversible window-filling view if native fullscreen is unsupported', async ({ page }) => {
+test('explains the Home Screen option and labels the reversible expanded view honestly', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined, configurable: true });
     Object.defineProperty(Element.prototype, 'webkitRequestFullscreen', { value: undefined, configurable: true });
     (HTMLVideoElement.prototype as unknown as { webkitEnterFullscreen: () => void }).webkitEnterFullscreen = () => { throw new Error('Must never open a native video player'); };
   });
   await page.goto('/'); await page.getByRole('button', { name: 'Spielen', exact: true }).click();
-  const toggle = page.getByTestId('fullscreen'); await toggle.click();
+  await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes');
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'DartBrain');
+  const toggle = page.getByTestId('fullscreen');
+  await expect(toggle).toHaveAttribute('aria-label', 'Spielansicht vergrößern');
+  await toggle.click();
   await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'inline');
+  await expect(toggle).toHaveAttribute('aria-label', 'Spielansicht verkleinern');
   await expect(toggle).toHaveAttribute('title', /Browserleisten können sichtbar bleiben/);
+  const help = page.getByRole('dialog', { name: 'Ohne Safari-Adressleiste' });
+  await expect(help).toBeVisible();
+  await expect(help).toContainText('direkten DartBrain-Link');
+  await expect(help).toContainText('Home Assistant eingebettet');
+  await expect(help).toContainText('Als Web-App öffnen');
+  await expect(help).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('safari-fullscreen-help-mobile.png'), fullPage: true, animations: 'disabled' });
+  await help.getByRole('button', { name: 'Spielansicht verwenden' }).click();
   await expect(page.getByRole('heading', { name: 'Spielen', exact: true })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
+  await toggle.click();
+  await expect(help).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
-  await toggle.click(); await toggle.click();
+  await expect(help).not.toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-dartbrain-fullscreen', 'inline');
 });
 
@@ -70,6 +91,9 @@ test('falls back if the browser refuses native entry and does not report it as n
   await page.goto('/'); await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   const toggle = page.getByTestId('fullscreen'); await toggle.click();
   await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'inline');
+  const help = page.getByRole('dialog', { name: 'Ohne Safari-Adressleiste' });
+  await expect(help).toBeVisible();
+  await help.getByRole('button', { name: 'Spielansicht verwenden' }).click();
   await expect(page.getByRole('heading', { name: 'Spielen', exact: true })).toBeVisible();
   await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
 });
@@ -85,5 +109,30 @@ test('handles a legacy asynchronous fullscreenerror without a Promise', async ({
   await page.goto('/'); await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   const toggle = page.getByTestId('fullscreen'); await toggle.click();
   await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'inline');
+  await page.getByRole('dialog', { name: 'Ohne Safari-Adressleiste' }).getByRole('button', { name: 'Spielansicht verwenden' }).click();
   await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
 });
+
+for (const mode of ['apple-flag', 'display-mode'] as const) {
+  test(`does not repeat installation guidance in a simulated standalone web app (${mode})`, async ({ page }) => {
+    await page.addInitScript((standaloneMode) => {
+      Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined, configurable: true });
+      Object.defineProperty(Element.prototype, 'webkitRequestFullscreen', { value: undefined, configurable: true });
+      if (standaloneMode === 'apple-flag') Object.defineProperty(navigator, 'standalone', { value: true });
+      else {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => {
+          const result = matchMedia(query);
+          if (query === '(display-mode: standalone)') Object.defineProperty(result, 'matches', { value: true });
+          return result;
+        };
+      }
+    }, mode);
+    await page.goto('/'); await page.getByRole('button', { name: 'Spielen', exact: true }).click();
+    const toggle = page.getByTestId('fullscreen'); await toggle.click();
+    await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'inline');
+    await expect(toggle).toHaveAttribute('aria-label', 'Spielansicht verkleinern');
+    await expect(page.getByRole('dialog', { name: 'Ohne Safari-Adressleiste' })).not.toBeVisible();
+    await toggle.click(); await expect(toggle).toHaveAttribute('data-fullscreen-mode', 'window');
+  });
+}

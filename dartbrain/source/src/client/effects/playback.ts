@@ -36,6 +36,34 @@ export function chooseEffectVisual(visual: EffectRule['visual'], random = Math.r
 
 let audioContext: AudioContext | undefined;
 let lastSound: { url: string; buffer: AudioBuffer } | undefined;
+let audioRecovery: Promise<boolean> | undefined;
+
+function audioDetails(context = audioContext): Record<string, unknown> {
+  return { audioState: context?.state,
+    ...(context && Number.isFinite(context.currentTime) ? { audioClockMs: Math.round(context.currentTime * 1000) } : {}), volume: 100 };
+}
+
+/** Safari can leave a running context with a stopped audio unit after returning to a page. */
+function recoverEffectSound(reason: 'foreground' | 'clock-stalled'): Promise<boolean> {
+  if (audioRecovery) return audioRecovery;
+  const context = audioContext;
+  if (!context || context.state === 'closed') return unlockEffectSound();
+  audioRecovery = (async () => {
+    cameraDiagnostic('effects.audio', { phase: 'recovery', reason, ...audioDetails(context) });
+    const guard = new AbortController();
+    try {
+      const suspended = await Promise.race([context.suspend().then(() => true), delay(750, guard.signal).then(() => false)]);
+      if (!suspended || context !== audioContext) return false;
+      const resumed = await Promise.race([context.resume().then(() => true), delay(1500, guard.signal).then(() => false)]);
+      return resumed && effectSoundEnabled();
+    } catch { return false; }
+    finally { guard.abort(); }
+  })().then(recovered => {
+    cameraDiagnostic('effects.audio', { phase: recovered ? 'unlock' : 'error', reason: recovered ? reason : 'recovery-failed', ...audioDetails(context) });
+    return recovered;
+  }).finally(() => { audioRecovery = undefined; });
+  return audioRecovery;
+}
 
 export function effectSoundEnabled(): boolean {
   return audioContext?.state === 'running';
@@ -62,13 +90,16 @@ export function playBoardReadySound(): boolean {
 }
 
 export async function unlockEffectSound(): Promise<boolean> {
+  if (audioRecovery) return audioRecovery;
   try {
     if (!audioContext || audioContext.state === 'closed') {
       const Audio = globalThis.AudioContext ?? (globalThis as typeof globalThis & {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
       if (!Audio) return false;
       audioContext = new Audio();
-      audioContext.onstatechange = () => {
-        cameraDiagnostic('effects.audio', {phase:'state',audioState:audioContext?.state,volume:100});
+      lastSound = undefined;
+      const context = audioContext;
+      context.onstatechange = () => {
+        cameraDiagnostic('effects.audio', { phase: 'state', ...audioDetails(context) });
         effectEvents.dispatchEvent(new Event(effectAudioState));
       };
     }
@@ -88,7 +119,7 @@ export async function unlockEffectSound(): Promise<boolean> {
         guard.abort();
       }
     }
-    cameraDiagnostic('effects.audio', {phase:'unlock',audioState:audioContext.state,volume:100});
+    cameraDiagnostic('effects.audio', { phase: 'unlock', ...audioDetails() });
     return effectSoundEnabled();
   } catch {
     cameraDiagnostic('effects.audio', {phase:'error',reason:'unlock-failed',volume:100});
@@ -99,7 +130,7 @@ export async function unlockEffectSound(): Promise<boolean> {
 /** Browser policy may require the first trusted interaction; no separate app mute/volume. */
 export function installAutomaticEffectSound(): () => void {
   const resume = () => { if (!effectSoundEnabled()) void unlockEffectSound(); };
-  const visible = () => { if (document.visibilityState === 'visible') resume(); };
+  const visible = () => { if (document.visibilityState === 'visible') void recoverEffectSound('foreground'); };
   document.addEventListener('pointerdown',resume,true);
   document.addEventListener('click',resume,true);
   document.addEventListener('keydown',resume,true);
@@ -123,9 +154,11 @@ async function fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer
 
 async function prepareSound(asset: EffectAsset, signal: AbortSignal): Promise<AudioBuffer | null> {
   if (!audioContext) { cameraDiagnostic('effects.audio',{phase:'skipped',reason:'not-activated',volume:100}); return null; }
+  const context = audioContext;
   if (lastSound?.url === asset.url) return lastSound.buffer;
-  const buffer = await audioContext.decodeAudioData(await fetchBytes(asset.url, signal));
+  const buffer = await context.decodeAudioData(await fetchBytes(asset.url, signal));
   signal.throwIfAborted();
+  if (context !== audioContext) return null;
   if (buffer.length * buffer.numberOfChannels * 4 <= 32 * 1024 * 1024) lastSound = { url: asset.url, buffer };
   return buffer;
 }
@@ -240,18 +273,56 @@ function delay(duration: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function playSound(buffer: AudioBuffer | null, signal: AbortSignal): Promise<unknown> {
-  if (!buffer || !audioContext || !effectSoundEnabled() || signal.aborted) {
-    if (!signal.aborted) cameraDiagnostic('effects.audio',{phase:'skipped',reason:!buffer?'no-decoded-sound':'browser-blocked',audioState:audioContext?.state,volume:100});
-    return Promise.resolve();
+async function playSound(buffer: AudioBuffer | null, signal: AbortSignal): Promise<void> {
+  // A missing sound is diagnosed at rule selection or decoding, where its cause is known.
+  if (!buffer || signal.aborted) return;
+  if (audioRecovery) await audioRecovery;
+  // Loading a GIF or decoding a sound can outlast an interruption of the camera/audio session.
+  await unlockEffectSound();
+  if (signal.aborted) return;
+  const context = audioContext;
+  if (!context || !effectSoundEnabled()) {
+    cameraDiagnostic('effects.audio', { phase: 'skipped', reason: 'browser-blocked', ...audioDetails(context) });
+    return;
   }
-  const source = audioContext.createBufferSource();
-  source.buffer = buffer;
-  source.connect(audioContext.destination);
-  const finished = waitFor(source, 'ended', signal, buffer.duration * 1000 + 2000);
-  source.start();
-  cameraDiagnostic('effects.audio',{phase:'started',audioState:audioContext.state,volume:100});
-  return finished.finally(() => { source.stop(); source.disconnect(); });
+  for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+    const source = context.createBufferSource();
+    const playing = new AbortController();
+    const playbackSignal = AbortSignal.any([signal, playing.signal]);
+    source.buffer = buffer;
+    source.connect(context.destination);
+    const finished = waitFor(source, 'ended', playbackSignal, buffer.duration * 1000 + 2000);
+    const clock = context.currentTime;
+    try {
+      source.start();
+      cameraDiagnostic('effects.audio', { phase: 'started', ...audioDetails(context) });
+      const result = await Promise.race([
+        finished.then(ended => ended ? 'ended' : 'stopped'),
+        delay(250, playbackSignal).then(() => !playbackSignal.aborted && context.state === 'running'
+          && context.currentTime <= clock + 0.001 ? 'clock-stalled' : 'progress'),
+      ]);
+      if (result === 'clock-stalled') {
+        cameraDiagnostic('effects.audio', { phase: 'error', reason: 'clock-stalled', ...audioDetails(context) });
+        if (attempt === 0 && !signal.aborted) {
+          playing.abort();
+          source.stop();
+          if (await recoverEffectSound('clock-stalled')) continue;
+        }
+        return;
+      }
+      const ended = result === 'ended' || result === 'progress' && await finished;
+      if (!signal.aborted) cameraDiagnostic('effects.audio', { phase: ended ? 'finished' : 'error',
+        reason: ended ? 'ended' : 'playback-timeout', ...audioDetails(context) });
+      return;
+    } catch {
+      if (!signal.aborted) cameraDiagnostic('effects.audio', { phase: 'error', reason: 'playback-failed', ...audioDetails(context) });
+      return;
+    } finally {
+      playing.abort();
+      try { source.stop(); } catch { /* A failed start may not have a scheduled source. */ }
+      source.disconnect();
+    }
+  }
 }
 
 interface PreparedVisual {
@@ -323,6 +394,7 @@ type EffectPlacement = 'inline' | 'board' | 'overlay';
 export async function playEffect(host: HTMLElement, rule: EffectRule, key: string, signal: AbortSignal, placement: EffectPlacement = 'overlay'): Promise<void> {
   if (signal.aborted) return;
   if (rule.sound) await unlockEffectSound();
+  else cameraDiagnostic('effects.audio', { phase: 'skipped', reason: 'rule-has-no-sound', ...audioDetails() });
   if (signal.aborted) return;
   const loading = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
   const chosenVisual = chooseEffectVisual(rule.visual);
@@ -330,7 +402,10 @@ export async function playEffect(host: HTMLElement, rule: EffectRule, key: strin
   const imageLoading = chosenVisual?.kind === 'giphy' && rule.sound
     ? AbortSignal.any([loading, AbortSignal.timeout(2500)]) : loading;
   const [sound, source] = await Promise.all([
-    rule.sound ? prepareSound(rule.sound, loading).catch(() => { cameraDiagnostic('effects.audio',{phase:'error',reason:'sound-load-or-decode',volume:100}); return null; }) : null,
+    rule.sound ? prepareSound(rule.sound, loading).catch(() => {
+      if (!signal.aborted) cameraDiagnostic('effects.audio', { phase: 'error', reason: 'sound-load-or-decode', ...audioDetails() });
+      return null;
+    }) : null,
     chosenVisual ? prepareVisual(chosenVisual, key, imageLoading).catch(() => null) : null,
   ]);
   if (signal.aborted) { source?.revoke?.(); return; }

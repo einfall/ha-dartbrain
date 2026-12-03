@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { nativeFullscreen } from '../../src/client/lib/fullscreen';
+import { isStandaloneWebApp, nativeFullscreen } from '../../src/client/lib/fullscreen';
 
 const documentOf = (root: object, values: object = {}) => ({ documentElement: root, ...values }) as unknown as Document;
+
+describe('Home Screen web app detection', () => {
+  const display = (standalone: boolean, mode = 'browser') => ({
+    navigator: { standalone },
+    matchMedia: (query: string) => ({ matches: query === `(display-mode: ${mode})` }),
+  }) as unknown as Window;
+
+  it('recognizes the Apple standalone flag and manifest display modes', () => {
+    expect(isStandaloneWebApp(display(true))).toBe(true);
+    expect(isStandaloneWebApp(display(false, 'standalone'))).toBe(true);
+    expect(isStandaloneWebApp(display(false, 'fullscreen'))).toBe(true);
+  });
+  it('does not mistake an ordinary browser tab for an installed web app', () => {
+    expect(isStandaloneWebApp(display(false))).toBe(false);
+  });
+});
 
 describe('whole-document native fullscreen', () => {
   it('uses the standard root API with hidden browser navigation, irrespective of device identity', async () => {

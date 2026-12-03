@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDart, makeMatch } from '../helpers';
 import { addDartToMatch, correctDartInMatch } from '../../src/server/match';
+import { sanitizeSessionDiagnostic } from '../../src/shared/sessionDiagnostics';
 import { closeSessionLog, exportSessionLog, flushSessionLog, gameSnapshot, logMatchMutation, logMatchSession,
   logSessionEvent, pruneSessionLog, safeSessionLogDetails, sessionLogEvents, sessionLogSessions,
   sessionLogStatus, setSessionLogging } from '../../src/server/sessionLog';
@@ -18,6 +19,22 @@ afterEach(() => {
 });
 
 describe('durable game-session diagnostics', () => {
+  it('preserves bounded audio phase, state and clock through sanitization, disk and export', () => {
+    const event = sanitizeSessionDiagnostic({ event: 'effects.audio', details: {
+      phase: 'recovery', audioState: 'running', audioClockMs: 12345, volume: 100,
+      reason: 'clock-stalled', token: 'private', url: 'https://private.example/',
+    } })!;
+    logSessionEvent('audio-game', event.event, 'camera', event.details);
+    const saved = [...exportSessionLog('audio-game')][0];
+    expect(saved.details).toEqual({ phase: 'recovery', audioState: 'running', audioClockMs: 12345, volume: 100, reason: 'clock-stalled' });
+    for (const invalid of [
+      { phase: 'private' }, { audioState: 'unknown' }, { audioClockMs: -1 }, { audioClockMs: Infinity }, { audioClockMs: 1e13 }, { volume: 101 },
+    ]) {
+      expect(sanitizeSessionDiagnostic({ event: 'effects.audio', details: invalid })?.details).toEqual({});
+      expect(safeSessionLogDetails(invalid)).toEqual({});
+    }
+  });
+
   it('starts enabled, retains setting and data across reopen, and stops gameplay logging when disabled', () => {
     expect(sessionLogStatus()).toMatchObject({ enabled: true, available: true, eventCount: 0 });
     const match = makeMatch(); logMatchSession(match);

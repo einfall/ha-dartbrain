@@ -62,7 +62,9 @@ Unten rechts zeigen zwei Kamera-Pills die tatsächlich dargestellten FPS und die
 
 Der Button **Spiel beenden** erscheint nicht mehr in der Kopfzeile laufender lokaler Partien. Über **Startseite** gelangst du zu deren Spielzeile mit Fortsetzen, Beobachten und Beenden.
 
-Das Vollbild-Symbol in der Kopfzeile schaltet die gesamte Spieloberfläche in den nativen Vollbildmodus, wenn der Browser ihn freigibt. Erneutes Tippen beendet ihn. Das Symbol bleibt auch auf Home erreichbar. Unterstützt der Browser auf deinem Gerät kein Element-Vollbild oder verweigert die Freigabe, füllt DartBrain das verfügbare Fenster; Adress- und Symbolleisten können dann sichtbar bleiben. Es wird kein separater Video-Player geöffnet.
+Das Vollbild-Symbol in der Kopfzeile schaltet die gesamte Spieloberfläche in den nativen Vollbildmodus, wenn der Browser ihn freigibt. Erneutes Tippen beendet ihn. Das Symbol bleibt auch auf Home erreichbar. Auf dem iPhone unterstützt Safari kein Element-Vollbild für die gesamte Spieloberfläche. Fehlt die Unterstützung oder verweigert der Browser die Freigabe, zeigt DartBrain eine sichtbare Anleitung; die Alternative **Spielansicht vergrößern** füllt nur das Browserfenster. Sie kann keine Adressleiste ausblenden. Es wird kein separater Video-Player geöffnet.
+
+Für eine Ansicht ohne Safari-Adressleiste öffnest du den direkten DartBrain-Link außerhalb der eingebetteten Home-Assistant-Ansicht in Safari. Wähle **Teilen → Zu Home-Bildschirm hinzufügen**, aktiviere **Als Web-App öffnen**, falls diese Option erscheint, und tippe auf **Hinzufügen**. Starte danach über das neue Home-Bildschirm-Symbol. Die Systemstatusleiste kann weiterhin sichtbar sein. Bereits als Web-App gestartete Ansichten bekommen die Installationshilfe nicht erneut angezeigt.
 
 ![Spieloberfläche mit grafischer Scheibe, Dartkarten und Restpunkten der Beispielspieler.](../src/client/public/spielanleitung/bilder/03-spiel.jpg)
 
@@ -154,7 +156,7 @@ Nach den Checkout-Effekten erscheint die Rundenübersicht mit **🏆 Ben ist der
 
 Die Aktionen unten bleiben beim Scrollen sichtbar. **Weiter** bestätigt den Übergang in die nächste Runde. Am natürlichen Matchende heißt die Abschlussaktion **Spiel abschließen**. **Spiel beenden** bricht die Partie ab. Über **Treffer prüfen / korrigieren** kommst du vor der Bestätigung zurück zu den Würfen.
 
-Treffer und Effekte geben Ton automatisch mit der Lautstärke des Geräts wieder. Es gibt keinen separaten App-Stummschalter. Prüfe bei fehlendem Ton die Gerätelautstärke, Stummschaltung, den ausgewählten Audioausgang und die Browserfreigabe. Ein Browser kann die erste Tonwiedergabe bis zu einer Interaktion mit der Spieloberfläche blockieren.
+Treffer und Effekte geben Ton automatisch mit der Lautstärke des Geräts wieder. Es gibt keinen separaten App-Stummschalter. Prüfe bei fehlendem Ton die Gerätelautstärke, Stummschaltung, den ausgewählten Audioausgang und die Browserfreigabe. Ein Browser kann die erste Tonwiedergabe bis zu einer Interaktion mit der Spieloberfläche blockieren. Tippe nach dem Öffnen oder der Rückkehr zur App einmal auf die Spieloberfläche. DartBrain versucht die Audioausgabe nach Unterbrechungen erneut zu aktivieren. Eine Effektregel benötigt eine eigene Tonquelle: Ein GIF ohne hinterlegten Ton bleibt absichtlich stumm. Im Spielprotokoll werden tonlose Regeln, Ladefehler, Browserblockaden und eine stehengebliebene Audio-Uhr unterschieden; ein gestarteter Audioknoten beweist keine hörbare Ausgabe am Gerät.
 
 ![Rundensieg mit Gewinner, wählbaren Spieler-Tabs, Heatmap und dauerhaft sichtbaren Aktionen.](../src/client/public/spielanleitung/bilder/08-rundenuebersicht.jpg)
 

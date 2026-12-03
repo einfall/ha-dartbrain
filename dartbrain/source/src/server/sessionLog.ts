@@ -21,7 +21,11 @@ export function safeSessionLogDetails(input: unknown, depth = 0): Record<string,
   if (!input || typeof input !== 'object' || Array.isArray(input) || depth > 5) return {};
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input).slice(0, 100)) {
-    if (!ALLOWED.has(key)) continue;
+    if (!ALLOWED.has(key) && !['phase', 'audioState', 'audioClockMs', 'volume'].includes(key)) continue;
+    if (key === 'phase' && !['state', 'unlock', 'started', 'skipped', 'error', 'recovery', 'finished'].includes(String(value))) continue;
+    if (key === 'audioState' && !['running', 'suspended', 'closed', 'interrupted'].includes(String(value))) continue;
+    if (key === 'audioClockMs' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1e12)) continue;
+    if (key === 'volume' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100)) continue;
     const safe = cleanValue(value, depth + 1);
     if (safe !== undefined) result[key] = safe;
   }

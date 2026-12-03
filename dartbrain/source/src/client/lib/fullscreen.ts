@@ -11,6 +11,13 @@ interface WebKitRoot extends HTMLElement {
   webkitRequestFullscreen?: () => void | Promise<void>;
 }
 
+/** Home Screen web apps already run without the browser's address bar. */
+export function isStandaloneWebApp(window: Pick<Window, 'navigator' | 'matchMedia'>) {
+  const navigator = window.navigator as Navigator & { standalone?: boolean };
+  return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: fullscreen)').matches;
+}
+
 export function nativeFullscreen(document: Document) {
   const doc = document as WebKitDocument;
   const root = doc.documentElement as WebKitRoot;

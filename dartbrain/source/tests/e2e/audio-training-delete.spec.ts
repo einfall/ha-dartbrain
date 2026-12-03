@@ -8,12 +8,15 @@ import {clickT20,clickS20,clickD20,setupLocalMatch,submitVisit} from './appHelpe
 
 function wav(){const a=Buffer.alloc(44+16000);a.write('RIFF');a.writeUInt32LE(a.length-8,4);a.write('WAVEfmt ',8);a.writeUInt32LE(16,16);a.writeUInt16LE(1,20);a.writeUInt16LE(1,22);a.writeUInt32LE(8000,24);a.writeUInt32LE(16000,28);a.writeUInt16LE(2,32);a.writeUInt16LE(16,34);a.write('data',36);a.writeUInt32LE(16000,40);for(let n=0;n<8000;n++)a.writeInt16LE(Math.round(Math.sin(n*2*Math.PI*440/8000)*8000),44+n*2);return a;}
 
-test('automatically plays sound at device gain, ignores old app mute and resumes on interaction',async({page},info)=>{
+test('automatically plays sound at device gain and recovers after suspension or a stalled clock',async({page},info)=>{
  await page.addInitScript(()=>{
   localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.play.effects','off');localStorage.setItem('dartbrain.effectVolume','0');
-  const state=window as unknown as {__audio?:AudioContext;__sounds:number;__audioSession:{type:string}};state.__sounds=0;state.__audioSession={type:'auto'};
+  const state=window as unknown as {__audio?:AudioContext;__sounds:number;__audioSession:{type:string};__frozenClock?:number;__suspends:number};state.__sounds=0;state.__suspends=0;state.__audioSession={type:'auto'};
   Object.defineProperty(navigator,'audioSession',{value:state.__audioSession,configurable:true});
   const Base=window.AudioContext;window.AudioContext=class extends Base {constructor(){super();state.__audio=this;}
+    get currentTime(){return state.__frozenClock??super.currentTime;}
+    async suspend(){state.__suspends++;await super.suspend();}
+    async resume(){state.__frozenClock=undefined;await super.resume();}
     createBufferSource(){const node=super.createBufferSource(),start=node.start.bind(node);node.start=((...args:Parameters<AudioBufferSourceNode['start']>)=>{if((node.buffer?.length??0)>100)state.__sounds++;start(...args);}) as typeof node.start;return node;}};
  });
  const headers={Authorization:'Bearer '+operatorKey};
@@ -29,6 +32,14 @@ test('automatically plays sound at device gain, ignores old app mute and resumes
  await page.evaluate(()=>(window as unknown as {__audio:AudioContext}).__audio.suspend());
  await clickT20(page);
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__sounds:number}).__sounds)).toBe(2);
+ // Let the real decoded sound finish before simulating Safari's running-but-frozen clock.
+ const before=await page.evaluate(()=>(window as unknown as {__audio:AudioContext}).__audio.currentTime);
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__audio:AudioContext}).__audio.currentTime)).toBeGreaterThan(before+1.1);
+ const frozen=await page.evaluate(()=>{const state=window as unknown as {__audio:AudioContext;__frozenClock?:number};return state.__frozenClock=state.__audio.currentTime;});
+ await clickT20(page);
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__sounds:number}).__sounds)).toBe(4);
+ expect(await page.evaluate(()=>(window as unknown as {__suspends:number}).__suspends)).toBe(2);
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__audio:AudioContext}).__audio.currentTime)).toBeGreaterThan(frozen);
  await page.screenshot({path:info.outputPath('audio-control.png')});
 });
 

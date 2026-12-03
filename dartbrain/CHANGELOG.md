@@ -1,3 +1,9 @@
+## 1.11.4
+
+- Erholt Safari-Audio nach Rückkehr in die App und bei stehengebliebener Audio-Uhr; prüft die Freigabe nach dem Laden erneut. Wiederaufnahme bleibt begrenzt und wird bei gleichzeitigen Ereignissen zusammengefasst.
+- Unterscheidet bewusst tonlose Effektregeln von Ladefehlern. Audiozustand, Wiedergabephase und Audio-Uhr bleiben für die Fehleranalyse sicher im Spielprotokoll erhalten.
+- Sichtbare Vollbild-Hilfe bei fehlender Browserunterstützung: Home-Bildschirm-Web-App für eine Ansicht ohne Safari-Adressleiste. Die alternative Fenstervergrößerung ist entsprechend beschriftet; natives Element-Vollbild bleibt erhalten.
+
 ## 1.11.3
 
 - Dynamische Spielart wie „301 — Straight Out“ direkt unter BOARD im Board-Kopf statt in der Spielkopfzeile.

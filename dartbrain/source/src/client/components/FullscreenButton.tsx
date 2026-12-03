@@ -1,30 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActionIcon } from '@mantine/core';
-import { nativeFullscreen } from '../lib/fullscreen';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActionIcon, Button, List, Modal, Stack, Text } from '@mantine/core';
+import { isStandaloneWebApp, nativeFullscreen } from '../lib/fullscreen';
 
-const FALLBACK_DESCRIPTION = 'Bildschirmfüllende Spielansicht · Natives Vollbild ist hier nicht verfügbar. Browserleisten können sichtbar bleiben.';
+const FALLBACK_DESCRIPTION = 'Browserleisten können sichtbar bleiben.';
 
 export function FullscreenButton() {
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const mounted = useRef(false);
   const pendingEnter = useRef(false);
   const operation = useRef(0);
   const native = nativeFullscreen(document);
+  const showFallback = useCallback(() => {
+    setInline(true);
+    setHelpOpen(!isStandaloneWebApp(window));
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
     const sync = () => {
       const active = nativeFullscreen(document).active;
       setFull(active);
-      if (active) setInline(false);
+      if (active) { setInline(false); setHelpOpen(false); }
       pendingEnter.current = false;
     };
     const failed = () => {
-      if (pendingEnter.current && !nativeFullscreen(document).active) setInline(true);
+      if (pendingEnter.current && !nativeFullscreen(document).active) showFallback();
       pendingEnter.current = false;
     };
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setInline(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setInline(false); setHelpOpen(false); }
+    };
     sync();
     for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, sync);
     for (const name of ['fullscreenerror', 'webkitfullscreenerror']) document.addEventListener(name, failed);
@@ -36,7 +43,7 @@ export function FullscreenButton() {
       for (const name of ['fullscreenerror', 'webkitfullscreenerror']) document.removeEventListener(name, failed);
       document.removeEventListener('keydown', escape);
     };
-  }, []);
+  }, [showFallback]);
 
   useEffect(() => {
     if (inline) document.documentElement.dataset.dartbrainFullscreen = 'inline';
@@ -46,16 +53,16 @@ export function FullscreenButton() {
 
   const toggle = () => {
     const current = ++operation.current;
-    if (inline) { pendingEnter.current = false; setInline(false); return; }
+    if (inline) { pendingEnter.current = false; setInline(false); setHelpOpen(false); return; }
     const api = nativeFullscreen(document);
-    if (!api.active && !api.request) { setInline(true); return; }
+    if (!api.active && !api.request) { showFallback(); return; }
     const entering = !api.active;
     pendingEnter.current = entering;
     const failed = () => {
       if (!mounted.current || operation.current !== current) return;
       pendingEnter.current = false;
       // A refused exit leaves native fullscreen active and the same icon can retry it.
-      if (entering && !nativeFullscreen(document).active) setInline(true);
+      if (entering && !nativeFullscreen(document).active) showFallback();
     };
     try {
       const action = api.active ? api.exit?.() : api.request?.();
@@ -64,18 +71,21 @@ export function FullscreenButton() {
         pendingEnter.current = false;
         const active = nativeFullscreen(document).active;
         setFull(active);
-        if (active) setInline(false);
+        if (active) { setInline(false); setHelpOpen(false); }
+        else if (entering) showFallback();
       }, failed);
     } catch { failed(); }
   };
 
-  const label = full || inline ? 'Leave full screen' : 'Full screen';
+  const label = full ? 'Leave full screen' : inline ? 'Spielansicht verkleinern'
+    : native.request ? 'Full screen' : 'Spielansicht vergrößern';
   return (
+    <>
     <ActionIcon
       variant="default"
       size="lg"
       onClick={toggle}
-      title={inline || !native.request && !full ? FALLBACK_DESCRIPTION : label}
+      title={inline || !native.request && !full ? `${label} · ${FALLBACK_DESCRIPTION}` : label}
       aria-label={label}
       data-testid="fullscreen"
       data-fullscreen-mode={full ? 'native' : inline ? 'inline' : 'window'}
@@ -88,5 +98,25 @@ export function FullscreenButton() {
         )}
       </svg>
     </ActionIcon>
+    <Modal opened={helpOpen} onClose={() => setHelpOpen(false)} title="Ohne Safari-Adressleiste" centered>
+      <Stack gap="md">
+        <Text size="sm">
+          Natives Vollbild ist hier nicht verfügbar oder wurde vom Browser nicht erlaubt.
+          Die vergrößerte Spielansicht füllt das Browserfenster; Browserleisten kann sie nicht ausblenden.
+        </Text>
+        <Text size="sm">
+          Auf iPhone und iPad kannst du DartBrain stattdessen als Web-App vom Home-Bildschirm öffnen:
+        </Text>
+        <List type="ordered" size="sm" spacing="xs">
+          <List.Item>Öffne den direkten DartBrain-Link in Safari. Wenn DartBrain in Home Assistant eingebettet ist, öffne zuerst den Direktlink außerhalb dieser Ansicht.</List.Item>
+          <List.Item>Tippe auf „Teilen“ und „Zu Home-Bildschirm hinzufügen“.</List.Item>
+          <List.Item>Aktiviere „Als Web-App öffnen“, falls diese Option angezeigt wird, und tippe auf „Hinzufügen“.</List.Item>
+          <List.Item>Starte DartBrain anschließend über das neue Symbol auf deinem Home-Bildschirm.</List.Item>
+        </List>
+        <Text size="sm" c="dimmed">So öffnet sich die Web-App ohne Safari-Adressleiste. Die Systemstatusleiste kann weiterhin sichtbar sein.</Text>
+        <Button onClick={() => setHelpOpen(false)}>Spielansicht verwenden</Button>
+      </Stack>
+    </Modal>
+    </>
   );
 }
