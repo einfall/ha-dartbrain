@@ -1,6 +1,7 @@
+import { AppNotification } from './AppNotifications';
 import { useEffect,useRef,type RefCallback,type ReactNode } from 'react';
 import { useParams } from 'react-router';
-import { Alert,Center,Loader,Stack,Text } from '@mantine/core';
+import { Center,Loader,Stack,Text } from '@mantine/core';
 import type { RemoteBoardPreview } from './RemoteBoardImage';
 import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
 import type { BoardCameraControl,IpadCameraAction } from './IpadCameraPanel';
@@ -49,7 +50,7 @@ export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, 
       isSpectator={isSpectator}
       onStartGame={startMatch}
       onJoinPlayer={joinLobby}
-      error={error}
+      error={null}
       onLeave={() => { leaveMatch(); navigate('/'); }}
       onUpdateSettings={updateSettings}
       onAddLocalPlayer={addLocalPlayer}
@@ -80,7 +81,6 @@ interface MatchWrapperProps {
   setDartSlot: (target: DartSlotTarget, dart: DartThrow | null) => void;
   visitHistoryOpen: boolean;
   onCloseVisitHistory: () => void;
-  dismissError: () => void;
   deleteDart: (visitId: string, dartId: string, expected: string) => void;
   undoDart: () => void;
   submitVisit: () => void;
@@ -98,14 +98,14 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
   return (
     <>
-      {!connected && <Alert color="yellow" role="status">Verbindung unterbrochen. Die Partie wird fortgesetzt, sobald der Server wieder erreichbar ist.</Alert>}
-      {error && <Alert color="orange" withCloseButton closeButtonLabel="Meldung schließen" onClose={dismissError}>{error}</Alert>}
+      <AppNotification message={!connected ? "Verbindung unterbrochen. Die Partie wird fortgesetzt, sobald der Server wieder erreichbar ist." : null}
+        title="Verbindung" color="yellow" role="status" />
       <div inert={!connected} data-pending-checkout={view?.checkout ? 'true' : undefined}>
         <MatchScreen
           key={match.id}

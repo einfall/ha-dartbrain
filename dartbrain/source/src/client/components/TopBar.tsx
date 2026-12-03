@@ -13,6 +13,7 @@ import {
   Stack,
   Switch,
   Text,
+  VisuallyHidden,
 } from '@mantine/core';
 import type { DeviceView, PairingCode } from '../hooks/useScoringDevices';
 import type { IpadCameraAction } from './IpadCameraPanel';
@@ -175,7 +176,7 @@ export function TopBar({
           <div className="top-bar__brand" aria-label="DartBrain"><Mark size="2.25rem" /><span className="top-bar__brand-name">DartBrain</span></div>
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
             {matchHeader?.spectator && <Badge className="top-bar__spectator" color="yellow" aria-label="Zuschauermodus">Beobachten</Badge>}
-            {connection}
+            {matchHeader ? <VisuallyHidden>{connection}</VisuallyHidden> : connection}
 
 
             <FullscreenButton />

@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppNotificationsProvider } from './components/AppNotifications';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { Center, Loader, MantineProvider } from '@mantine/core';
@@ -40,7 +41,7 @@ if (scorer) {
       colorSchemeManager={colorSchemeManager}
     >
       <React.Suspense fallback={<Center h="100dvh"><Loader aria-label="Loading camera" /></Center>}>
-        <ScorerApp />
+        <AppNotificationsProvider><ScorerApp /></AppNotificationsProvider>
       </React.Suspense>
     </MantineProvider>,
   );
@@ -56,7 +57,7 @@ if (scorer) {
       <React.StrictMode>
         <LayoutEditorProvider>
           <BrowserRouter>
-            <App />
+            <AppNotificationsProvider><App /></AppNotificationsProvider>
           </BrowserRouter>
         </LayoutEditorProvider>
       </React.StrictMode>

@@ -1,6 +1,6 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.11 · Stand: Dezember 2026
+DartBrain 1.12 · Stand: Dezember 2026
 
 Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
@@ -24,6 +24,8 @@ Die portable HTML-Fassung liegt unter [`src/client/public/spielanleitung/index.h
 Unter **Home → Anleitung** öffnest du diese bebilderte Dokumentation in einem eigenen Tab. Oben in der Anleitung kannst du die **PDF herunterladen**.
 
 Eine unterbrochene Partie kannst du auf Home über **Spiel fortsetzen** öffnen. **Spiel beobachten** öffnet die Zuschaueransicht. Mit **Spiel beenden** in der passenden Spielzeile auf Home brichst du eine laufende Partie nach Bestätigung für alle Mitspieler ab; sie zählt für niemanden als Sieg oder Niederlage.
+
+Eine andere **verbundene Spielanzeige derselben Installation** kann eine lokale Partie ebenfalls auf Home mit **Spiel beenden** nach Bestätigung abbrechen, auch wenn die ursprüngliche Anzeige offline ist. Dafür sind keine Einstellungsrechte nötig. Kamerageräte und reine Zuschauer erhalten dadurch keine Abbruchberechtigung.
 
 Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, gewertete Darts und 3-Dart-Average bleiben auch nach einem Abbruch erhalten. Vollständige Legs zählen als Legs, Matchsiege und Niederlagen erst nach einer regulären Entscheidung. Fortsetzen zählt dieselben Würfe nicht doppelt; Korrekturen aktualisieren den gespeicherten Stand. Hauptmenü → Statistiken und Spielerprofile → Profil → Statistik zeigen dieselben Werte. Nicht regulär entschiedene Einträge sind als **Ohne Matchwertung** gekennzeichnet.
 
@@ -49,6 +51,8 @@ Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, 
 <a id="spielen"></a>
 
 ## 3. Board, Würfe und Vollbild
+
+Die Spielansicht nutzt die verfügbare Bildschirmfläche. Auf Tablets wird die Scheibengröße an die tatsächlichen Status- und Bedienzeilen angepasst; auf kleinen Handys bleiben die unteren Karten durch Scrollen erreichbar. Auch bei verändertem App-Zoom bleibt die Bildschirmhöhe korrekt. Verbindungs- und Spielfehler erscheinen als schließbare **Notifikationen** über der Oberfläche und verschieben das Board nicht. Unaufgelöste Meldungen verschwinden nicht einfach nach einem Timer; eine wiederhergestellte Verbindung entfernt ihre Meldung automatisch.
 
 Die Dartkarten zeigen deine aktuelle Aufnahme mit bis zu drei Würfen. Erfasste Treffer ändern die Restpunkte. Mit **Weiter** bestätigst du die Aufnahme; **Zurück** öffnet frühere Aufnahmen zum Prüfen. Trefferfotos erscheinen unter den Dartkarten, wenn passende Kamerabilder verfügbar sind.
 
@@ -106,6 +110,8 @@ MB/s sind dezimale Megabyte pro Sekunde der gesendeten Bild-Nutzdaten; bei nativ
 2. Stelle **Kamera-Zoom** so ein, dass die Scheibe ausreichend groß bleibt, ohne den relevanten Rand abzuschneiden.
 3. Wähle **Kalibrieren**. Lege die grünen Linien im Vorschaubild auf die Drähte der Scheibe und passe bei Bedarf die Linsenkorrektur an. Dabei wird genau ein frisches Bild in Modellauflösung mit dem aktuellen Zoom und Erkennungsbildausschnitt eingefroren. Es bleibt beim Setzen der Punkte stehen. **Bild aktualisieren** fordert bewusst eine neue Aufnahme an.
 4. Wähle **Speichern** oder verwirf den Entwurf mit **Abbrechen**.
+
+Bei unterstützten Kameras kannst du **zwei Finger direkt auf der bewegten Vorschau auseinander- oder zusammenziehen**, um den angebotenen Geräte-Zoom einzustellen. Das geht auch für ein gekoppeltes iPhone oder Android-Gerät vom iPad aus. Ein Finger kann weiterhin scrollen. Der Zoom wird je Kamera gespeichert; im eingefrorenen Kalibrierbild ist die Geste gesperrt. Gibt die Kamera keinen Geräte-Zoom frei, zeigt DartBrain einen Hinweis; der digitale Kamera-Zoom-Regler bleibt verfügbar. Die Kamera beziehungsweise ihr Treiber bestimmt, ob der angebotene Zoom optisch oder intern digital arbeitet.
 
 Nach **Speichern** oder **Abbrechen** kehrst du zur bewegten Vorschau derselben Kamera zurück. Wechselst du zur Grafik und ist auch das Kameramenü geschlossen, endet die private Vorschau. Die lokale Wurferkennung und Trefferübermittlung auf dem Handy bleiben aktiv.
 

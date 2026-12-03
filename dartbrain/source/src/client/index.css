@@ -309,7 +309,7 @@ body {
 .match-board--portrait { height: auto; grid-template-rows: auto auto; }
 .match-board--portrait .frontend-board-area {
   /* Card title, borders, padding, and the camera status leave the rest for the square board. */
-  --board-card-chrome: calc(4rem + var(--mantine-spacing-sm) * 2 + 3px + 34px + var(--mantine-spacing-xs));
+  --board-card-chrome: var(--match-board-card-chrome, calc(4rem + var(--mantine-spacing-sm) * 2 + 3px + 34px + var(--mantine-spacing-xs)));
   --board-available-height: calc(100dvh / var(--dartbrain-frontend-zoom-factor, 1)
     - var(--app-shell-header-height, 52px) - var(--match-portrait-reserved-height) - var(--board-card-chrome));
   width: calc(min(100%, max(12rem, var(--board-available-height, 100%))) * var(--match-portrait-board-scale, 1));
@@ -402,6 +402,12 @@ body {
     radial-gradient(circle at 15% 0%, var(--dartbrain-app-glow-a), transparent 34rem),
     radial-gradient(circle at 85% 100%, var(--dartbrain-app-glow-b), transparent 38rem),
     var(--dartbrain-app-bg);
+}
+
+/* CSS zoom scales the shell too; its viewport minimum remains one physical browser window. */
+html[data-app="frontend"] .app-main,
+html[data-app="frontend"] .app-main > .mantine-AppShell-main {
+  min-height: calc(100dvh / var(--dartbrain-frontend-zoom-factor, 1));
 }
 
 /* Ordinary pages share their surface, width and clearance below the fixed app bar. */

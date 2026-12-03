@@ -1,3 +1,4 @@
+import { AppNotification } from '../components/AppNotifications';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Alert, Button, Container, Group, Modal, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { DartBrainSettings } from '../components/dartbrain/DartBrainSettings';
@@ -167,7 +168,7 @@ export function HomePage({
           <Text fw={700} style={{ overflowWrap: 'anywhere' }}>{endTarget.players}</Text>
           <Text>Diese laufende Partie wird für alle Mitspieler abgebrochen. Sie zählt für niemanden als Sieg oder Niederlage.</Text>
           <Text size="sm" c="dimmed">Gespeicherte Bilder und Logs bleiben erhalten.</Text>
-          {endError && <Alert color="red" role="alert">{endError}</Alert>}
+          <AppNotification message={endError} title="Spiel beenden" color="red" />
           <Group justify="flex-end">
             <Button variant="default" data-autofocus disabled={endBusy} onClick={() => setEndTarget(null)}>Abbrechen</Button>
             <Button color="red" loading={endBusy} disabled={!connected}

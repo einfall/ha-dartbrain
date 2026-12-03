@@ -1,5 +1,7 @@
+import { AppNotification } from './AppNotifications';
 import { CameraTransmissionReadout } from './CameraTransmissionReadout';
 import { cameraPreviewUrl } from '../lib/cameraPreviewUrl';
+import { useCameraPinchZoom } from '../hooks/useCameraPinchZoom';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Alert, Button, Group, NativeSelect, NumberInput, SimpleGrid, Slider, Stack, Switch, Text } from '@mantine/core';
 import type { CameraControlAction, CameraControlSnapshot, CameraSettingsPatch } from '../../shared/cameraControl';
@@ -18,9 +20,11 @@ interface PreviewProps {
   zoom?: number;
   calibration?: CameraControlSnapshot['calibration'];
   fallback?: CameraControlSnapshot['previewFrame'];
+  pinch?: ReturnType<typeof useCameraPinchZoom>;
+  pinchEnabled?: boolean;
 }
 
-function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onNativePresentation, active, zoom = 1, calibration, fallback }: PreviewProps) {
+function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onNativePresentation, active, zoom = 1, calibration, fallback, pinch, pinchEnabled }: PreviewProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -67,11 +71,11 @@ function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onN
   };
 
   return <div ref={viewport} style={{ scrollMarginTop: '5rem', position: 'relative', width: '100%', aspectRatio: '1', maxWidth: 'min(480px, max(160px, calc(100dvh - 35rem)))', margin: '0 auto', overflow: 'hidden', background: '#111',
-    cursor: calibration?.active ? magnifiedAt ? 'zoom-out' : 'zoom-in' : undefined }} data-testid="camera-settings-preview"
+    cursor: calibration?.active ? magnifiedAt ? 'zoom-out' : 'zoom-in' : undefined, touchAction: pinchEnabled ? 'pan-y' : undefined }} data-testid="camera-settings-preview"
     role={calibration?.active ? 'button' : undefined} tabIndex={calibration?.active ? 0 : undefined}
     aria-label={calibration?.active ? magnifiedAt ? 'Kalibrierungsbild verkleinern' : 'Kalibrierungsbild vergrößern' : undefined}
     aria-pressed={calibration?.active ? Boolean(magnifiedAt) : undefined}
-    data-magnified={Boolean(magnifiedAt)} onClick={magnify} onKeyDown={magnifyByKey}>
+    data-magnified={Boolean(magnifiedAt)} data-pinch-zoom={pinchEnabled ? 'optical' : undefined} {...pinch?.handlers} onClick={magnify} onKeyDown={magnifyByKey}>
     <div style={{ position: 'absolute', inset: 0, transform: magnifiedAt ? 'scale(4)' : undefined,
       transformOrigin: magnifiedAt ? `${magnifiedAt.x}% ${magnifiedAt.y}%` : undefined }}>
       {active&&source ? <canvas ref={canvas} style={{ width: '100%', height: '100%' }} />
@@ -128,10 +132,14 @@ export function CameraControls({ label, state, busy, error, online, privatePrevi
   const disabled = busy || !online || !state;
   const settingsDisabled = disabled || Boolean(calibration?.active) || !state?.cameraActive;
   const patch = (change: CameraSettingsPatch) => onAction({ kind: 'settings', patch: change });
+  const opticalRange = state?.capabilities.hardwareZoom ?? null;
+  const pinchEnabled = Boolean(opticalRange && online && active && !calibration?.active);
+  const pinch = useCameraPinchZoom({ cameraKey: state?.cameraDeviceId ?? '', enabled: pinchEnabled, busy,
+    value: settings?.hardwareZoom ?? 1, range: opticalRange, onChange: hardwareZoom => patch({ hardwareZoom }) });
 
   return <Stack data-testid="camera-device-controls">
-    {state?.previewError&&!nativeLive&&(!stream||calibration?.active) && <Alert color="yellow" role="status">{state.previewError}</Alert>}
-    {(!online || error) && <Alert color="orange" role="alert">{!online ? 'Dieses Gerät ist nicht verbunden. Die Einstellungen anderer Kameras bleiben erhalten.' : error}</Alert>}
+    <AppNotification message={state?.previewError&&!nativeLive&&(!stream||calibration?.active)?state.previewError:null} title="Kameravorschau" color="yellow" role="status" />
+    <AppNotification message={!online ? 'Dieses Gerät ist nicht verbunden. Die Einstellungen anderer Kameras bleiben erhalten.' : error} title="Kamera" />
 
     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
       <Stack pos={{ base: 'static', sm: 'sticky' }} top={0} style={{ alignSelf: 'start' }} gap="sm">
@@ -144,7 +152,10 @@ export function CameraControls({ label, state, busy, error, online, privatePrevi
           <Button variant="subtle" disabled={!online || busy} onClick={() => onAction({ kind: 'preview' })}>Aktualisieren</Button>
         </Group>
         <Preview key={state?.cameraDeviceId ?? 'camera'} active={active} nativeStream={nativeCandidate?.stream} nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented} source={calibration?.active ? calibrationCanvas ?? null : null}
-          stream={calibration?.active ? null : stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame} />
+          stream={calibration?.active ? null : stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame} pinch={pinch} pinchEnabled={pinchEnabled} />
+        {active && !calibration?.active && <Text size="xs" c="dimmed" data-testid="camera-pinch-hint">{opticalRange
+          ? 'Mit zwei Fingern den vom Kameragerät bereitgestellten Zoom im Bild einstellen.'
+          : 'Diese Kamera gibt keinen Geräte-Zoom frei. Der Kamera-Zoom-Regler vergrößert den Bildausschnitt digital.'}</Text>}
         <Text size="xs" c="dimmed">Kamera sendet</Text>
         <CameraTransmissionReadout sample={state?.transmission} />
         <Text size="xs" data-testid="camera-preview-mode">{previewMode} · {label}</Text>
@@ -156,7 +167,7 @@ export function CameraControls({ label, state, busy, error, online, privatePrevi
           <Slider aria-label="Kamera-Zoom" thumbLabel="Kamera-Zoom" min={1} max={state?.capabilities.digitalZoomMax ?? 4} step={0.05}
             value={zoom} disabled={settingsDisabled} onChange={setZoom} onChangeEnd={value => patch({ digitalZoom: value })} /></div>
         {state?.capabilities.hardwareZoom && <NumberInput label="Optischer Zoom" min={state.capabilities.hardwareZoom.min} max={state.capabilities.hardwareZoom.max}
-          step={state.capabilities.hardwareZoom.step} value={settings!.hardwareZoom} disabled={settingsDisabled}
+          step={state.capabilities.hardwareZoom.step} value={pinch.value} disabled={settingsDisabled}
           onChange={value => typeof value === 'number' && patch({ hardwareZoom: value })} />}
         <Group><Button disabled={disabled || !state?.cameraActive} onClick={() => onAction({ kind: calibration?.active ? 'calibration_capture' : 'calibration_begin' })}>
           {calibration?.active ? 'Bild aktualisieren' : 'Kalibrieren'}</Button></Group>

@@ -20,6 +20,7 @@ import { displayNames, renameDisplay } from './displayNames';
 import { ensureBoardKey } from './dartbrainBoard';
 import { isCollectionController } from './collectionAccess';
 import { isTrustedSettingsBrowser } from './settingsPeers';
+import { isLocalMatchController } from './localMatchAccess';
 import { ASSET_PREFIX, InputError, MAX_ASSET_BYTES, mediaKind, serveEffectAsset, storeEffectAsset } from './effectAssets';
 import { importEffectAsset, readLimited } from './effectImport';
 import { myinstantsAudioUrl, searchMyinstants } from './myinstants';
@@ -196,11 +197,11 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     if (collectionRoute && isCollectionController(req)) {
       if (await handleCollectionApi(req, res, path, url)) return true;
     }
-    if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
-      throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
-    }
     const endLocalRoute = /^\/local-matches\/([^/]+)\/end$/.exec(path);
     if (endLocalRoute) {
+      if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization) && !isLocalMatchController(req)) {
+        throw new InputError('Spiel beenden ist nur auf einer verbundenen Spielanzeige dieser Installation verfügbar.', 401);
+      }
       if (!isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) throw new InputError('Ursprung der Anfrage nicht erlaubt.', 403);
       if (req.method !== 'POST') throw new InputError('Methode zum Beenden der Partie nicht unterstützt.', 405);
       const matchId = endLocalRoute[1];
@@ -209,6 +210,9 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
       if (!input || input.confirm !== true) throw new InputError('Das Beenden der Partie muss bestätigt werden.');
       json(res, 200, endLocalMatchFromHome(matchId));
       return true;
+    }
+    if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
+      throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
     }
     if (await handleSessionLogApi(req, res, path, url, refreshTrainingScorers)) return true;
     if(await handleCollectionApi(req,res,path,url))return true;

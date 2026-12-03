@@ -1120,7 +1120,7 @@ function endMatch(match: MatchState, winnerId: string | null, next = { ...match 
 }
 
 /**
- * A trusted operator explicitly ends one household game from Home, without taking its seat.
+ * An authorized playing display or operator ends one household game from Home, without taking its seat.
  * Persist the cancellation and empty credentials together before changing any live room state.
  * Already requested training uploads retain their original game/session association and may finish.
  */

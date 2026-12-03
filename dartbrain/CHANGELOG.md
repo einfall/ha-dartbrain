@@ -1,3 +1,10 @@
+## 1.12.0
+
+- Spielansicht berücksichtigt die tatsächliche Höhe von Board-Titel, Status und „Board ist leer“. Tablet-Bedienkarten bleiben erreichbar; auf Handys kann weiter gescrollt werden. Höhenmessung und Hintergrund funktionieren auch bei verändertem App-Zoom.
+- Verbindungs-, Spiel- und Kameramenüfehler erscheinen als schließbare Notifikationen, ohne das Board zu verschieben. Der Verbindungsstatus im Spielheader bleibt für Screenreader erhalten.
+- Zwei-Finger-Zoom direkt auf der Kameravorschau, lokal und auf gekoppelten Geräten. Verwendet den angebotenen Geräte-Zoom, speichert je Kamera und schützt eingefrorene Kalibrierbilder vor unbeabsichtigten Zoomänderungen.
+- Eine andere verbundene Spielanzeige derselben Installation kann lokale Partien nach Bestätigung abbrechen. Einstellungsrechte bleiben getrennt; Kamera-/Zuschauerverbindungen erhalten dadurch keine Abbruchberechtigung. Gewertete Aufnahmen bleiben ohne Matchsieg/-niederlage erhalten.
+
 ## 1.11.4
 
 - Erholt Safari-Audio nach Rückkehr in die App und bei stehengebliebener Audio-Uhr; prüft die Freigabe nach dem Laden erneut. Wiederaufnahme bleibt begrenzt und wird bei gleichzeitigen Ereignissen zusammengefasst.

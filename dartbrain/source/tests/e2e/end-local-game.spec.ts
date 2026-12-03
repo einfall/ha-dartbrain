@@ -1,7 +1,9 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import WebSocket from 'ws';
+import { networkInterfaces } from 'node:os';
 import { test } from './dartbrain-fixtures';
 import { setupLocalMatch, clickT20, submitVisit } from './appHelpers';
+import { summarizeProfile, type ProfileHistory } from '../../src/shared/profiles';
 
 async function captureEndStates(context: BrowserContext) {
   await context.addInitScript(() => {
@@ -104,8 +106,10 @@ test('cancels or confirms one parked local game from its resume row without endi
   await rejectOldSeat(baseURL!, matchId, saved.token);
   const profiles = await (await page.request.get('/api/dartbrain/profiles')).json();
   const alice = profiles.find((profile: { name: string }) => profile.name === 'Alice');
-  const history = await (await page.request.get('/api/dartbrain/profiles/' + alice.id)).json();
-  expect(history.matches).toHaveLength(0);
+  const history = await (await page.request.get('/api/dartbrain/profiles/' + alice.id)).json() as ProfileHistory;
+  expect(history.matches).toHaveLength(1);
+  expect(history.matches[0]).toMatchObject({ matchId, completed: false, won: false, points: 180, darts: 3 });
+  expect(summarizeProfile(history.matches)).toMatchObject({ matches: 0, wins: 0, legs: 0, points: 180, darts: 3 });
   const logs = await (await page.request.get('/api/dartbrain/logging/events?matchId=' + matchId, { headers: { Origin: baseURL! } })).json();
   expect(logs.events.some((event: { type: string }) => event.type === 'match.ended-from-home')).toBe(true);
   await viewer.close();
@@ -113,16 +117,22 @@ test('cancels or confirms one parked local game from its resume row without endi
 });
 
 test('ends a discovered offline display game from another browser and keeps its revoked seat ended after restart', async ({ page, context, browser, baseURL, dartbrainServer }, testInfo) => {
+  const address = Object.values(networkInterfaces()).flat().find(entry => entry && !entry.internal && entry.family === 'IPv4')?.address;
+  test.skip(!address, 'A non-loopback interface is required to exercise a device without settings authority.');
+  const otherBaseURL = `http://${address}:${new URL(baseURL!).port}`;
   await captureEndStates(context);
   await setupLocalMatch(page, ['Eva'], 301);
   const matchId = page.url().split('/match/')[1];
   const saved = await page.evaluate(id => JSON.parse(localStorage.getItem('dartbrain.local-match.' + id)!), matchId);
-  const other = await browser.newContext({ baseURL });
+  const other = await browser.newContext({ baseURL: otherBaseURL });
   try {
     await captureEndStates(other);
     const home = await other.newPage();
     await home.setViewportSize({ width: 390, height: 844 });
     await home.goto('/');
+    expect((await home.request.put('/api/dartbrain/board-name', {
+      headers: { Origin: otherBaseURL }, data: { name: 'Must not gain settings access' },
+    })).status()).toBe(401);
     const row = home.getByTestId('home-game-' + matchId);
     await expect(row.getByRole('link', { name: 'Spiel beobachten', exact: true })).toBeVisible();
     await expect(row.getByRole('button', { name: 'Spiel fortsetzen', exact: true })).toHaveCount(0);

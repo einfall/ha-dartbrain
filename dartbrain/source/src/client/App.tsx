@@ -1,3 +1,4 @@
+import { AppNotification } from './components/AppNotifications';
 import { LobbyWrapper,MatchWrapper,SpectateWrapper } from './components/AppRoutes';
 import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import {useCameraControl} from './hooks/useCameraControl';
@@ -466,6 +467,9 @@ export function App() {
       <HitEffects matchId={visibleMatch?.id ?? null} ownPlayerIds={isSpectator ? [] : ownPlayerIds}
         connectionGeneration={connectionGeneration} boardHost={boardEffectHost} checkout={checkout}
         onCheckoutComplete={setCheckoutEffectComplete} />
+      <AppNotification message={cameraInBoard && boardCameraState.status === 'error' ? boardCameraState.message : null} title="Wurferkennung" />
+      <AppNotification message={error} title="Spielmeldung" onClose={dismissError} />
+      <AppNotification message={notice} title="Partie" color="yellow" role="status" />
       <AppShell.Main>
       {ipadEnabled && <IpadCameraPanel
         identity={integrated.identity}
@@ -520,8 +524,8 @@ export function App() {
             cameraStatus={boardCameraState.status}
             cameraConnected={Boolean(boardCameraState.stream)}
             remoteCameraConnected={activeCameras.length > 0}
-            notice={notice}
-            error={error}
+            notice={null}
+            error={null}
           />
         } />
 
@@ -574,7 +578,6 @@ export function App() {
             confirmBoardEmpty={confirmBoardEmpty}
             visitHistoryOpen={Boolean(showVisitHistory && visitHistoryMatchId === visibleMatch?.id)}
             onCloseVisitHistory={() => setVisitHistoryMatchId(null)}
-            dismissError={dismissError}
             deleteDart={deleteDart}
             undoDart={undoDart}
             submitVisit={view?.checkout ? () => setReviewedCheckout(null) : submitVisit}
@@ -620,7 +623,7 @@ export function App() {
           calibrationCanvas={settingsCameraKey==='local'?boardCameraState.calibrationCanvas:undefined}
           onAction={action=>settingsCameraId&&cameraControl.request(settingsCameraId,action)}
           onCamera={active=>settingsCameraId&&devices.setCamera(settingsCameraId,active)}/>}
-        {settingsCameraKey==='local'&&(integrated.error||!secure)&&<Text c="orange" size="sm">{integrated.error??'Öffne DartBrain über seine lokale HTTPS-Adresse, damit das Gerät die Kamera freigeben kann.'}</Text>}
+        <AppNotification message={settingsCameraKey==='local' ? (integrated.error??(!secure?'Öffne DartBrain über seine lokale HTTPS-Adresse, damit das Gerät die Kamera freigeben kann.':null)) : null} title="Kamera" />
         {settingsOnline&&settingsEntry?.state?.cameraActive&&<Button variant="default" color="red"
           aria-label={'Kamera trennen: '+settingsLabel} onClick={()=>setDisconnectCamera({deviceId:settingsCameraKey==='local'?null:settingsCameraKey,label:settingsLabel})}>
           Kamera trennen: {settingsLabel}</Button>}

@@ -127,9 +127,10 @@ function intrinsicBoxHeight(host: HTMLElement): number {
   const bodyStyle = getComputedStyle(body);
   const cardStyle = getComputedStyle(card);
   const chromeHeight = Array.from(card.children).reduce((height, child) => (
-    child === body ? height : height + child.getBoundingClientRect().height
+    child === body ? height : height + (child as HTMLElement).offsetHeight
   ), 0);
-  const contentHeight = Math.max(content.scrollHeight, content.getBoundingClientRect().height);
+  // RGL heights are layout CSS pixels. Bounding rectangles already include the app zoom.
+  const contentHeight = Math.max(content.scrollHeight, content.offsetHeight);
 
   return Math.ceil(
     chromeHeight
@@ -161,6 +162,15 @@ function MeasuredContent({
     const element = ref.current;
     const report = () => {
       const height = intrinsicBoxHeight(element);
+      const board = id === 'board' ? element.querySelector<HTMLElement>('.match-board--portrait .frontend-board-area') : null;
+      if (board) {
+        // Header, status and the optional empty-board action belong to the same viewport budget.
+        // Their current height changes with text wrapping, camera state and saved title visibility.
+        const chrome = `${Math.max(0, height - board.offsetHeight)}px`;
+        if (element.style.getPropertyValue('--match-board-card-chrome') !== chrome) {
+          element.style.setProperty('--match-board-card-chrome', chrome);
+        }
+      }
       const square = boardScale === 1 ? 0 : element.querySelector<HTMLElement>('.frontend-board-area')?.offsetHeight ?? 0;
       onHeight(id, height, height + square * (1 / boardScale - 1));
     };

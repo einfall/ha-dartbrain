@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import type { MatchState } from '../../src/shared/types';
 import type { ServerMessage } from '../../src/shared/protocol';
+import type { Client } from '../../src/server/types';
 import { makeMatch } from '../helpers';
 import { handleDartBrain } from '../../src/server/dartbrainApi';
 import { endLocalMatchFromHome, registerClient, removeClient } from '../../src/server/wsHandler';
@@ -43,15 +44,18 @@ function local(overrides: Partial<MatchState> = {}, predecessor = randomUUID()) 
   checkpointLocalMatch(match, { predecessor }); restoreLocalMatches();
   return { match: getMatch(match.id)!, token };
 }
-function connect(match: MatchState, spectator = false) {
+function connect(match: MatchState, spectator = false, client: Partial<Client> = {}) {
   const received: ServerMessage[] = [];
   const ws = { OPEN: 1, readyState: 1, bufferedAmount: 0, send: (raw: string) => received.push(JSON.parse(raw)) } as unknown as WebSocket;
-  registerClient(ws, { sessionId: spectator ? randomUUID() : match.players[0].sessionId!, matchId: match.id, lobbyId: null, isSpectator: spectator, deviceId: null });
+  registerClient(ws, { sessionId: spectator ? randomUUID() : match.players[0].sessionId!, matchId: match.id, lobbyId: null, isSpectator: spectator, deviceId: null, ...client });
   sockets.push(ws);
   return { ws, received };
 }
-async function api() {
-  server = createServer((req, res) => void handleDartBrain(req, res));
+async function api(peer?: string) {
+  server = createServer((req, res) => {
+    if (peer) Object.defineProperty(req.socket, 'remoteAddress', { value: peer, configurable: true });
+    void handleDartBrain(req, res);
+  });
   await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
   return 'http://127.0.0.1:' + (server.address() as { port: number }).port;
 }
@@ -106,7 +110,7 @@ it('preserves valid rematch redirects in the explicit resume-ID readback without
   expect(unavailableLocalResumeIds([old, next.match.id, finished.match.id, missing, missing])).toEqual([finished.match.id, missing]);
 });
 
-it('requires settings authority, same origin and explicit JSON confirmation; refuses wrong game classes and methods', async () => {
+it('keeps operator authority, same origin and explicit JSON confirmation; refuses wrong game classes and methods', async () => {
   const { match, token } = local(); const base = await api(); const route = base + '/api/dartbrain/local-matches/' + match.id + '/end';
   const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer operator-key-for-isolated-test-only' };
   const post = (body: object, extra: Record<string, string> = {}) => fetch(route, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) });
@@ -121,10 +125,59 @@ it('requires settings authority, same origin and explicit JSON confirmation; ref
   expect((await fetch(base + '/api/dartbrain/local-matches/' + randomUUID() + '/end', { method: 'POST', headers, body: '{"confirm":true}' })).status).toBe(404);
   const nonlocal = local(); delete nonlocal.match.localMatch;
   expect((await fetch(base + '/api/dartbrain/local-matches/' + nonlocal.match.id + '/end', { method: 'POST', headers, body: '{"confirm":true}' })).status).toBe(409);
+  const managed = local(); managed.match.apiManaged = true;
+  expect((await fetch(base + '/api/dartbrain/local-matches/' + managed.match.id + '/end', { method: 'POST', headers, body: '{"confirm":true}' })).status).toBe(409);
   const won = local({ status: 'finished', winnerId: 'p1', finishedAt: Date.now() });
   expect((await fetch(base + '/api/dartbrain/local-matches/' + won.match.id + '/end', { method: 'POST', headers, body: '{"confirm":true}' })).status).toBe(409);
   const response = await post({ confirm: true });
   expect(response.status).toBe(200); expect(await response.json()).toEqual({ ended: true, matchId: match.id });
+});
+
+it('lets another connected household display cancel only a confirmed local game without gaining settings access', async () => {
+  const { match } = local();
+  const cookie = 'a'.repeat(64);
+  const boardKey = createHash('sha256').update(cookie).digest('hex');
+  // This Home display owns no seat in the target game. Its LAN peer is not a trusted settings client.
+  connect(match, false, { sessionId: randomUUID(), matchId: null, boardKey });
+  const base = await api('192.0.2.24');
+  const headers = { 'Content-Type': 'application/json', Cookie: 'dartbrain_board=' + cookie, Origin: base };
+  const route = base + '/api/dartbrain/local-matches/' + match.id + '/end';
+  expect((await fetch(base + '/api/dartbrain/board-name', { method: 'PUT', headers, body: '{"name":"Forbidden"}' })).status).toBe(401);
+  expect((await fetch(route, { method: 'POST', headers, body: '{"confirm":false}' })).status).toBe(400);
+  expect(match.status).toBe('in_progress');
+  const response = await fetch(route, { method: 'POST', headers, body: '{"confirm":true}' });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ended: true, matchId: match.id });
+  expect(match).toMatchObject({ status: 'finished', winnerId: null });
+  expect((await fetch(base + '/api/dartbrain/board-name', { method: 'PUT', headers, body: '{"name":"Forbidden"}' })).status).toBe(401);
+});
+
+it('rejects cookie-only, closed, camera and spectator connections and rejects foreign origins or installation hosts', async () => {
+  const { match } = local();
+  const cookie = 'b'.repeat(64);
+  const boardKey = createHash('sha256').update(cookie).digest('hex');
+  const base = await api('192.0.2.24');
+  const route = base + '/api/dartbrain/local-matches/' + match.id + '/end';
+  const headers = { 'Content-Type': 'application/json', Cookie: 'dartbrain_board=' + cookie, Origin: base };
+  const post = (extra: Record<string, string> = {}) => fetch(route, {
+    method: 'POST', headers: { ...headers, ...extra }, body: '{"confirm":true}',
+  });
+  expect((await post()).status).toBe(401);
+  const camera = connect(match, false, { sessionId: randomUUID(), matchId: null, boardKey, deviceId: 'camera' });
+  expect((await post()).status).toBe(401);
+  removeClient(camera.ws);
+  const spectator = connect(match, true, { boardKey });
+  expect((await post()).status).toBe(401);
+  removeClient(spectator.ws);
+  const display = connect(match, false, { sessionId: randomUUID(), matchId: null, boardKey });
+  Object.assign(display.ws, { readyState: 3 });
+  expect((await post()).status).toBe(401);
+  Object.assign(display.ws, { readyState: 1 });
+  expect((await post({ Cookie: 'dartbrain_board=' + 'c'.repeat(64) })).status).toBe(401);
+  expect((await post({ Cookie: '' })).status).toBe(401);
+  expect((await post({ Origin: 'https://untrusted.invalid' })).status).toBe(401);
+  expect((await post({ Host: 'untrusted.invalid', Origin: 'http://untrusted.invalid' })).status).toBe(401);
+  expect(match.status).toBe('in_progress');
 });
 
 it('bounds and validates only requested resume IDs and keeps the public discovery response credential-free', async () => {
