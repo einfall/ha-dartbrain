@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActionIcon,Alert,Button,Group,Indicator,Stack,Text } from '@mantine/core';
 import type { DeviceView } from '../../hooks/useScoringDevices';
 import { CameraIcon, CollectionIcon } from '../AppIcons';
-import { loadSettings } from '../../lib/scorerStorage';
+import { loadSettings, settingsForCamera } from '../../lib/scorerStorage';
 import { DartBrainSettings } from './DartBrainSettings';
 import { CollectionControls } from './CollectionControls';
 import { deferredComponent } from '../DeferredComponent';
@@ -22,7 +22,8 @@ export function CollectionStatusButton({devices}:{devices:DeviceView[]}) {
   const session=status?.sessions.find(s=>s.id===status.activeSessionId);
   const active=session?.state==='recording'&&!error;
   const label=active?'Bildsammlung aktiv':session?.state==='finishing'?'Bildziel erreicht – letzte Perspektiven':'Bildsammlung pausiert';
-  const model=loadSettings().model;
+  const saved=loadSettings();
+  const model=settingsForCamera(saved,saved.camera).model;
   return <Modal.Stack>
     <Indicator color={error?'orange':'red'} disabled={!active&&!error} size={7} offset={3}>
       <Button className="top-bar__collection-button" size="compact-sm" variant={active?'light':'default'} color={active?'red':undefined}

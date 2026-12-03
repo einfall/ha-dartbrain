@@ -27,7 +27,7 @@ export function CameraDeviceOptions({
       <Group justify="space-between" gap="xs">
         <Button size="xs" onClick={onStartPairing} disabled={!connected || pairing}
           className={devices.length === 0 ? 'button-hint' : undefined}>Pair scoring device</Button>
-        {media !== null && <Switch label="Share media" checked={media}
+        {media !== null && <Switch label="Kamerabilder im Spiel teilen" checked={media}
           onChange={event => onMediaChange(event.currentTarget.checked)} />}
       </Group>
       {devices.length === 0 && <Text size="sm" c="dimmed">No scoring devices paired to this browser yet.</Text>}
@@ -41,7 +41,8 @@ export function CameraDeviceOptions({
   );
 }
 
-interface DeviceBoxProps {
+export interface DeviceBoxProps {
+  showCameraToggle?: boolean;
   device: DeviceView;
   boardCamera: string | null;
   showBoardCamera: boolean;
@@ -53,7 +54,8 @@ interface DeviceBoxProps {
   onPowerOff: () => void;
 }
 
-function DeviceBox({
+export function DeviceBox({
+  showCameraToggle = true,
   device,
   boardCamera,
   showBoardCamera,
@@ -90,7 +92,7 @@ function DeviceBox({
         </Group>
 
         <Group gap="xs">
-          {reachable && (
+          {reachable && showCameraToggle && (
             <Button
               size="compact-xs"
               variant="default"
@@ -110,7 +112,7 @@ function DeviceBox({
 
         {showBoardCamera && reachable && (
           <Switch
-            label="Board camera"
+            label="Live-Boardkamera für Mitspieler"
             description={device.media === 'disabled'
               ? 'This device is not sharing its view'
               : device.media === 'stills' ? 'Stills only — takes dart evidence, no live video' : undefined}

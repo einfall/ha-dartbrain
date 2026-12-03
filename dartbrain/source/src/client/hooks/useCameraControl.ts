@@ -2,10 +2,12 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {CameraControlAction,CameraControlSnapshot,CameraControlStateMessage} from '../../shared/cameraControl';
 import {createVideoFeedId} from '../../shared/media';
 
-export function useCameraControl(send:(message:object)=>void,connected:boolean,target:string|null){
+export function useCameraControl(send:(message:object)=>void,connected:boolean,target:string|null|readonly string[]){
   const [values,setValues]=useState<Record<string,{state?:CameraControlSnapshot;error?:string;busy:boolean}>>({});
   const queued=useRef(new Map<string,CameraControlAction[]>());
-  const targetRef=useRef(target);targetRef.current=target;
+  const targets=typeof target==='string'?[target]:target??[];
+  const targetKey=[...new Set(targets)].join(',');
+  const targetRef=useRef(new Set(targets));targetRef.current=new Set(targets);
   const requestRef=useRef<(id:string,action:CameraControlAction)=>void>(()=>{});
   const pending=useRef(new Map<string,{deviceId:string;action:CameraControlAction;timer:ReturnType<typeof setTimeout>}>());
   const request=useCallback((deviceId:string,action:CameraControlAction)=>{
@@ -17,8 +19,12 @@ export function useCameraControl(send:(message:object)=>void,connected:boolean,t
     }
     const requestId=createVideoFeedId();
     const timer=setTimeout(()=>{
+      const cancel=queued.current.get(deviceId)?.find(action=>action.kind==='calibration_cancel');
       pending.current.delete(requestId);queued.current.delete(deviceId);
       setValues(all=>({...all,[deviceId]:{...all[deviceId],busy:false,error:'Die Kamera antwortet nicht. Verbindung und geöffnetes Kamerafenster prüfen.'}}));
+      // A late preview must not swallow a tab-close cancellation. The retry has no queued
+      // cancellation of its own, so it remains bounded if the camera stays unreachable.
+      if(cancel)requestRef.current(deviceId,cancel);
     },12000);
     pending.current.set(requestId,{deviceId,action,timer});
     setValues(all=>({...all,[deviceId]:{...all[deviceId],error:reading?all[deviceId]?.error:undefined,busy:!reading}}));
@@ -40,14 +46,15 @@ export function useCameraControl(send:(message:object)=>void,connected:boolean,t
     });
     const next=queued.current.get(message.deviceId)?.shift();
     if(next)requestRef.current(message.deviceId,next);
-    else if(waiting.action.kind!=='read'&&waiting.action.kind!=='preview'&&targetRef.current===message.deviceId)requestRef.current(message.deviceId,{kind:'preview'});
+    else if(waiting.action.kind!=='read'&&waiting.action.kind!=='preview'&&targetRef.current.has(message.deviceId))requestRef.current(message.deviceId,{kind:'preview'});
   },[]);
   useEffect(()=>{
-    if(!target||!connected)return;
-    request(target,{kind:'preview'});
-    const timer=setInterval(()=>request(target,{kind:'preview'}),1500);
+    if(!targetKey||!connected)return;
+    const refresh=()=>{for(const id of targetKey.split(','))request(id,{kind:'preview'});};
+    refresh();
+    const timer=setInterval(refresh,1500);
     return()=>clearInterval(timer);
-  },[target,connected,request]);
+  },[targetKey,connected,request]);
   useEffect(()=>{
     if(connected)return;
     for(const entry of pending.current.values())clearTimeout(entry.timer);

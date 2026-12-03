@@ -53,10 +53,13 @@ test('shows durable training images without live evidence, preserves them after 
  await page.addInitScript(()=>{localStorage.setItem('dartbrain.play.advance','off');localStorage.setItem('dartbrain.play.autoCamera','off');sessionStorage.setItem('dartbrain_e2e','1');});
  await installFakeCamera(page,{empty:fileURLToPath(new URL('../media/board-empty.jpg',import.meta.url)),darts:fileURLToPath(new URL('../media/board-three-darts.jpg',import.meta.url))},{devices:[{deviceId:'usb',label:'USB Training'}]});
  await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}});
- await page.goto('/');await page.getByRole('button',{name:'Einstellungen',exact:true}).click();await page.getByRole('tab',{name:'Kamera',exact:true}).click();
- await page.getByRole('button',{name:'USB-Kamera auf diesem iPad verwenden',exact:true}).click();
- await page.getByLabel('Kamera auswählen',{exact:true}).selectOption({label:'USB Training'});
- await expect(page.getByTestId('ipad-camera-preview')).toBeVisible();
+ await page.goto('/');await page.getByRole('button',{name:'Kameras',exact:true}).click();
+ const cameras=page.getByRole('dialog',{name:'Kameras',exact:true});
+ await cameras.getByRole('button',{name:'USB-Kamera auf diesem iPad verwenden',exact:true}).click();
+ await expect(cameras.getByLabel('Kamera auf diesem Gerät',{exact:true})).toBeEnabled({timeout:30000});
+ await cameras.getByLabel('Kamera auf diesem Gerät',{exact:true}).selectOption({label:'USB Training'});
+ await expect(cameras.getByTestId('camera-settings-preview')).toBeVisible();
+ await cameras.getByRole('button',{name:'Kameras schließen',exact:true}).click();
  await page.getByRole('button',{name:'Spielen',exact:true}).click();await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();await page.getByRole('button',{name:'Start Match',exact:true}).click();await page.waitForURL('**/match/**');
  await page.getByRole('button',{name:/Bildsammlung/}).click();
  await page.getByRole('button',{name:'Neue Session',exact:true}).click();const create=page.getByRole('dialog',{name:'Neue Sammelsession',exact:true});

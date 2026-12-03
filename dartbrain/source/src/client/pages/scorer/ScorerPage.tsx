@@ -174,8 +174,8 @@ export function ScorerPage({
   directVideo.current = vision.directVideo;
   const [settings, setSettings] = useState(() => loadSettings());
   useEffect(() => {
-    vision.runtimeRef.current?.setPeriodicBoardChecks(settings.periodicBoardChecks);
-  }, [settings.periodicBoardChecks, vision.ready, vision.runtimeRef]);
+    vision.runtimeRef.current?.setPeriodicBoardChecks(vision.settings.periodicBoardChecks);
+  }, [vision.settings.periodicBoardChecks, vision.ready, vision.runtimeRef]);
   // A phone that has never been set up opens on that rather than on a board it has no settings for.
   // Read once at mount: `didOnboard` only changes on the way out of that screen, and on that path
   // the page reloads anyway.

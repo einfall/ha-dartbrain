@@ -1,3 +1,11 @@
+## 1.8.0
+
+- Board-Kopf mit „Ansicht“ links neben dem ganz rechten Kamera-Symbol. Der aktive Kameraname steht rechtsbündig in einer zweiten Zeile; ohne Liveansicht „Grafische Scheibe“.
+- Statussymbole neben dem gesamten ein- oder zweizeiligen Meldungsblock, einschließlich Suchsymbol und Scheibe mit Pfeil für eine nicht leere Scheibe.
+- Gemeinsames Kameramenü mit einem Tab je Gerät. Dropdown, private Vorschau, Zoom und Kalibrierung bleiben im selben Tab; Öffnen wählt das angezeigte Gerät, Tabwechsel verändern die Board-Ansicht nicht.
+- „Kamerabilder im Spiel teilen“ einmal oberhalb der Tabs. Private Vorschau und Steuerung funktionieren auch ohne diese Freigabe und ohne die Medienfreigabe der Kamera. Eigentümer-, Verbindungs- und Bildzugriffsschutz bleiben erhalten.
+- Erkennungsmodell, Konfidenzen und regelmäßige Scheibenprüfung werden wie Zoom und Kalibrierung je physischer Kamera gespeichert. Bestehende Gerätewerte bleiben Vorgaben für Kameras ohne eigenes Profil.
+
 ## 1.7.1
 
 - Korrigiert die Ladepfade nachgeladener Styles und Module hinter dem Home-Assistant-Proxy. Spielerauswahl und Avatare werden auch auf dem iPhone wieder als kompakte Profilkarten dargestellt; Direktzugriff und Neuladen tiefer Spielrouten bleiben erhalten.

@@ -7,7 +7,7 @@ import {CameraRemoteBridge} from '../lib/cameraRemoteBridge';
 import {computeDistortionCorrectedSpider} from '../vision/lensGeometry';
 import {sliderValueToLensK1} from '../../shared/vision/lensDistortion';
 import {getCenterSquareCrop,MAX_DIGITAL_ZOOM} from '../vision/frame';
-import {loadSettings} from '../lib/scorerStorage';
+import {loadSettings,settingsForCamera} from '../lib/scorerStorage';
 import {waitForFreshCameraFrame} from '../vision/camera';
 
 type Vision=ReturnType<typeof useVisionRuntime>;
@@ -54,11 +54,11 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
   };
   const renewLease=()=>{clearTimeout(lease);if(calibration.current)lease=setTimeout(cancel,30000);};
   const snapshot=():CameraControlSnapshot=>{
-   const v=current.current,r=v.runtimeRef.current,s=loadSettings();
+   const v=current.current,r=v.runtimeRef.current,s=settingsForCamera(loadSettings(),r?.camera.label??'');
    if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
    const active=calibration.current;
    const projection=active?computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),s.boardThreshold,true):null;
-   return {cameraLabel:r.camera.label,cameraDeviceId:v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
+   return {cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId??v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
     cameras:v.cameras.map(c=>({deviceId:c.deviceId,label:c.label})),settings:{model:r.modelKey==='s_1280'?'s_1280':'s_960',digitalZoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),
      lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask},
     capabilities:{hardwareZoom:r.camera.zoomRange(),digitalZoomMax:MAX_DIGITAL_ZOOM},
@@ -121,6 +121,16 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
     }catch(error){ensureCurrent();return {...state,previewError:error instanceof Error?error.message:'Die Kamera liefert kein aktuelles Bild.'};}
    }
    if(action.kind==='calibration_cancel'){cancel();return snapshot();}
+   // Choosing a concrete input is the explicit bootstrap when the device has several cameras
+   // and no remembered choice. It cannot require a live preview that only starting it can supply.
+   if(action.kind==='settings'&&Object.keys(action.patch).length===1&&action.patch.cameraDeviceId!==undefined){
+    if(calibration.current)throw new Error('Kalibrierung zuerst übernehmen oder abbrechen.');
+    const id=action.patch.cameraDeviceId,list=await v.listCameras(false);ensureCurrent();
+    if(!list.some(camera=>camera.deviceId===id))throw new Error('Diese Kamera ist auf dem Gerät nicht verfügbar.');
+    await v.start(id);ensureCurrent();
+    if(!r.camera.active)throw new Error('Die ausgewählte Kamera konnte nicht gestartet werden.');
+    return snapshot();
+   }
    if(!bridge.preview)throw new Error('Öffne zuerst die private Livevorschau dieser Kamera.');
    if(!r.camera.active)throw new Error('Starte zuerst die ausgewählte Kamera.');
    if(action.kind==='settings'){
@@ -140,7 +150,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
     calibration.current.lens=action.value;
    }else if(action.kind==='calibration_commit'){
     const active=calibration.current;if(!active)throw new Error('Keine Kalibrierung aktiv.');
-    const fit=computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),loadSettings().boardThreshold,true);
+    const fit=computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),settingsForCamera(loadSettings(),r.camera.label).boardThreshold,true);
     if(!fit.canCompute)throw new Error('Die gesamte Scheibe muss für die Kalibrierung erkennbar sein.');
     v.setLens(active.lens);clearTimeout(lease);calibration.current=null;r.setKeepInputFrame(false);setCalibrating(false);setCalibrationCanvas(null);
     if(active.wasArmed)r.motion.arm();void r.scanBoard('after-calibration');

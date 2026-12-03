@@ -1,0 +1,33 @@
+.board-camera-picker {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  min-width: 0;
+  max-width: min(16rem, 55vw);
+}
+
+.board-camera-picker__selected-name {
+  width: 100%;
+  min-width: 0;
+  text-align: right;
+}
+
+.match-board__status-icon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+}
+
+.match-board__status-icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.match-board__camera[data-waiting] .match-board__status-icon {
+  color: var(--dartbrain-tone-warning-fg);
+}

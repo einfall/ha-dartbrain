@@ -656,12 +656,12 @@ export function handleCameraControl(ws:WebSocket,msg:any):void{
  if(!validCameraControlAction(msg.action)){error('Ungültige Kameraeinstellung.');return;}
  if(!device||ownerOf(msg.deviceId)!==client.sessionId){error('Diese Kamera ist dieser Spielanzeige nicht zugeordnet.');return;}
  if(!socket||!device.online){error('Die Kamera ist nicht verbunden.');return;}
- if(msg.action.kind!=='read'&&msg.action.kind!=='calibration_cancel'&&device.media==='disabled'){error('Diese Kamera hat keine Medienfreigabe.');return;}
+ // Private owner controls and preview do not publish to match participants.
  if([...cameraControlPending.values()].some(p=>p.owner===client.sessionId&&p.requestId===msg.requestId))return;
  if([...cameraControlPending.values()].filter(p=>p.owner===client.sessionId&&p.deviceId===msg.deviceId).length>=4){error('Die Kamera bearbeitet noch eine Anfrage.');return;}
  const id=randomUUID();cameraControlPending.set(id,{owner:client.sessionId,ownerSocket:ws,deviceId:msg.deviceId,deviceSocket:socket,requestId:msg.requestId,expires:Date.now()+15000});
  const board=client.boardKey;
- if(msg.action.kind==='preview'&&board)registerCameraPreview(id,board,msg.deviceId,()=>ownerOf(msg.deviceId)===client.sessionId&&deviceSockets.get(msg.deviceId)===socket&&findSessionSocket(client.sessionId)===ws&&socket.readyState===socket.OPEN&&ws.readyState===ws.OPEN&&devicesForSession(client.sessionId).some(d=>d.deviceId===msg.deviceId&&d.online&&d.media!=='disabled'),()=>cameraControlPending.has(id));
+ if(msg.action.kind==='preview'&&board)registerCameraPreview(id,board,msg.deviceId,()=>ownerOf(msg.deviceId)===client.sessionId&&deviceSockets.get(msg.deviceId)===socket&&findSessionSocket(client.sessionId)===ws&&socket.readyState===socket.OPEN&&ws.readyState===ws.OPEN&&devicesForSession(client.sessionId).some(d=>d.deviceId===msg.deviceId&&d.online),()=>cameraControlPending.has(id));
  send(socket,{type:'camera_control_request',requestId:id,action:msg.action,...(msg.action.kind==='preview'&&board?{previewToken:id}:{})});
 }
 export function handleCameraControlResult(ws:WebSocket,msg:any):void{

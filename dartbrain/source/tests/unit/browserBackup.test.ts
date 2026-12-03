@@ -27,6 +27,7 @@ describe('portable browser settings', () => {
     store.set('dartbrain_media', '0');
     store.set('dartbrain_straighten_video', '1');
     saveSettings({ model: 's_1280', boardThreshold: 0.9, media: 'stills', standbyAfterMinutes: 80,
+      profilesByCamera: { 'Source USB': { model: 's_1280', boardThreshold: .8, tipThreshold: .6, periodicBoardChecks: true } },
       lensByCamera: { source: 42 }, camera: 'Source USB', deviceName: 'Source scorer', forceCpuInference: true });
     store.set('dartbrain_scorer_device', 'source secret');
     store.set('dartbrain_devices', 'source pairings');
@@ -42,14 +43,14 @@ describe('portable browser settings', () => {
     store.set('dartbrain_scorer_device', 'destination secret');
     store.set('dartbrain_devices', 'destination pairings');
     saveSettings({ camera: 'Destination USB', deviceName: 'Garage', zoomByCamera: { target: 4 },
-      lensByCamera: { target: 12 }, forceCpuMotion: true, didOnboard: true });
+      lensByCamera: { target: 12 }, profilesByCamera: { target: { model: 's_960', boardThreshold: .4, tipThreshold: .3, periodicBoardChecks: false } }, forceCpuMotion: true, didOnboard: true });
     const imported = JSON.parse(serialized);
     Object.assign(imported.scorer, { token: 'ignore', camera: 'Wrong', didOnboard: false, forceCpuMotion: false });
     Object.assign(imported, { arbitraryStorageKey: 'ignore' });
     applyBrowserBackup(parseBrowserBackup(imported));
     expect(readBrowserBackup()).toEqual(backup);
     expect(loadSettings()).toMatchObject({ camera: 'Destination USB', deviceName: 'Garage', zoomByCamera: { target: 4 },
-      lensByCamera: { target: 12 }, forceCpuMotion: true, didOnboard: true, model: 's_1280', media: 'stills' });
+      lensByCamera: { target: 12 }, profilesByCamera: { target: { model: 's_960', boardThreshold: .4, tipThreshold: .3, periodicBoardChecks: false } }, forceCpuMotion: true, didOnboard: true, model: 's_1280', media: 'stills' });
     expect(loadSettings()).not.toHaveProperty('token');
     expect(store.get('dartbrain_scorer_device')).toBe('destination secret');
     expect(store.get('dartbrain_devices')).toBe('destination pairings');

@@ -3,7 +3,7 @@ import { ProfileStatistics } from '../components/profiles/ProfileStatistics';
 import { useEffect, useRef, useState, type RefCallback,type ReactNode } from 'react';
 import { ActionIcon, Badge, Button, Group, Modal, Paper, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import type { CurrentVisit, DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '../../shared/types';
+import type { DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '../../shared/types';
 import { textOf, toneOf } from '../../shared/types';
 import { turnKeyOf, type Standings } from '../../shared/matchFormat';
 import { liveX01Stats, visitPoints } from '../../shared/x01Stats';
@@ -15,6 +15,7 @@ import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitH
 import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
 import { VirtualBoard } from '../components/VirtualBoard';
 import type { BoardCameraControl } from '../components/IpadCameraPanel';
+import { BoardCameraStatus } from '../components/BoardCameraStatus';
 import { savePlayPreference, useEffectDisplay, usePlayPreference } from '../lib/playPreferences';
 import { RematchPanel } from '../components/RematchPanel';
 import { MatchHistory } from '../components/MatchHistory';
@@ -448,37 +449,6 @@ function useAutoSubmit({
     }, AUTO_SUBMIT_MS);
     return () => clearTimeout(timer);
   }, [enabled, visitKey, onSubmit]);
-}
-
-const cameraLabels = {
-  off: 'Keine Kamera verbunden', searching: 'Scheibe wird gesucht',
-  ready: 'Scheibe erkannt', error: 'Kamerafehler',
-};
-
-function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear }: {
-  camera: BoardCameraControl; visit: CurrentVisit | null | undefined; dartsPerVisit: number; awaitingClear: boolean;
-}) {
-  const waiting = awaitingClear && Boolean(camera.stream || camera.scoring) && camera.status !== 'error';
-  const label = camera.label ?? cameraLabels[camera.status];
-  const dartCount = visit?.darts.length ?? 0;
-  const last = visit?.darts.at(-1);
-  const recorded = last
-    ? `Dart ${dartCount} ${last.corrected ? 'korrigiert' : last.detection ? 'erkannt' : 'manuell erfasst'} (${last.score.label}) · `
-    : '';
-  const skipped = visit?.darts.findIndex(dart => dart.unfilled) ?? -1;
-  const next = skipped < 0 && (visit?.locked || dartCount >= dartsPerVisit) ? 'Aufnahme komplett'
-    : `Dart ${(skipped < 0 ? dartCount : skipped) + 1} noch nicht erkannt${visit?.confirmCameraMisses ? ' · Fehlwürfe prüfen' : ''}`;
-  const detail = camera.status === 'error' && camera.message ? camera.message
-    : waiting ? 'Warte auf leere Scheibe'
-    : camera.scoring ? recorded + next : 'Keine automatische Erkennung';
-  return (
-    <Group gap="xs" wrap="nowrap" className="match-board__camera" data-status={camera.status} data-waiting={waiting || undefined}>
-      <Stack gap={2} miw={0} role="status">
-        <Text size="xs" lh={1.2} fw={700}>{label}</Text>
-        <Text size="xs" lh={1.2} className="match-board__recognition">{detail}</Text>
-      </Stack>
-    </Group>
-  );
 }
 
 interface PlayerCardsProps {

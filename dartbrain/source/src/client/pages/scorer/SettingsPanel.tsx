@@ -129,8 +129,8 @@ export function SettingsPanel({
           <Switch
             label="Periodic board checks"
             description="Also check a still board up to twice a second for missed darts. Uses more power."
-            checked={settings.periodicBoardChecks}
-            onChange={(event) => update({ periodicBoardChecks: event.currentTarget.checked })}
+            checked={vision.settings.periodicBoardChecks}
+            onChange={(event) => vision.setPeriodicBoardChecks(event.currentTarget.checked)}
           />
 
           {vision.cameraActive && !vision.zoomRange && (

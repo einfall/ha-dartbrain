@@ -15,7 +15,7 @@ const MOTION_TILE_MS = 450;
 // until the old runtime has finished its last inference and released the interpreter.
 let previousRuntimeUnload = Promise.resolve();
 
-import { lensForCamera, loadSettings, saveSettings, setLensForCamera, type ScorerSettings } from '../lib/scorerStorage';
+import { lensForCamera, loadSettings, saveSettings, saveSettingsForCamera, settingsForCamera, setLensForCamera, type ScorerSettings } from '../lib/scorerStorage';
 
 interface Options {
   backgroundInference?: boolean;
@@ -56,7 +56,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const [cameraActive, setCameraActive] = useState(false);
   const [status, setStatus] = useState<VisionStatus | null>(null);
   const [frame, setFrame] = useState<FrameInfo | null>(null);
-  const [settings, setSettings] = useState<ScorerSettings>(() => loadSettings());
+  const [settings, setSettings] = useState<ScorerSettings>(() => { const stored = loadSettings(); return settingsForCamera(stored, stored.camera); });
   const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [digitalZoom, setDigitalZoom] = useState(1);
@@ -84,7 +84,8 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   useEffect(() => {
     if (!video.current) return;
 
-    const stored = loadSettings();
+    const defaults = loadSettings();
+    const stored = settingsForCamera(defaults, defaults.camera);
     let lastReportedError: string | undefined;
     const runtime = createVisionRuntime({
       video: video.current,
@@ -135,6 +136,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     });
     void runtime.setModel(stored.model);
     runtime.setThresholds({ board: stored.boardThreshold, tip: stored.tipThreshold });
+    runtime.setPeriodicBoardChecks(stored.periodicBoardChecks);
     runtime.setComputeOptions(stored);
     runtime.setBoardMask(stored.boardMask);
     trainingFrames?.setRefresh(async()=>{await runtime.infer('training');});
@@ -207,11 +209,22 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       setCameraResolution(runtime.cameraResolution);
       // The lens correction describes this particular lens, so it can only be applied once we know
       // which one opened.
-      const saved = loadSettings();
+      const saved = settingsForCamera(loadSettings(), info.label);
+      runtime.setThresholds({ board: saved.boardThreshold, tip: saved.tipThreshold });
+      runtime.setPeriodicBoardChecks(saved.periodicBoardChecks);
       runtime.setLensCalibration(lensForCamera(saved, info.label));
       const zoom = normalizeDigitalZoom(saved.digitalZoomByCamera[info.label] ?? 1);
       runtime.setDigitalZoom(zoom);
       setDigitalZoom(zoom);
+      setSettings(saved);
+      if (runtime.modelKey !== saved.model) {
+        await runtime.setModel(saved.model);
+        if (current !== cameraOperation.current || !runtime.camera.active) return;
+        // Dedicated camera capture size follows its own model. iPad capture remains stable.
+        if (!backgroundInference) await traceCameraStep('vision.restore-camera-profile', () => runtime.start(deviceId));
+        if (current !== cameraOperation.current || !runtime.camera.active) return;
+        setCameraResolution(runtime.cameraResolution);
+      }
       setCameraActive(true);
       onCameraActiveRef.current(true);
       // Prime the complete pipeline once without waiting for motion. When the model runs in a
@@ -290,7 +303,8 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const setModel = useCallback(async (model: string) => {
     const runtime = runtimeRef.current;
     if (!runtime || !MODELS[model]) return;
-    setSettings(saveSettings({ model }));
+    const label = runtime.camera.active ? runtime.camera.label : '';
+    setSettings(settingsForCamera(saveSettingsForCamera(label, { model }), label));
     if (backgroundInference) {
       setError(null);
       setFrame(null);
@@ -312,37 +326,38 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const setThresholds = useCallback((next: { board?: number; tip?: number }) => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
-    const stored = saveSettings({
+    const stored = settingsForCamera(saveSettingsForCamera(runtime.camera.active ? runtime.camera.label : '', {
       ...(next.board !== undefined ? { boardThreshold: next.board } : {}),
       ...(next.tip !== undefined ? { tipThreshold: next.tip } : {}),
-    });
+    }), runtime.camera.label);
     setSettings(stored);
     runtime.setThresholds({ board: stored.boardThreshold, tip: stored.tipThreshold });
   }, []);
 
   const setComputeOptions = useCallback((patch: Partial<VisionComputeOptions>): ScorerSettings => {
     const stored = saveSettings(patch);
-    setSettings(stored);
+    setSettings(settingsForCamera(stored, runtimeRef.current?.camera.label ?? ''));
     runtimeRef.current?.setComputeOptions(stored);
     return stored;
   }, []);
 
   const setBoardMask = useCallback((on: boolean): ScorerSettings => {
     const stored = saveSettings({ boardMask: on });
-    setSettings(stored);
+    setSettings(settingsForCamera(stored, runtimeRef.current?.camera.label ?? ''));
     runtimeRef.current?.setBoardMask(on);
     return stored;
   }, []);
 
   const setPeriodicBoardChecks = useCallback((enabled: boolean) => {
-    setSettings(saveSettings({ periodicBoardChecks: enabled }));
+    const runtime = runtimeRef.current, label = runtime?.camera.active ? runtime.camera.label : '';
+    setSettings(settingsForCamera(saveSettingsForCamera(label, { periodicBoardChecks: enabled }), label));
     runtimeRef.current?.setPeriodicBoardChecks(enabled);
   }, []);
 
   const setLens = useCallback((value: number) => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
-    setSettings(setLensForCamera(runtime.camera.label, value));
+    setSettings(settingsForCamera(setLensForCamera(runtime.camera.label, value), runtime.camera.label));
     runtime.setLensCalibration(value);
   }, []);
 

@@ -37,6 +37,8 @@ export interface ScorerSettings {
   /** Zoom, per camera *label*. Absent until somebody moves the slider; there is no neutral value. */
   zoomByCamera: Record<string, number>;
   digitalZoomByCamera: Record<string, number>;
+  /** Recognition settings follow the physical camera; legacy top-level values stay defaults. */
+  profilesByCamera: Record<string, CameraRecognitionSettings>;
   screensaver: boolean;
   /**
    * What this device calls itself.
@@ -90,6 +92,8 @@ export interface ScorerSettings {
   didOnboard: boolean;
 }
 
+export type CameraRecognitionSettings = Pick<ScorerSettings, 'model' | 'boardThreshold' | 'tipThreshold' | 'periodicBoardChecks'>;
+
 // The remembered camera and its zoom are NOT here: they live in vision/camera.js, which is the
 // module that knows a camera by its label and applies the zoom to the track.
 
@@ -105,6 +109,7 @@ const SETTINGS_DEFAULTS: ScorerSettings = {
   lensByCamera: {},
   zoomByCamera: {},
   digitalZoomByCamera: {},
+  profilesByCamera: {},
   screensaver: true,
   deviceName: '',
   cameraOffAfterMinutes: GRACE_MINUTES.default,
@@ -186,6 +191,7 @@ export function loadSettings(): ScorerSettings {
       lensByCamera: { ...stored.lensByCamera },
       zoomByCamera: { ...stored.zoomByCamera },
       digitalZoomByCamera: { ...stored.digitalZoomByCamera },
+      profilesByCamera: readCameraProfiles(stored.profilesByCamera),
       // Clamped on the way out rather than on the way in, so a value hand-edited into storage — or
       // left behind by an older build — cannot switch off a limit that exists to protect a battery.
       cameraOffAfterMinutes: clampMinutes(stored.cameraOffAfterMinutes, GRACE_MINUTES),
@@ -218,6 +224,36 @@ export function loadSettings(): ScorerSettings {
 function asTier(raw: unknown): MediaTier {
   if (raw === 'disabled' || raw === 'stills' || raw === 'video') return raw;
   return raw === false ? 'disabled' : SETTINGS_DEFAULTS.media;
+}
+
+function readCameraProfiles(value: unknown): Record<string, CameraRecognitionSettings> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const profiles: Record<string, CameraRecognitionSettings> = {};
+  for (const [label, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const profile = raw as CameraRecognitionSettings;
+    if (!label || !['s_960', 's_1280'].includes(profile.model)
+      || ![profile.boardThreshold, profile.tipThreshold].every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1)
+      || typeof profile.periodicBoardChecks !== 'boolean') continue;
+    Object.defineProperty(profiles, label, { value: { model: profile.model, boardThreshold: profile.boardThreshold,
+      tipThreshold: profile.tipThreshold, periodicBoardChecks: profile.periodicBoardChecks }, enumerable: true, configurable: true, writable: true });
+  }
+  return profiles;
+}
+
+/** A device-wide legacy/default value is used until this camera gets its own profile. */
+export function settingsForCamera(settings: ScorerSettings, cameraLabel: string): ScorerSettings {
+  const profile = Object.hasOwn(settings.profilesByCamera, cameraLabel) ? settings.profilesByCamera[cameraLabel] : undefined;
+  return profile ? { ...settings, ...profile } : settings;
+}
+
+export function saveSettingsForCamera(cameraLabel: string, patch: Partial<CameraRecognitionSettings>): ScorerSettings {
+  if (!cameraLabel) return saveSettings(patch);
+  const settings = loadSettings(), effective = settingsForCamera(settings, cameraLabel);
+  return saveSettings({ profilesByCamera: { ...settings.profilesByCamera, [cameraLabel]: {
+    model: effective.model, boardThreshold: effective.boardThreshold, tipThreshold: effective.tipThreshold,
+    periodicBoardChecks: effective.periodicBoardChecks, ...patch,
+  } } });
 }
 
 export function saveSettings(patch: Partial<ScorerSettings>): ScorerSettings {

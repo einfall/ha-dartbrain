@@ -173,6 +173,11 @@ export async function installFakeCamera(
           // against the enumerated one — so the double has to imitate it or nothing round-trips.
           for (const track of stream.getVideoTracks()) {
             Object.defineProperty(track, 'label', { value: fakeDevice.label, configurable: true });
+            // Real camera settings report the same input ID as enumerateDevices. Canvas capture
+            // supplies an unrelated opaque ID, which must not masquerade as another physical lens.
+            const getSettings = track.getSettings.bind(track);
+            Object.defineProperty(track, 'getSettings', { configurable: true,
+              value: () => ({ ...getSettings(), deviceId: fakeDevice.deviceId }) });
             if (options.maxWidth && options.maxHeight) {
               const getCapabilities = track.getCapabilities?.bind(track);
               Object.defineProperty(track, 'getCapabilities', {

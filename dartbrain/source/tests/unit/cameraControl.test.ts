@@ -1,5 +1,10 @@
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import type {WebSocket} from 'ws';
+import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
+import {getClient} from '../../src/server/connections';
+import {handleCameraPreview,clearCameraPreviews} from '../../src/server/cameraPreview';
+import {InputError} from '../../src/server/effectAssets';
 import {registerClient,removeClient,handleMessage} from '../../src/server/wsHandler';
 import {resetDeviceRegistry,setDeviceMediaTier} from '../../src/server/devices';
 import {resetScoringSessions} from '../../src/server/scoring/store';
@@ -97,4 +102,35 @@ it('relays a bounded private JPEG only to its owning display and rejects oversiz
  const setter=vi.fn(),bridge=new CameraRemoteBridge();bridge.register(null,null,setter);
  bridge.setControlPreview(true);bridge.setPreview(false);expect(bridge.preview).toBe(true);
  bridge.setControlPreview(false);expect(bridge.preview).toBe(false);
+});
+
+
+it('keeps private controls and bounded board-authenticated preview working with all match media disabled', async () => {
+ const {owner,phone,deviceId}=pair();setDeviceMediaTier(deviceId,'disabled');
+ const cookie='a'.repeat(64);getClient(owner.ws)!.boardKey=createHash('sha256').update(cookie).digest('hex');
+ const server=createServer((req,res)=>{void handleCameraPreview(req,res,req.url!).catch(error=>res.writeHead(error instanceof InputError?error.status:500).end());});
+ await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+(server.address() as {port:number}).port;
+ try {
+  owner.send({type:'camera_control',deviceId,requestId:'private-no-share',action:{kind:'preview'}});
+  const request=phone.last('camera_control_request')!;
+  expect(request.previewToken).toBe(request.requestId);
+  const path='/camera-preview/'+request.previewToken;
+  const bytes=new Uint8Array([255,216,1,2,255,217]);
+  expect((await fetch(base+path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:bytes})).status).toBe(204);
+  phone.send({type:'camera_control_result',requestId:request.requestId,state:{...sample,previewFrame:{image:'/api/dartbrain'+path,capturedAt:Date.now()}}});
+  expect(owner.last('camera_control_state')).toMatchObject({requestId:'private-no-share',state:{cameraLabel:'Rear lens'}});
+  const authorised={Cookie:'dartbrain_board='+cookie};
+  expect((await fetch(base+path,{headers:authorised})).status).toBe(200);
+  expect((await fetch(base+path)).status).toBe(403);
+  expect((await fetch(base+path,{headers:{Cookie:'dartbrain_board='+'b'.repeat(64)}})).status).toBe(403);
+  for(const [index,action] of [{kind:'settings',patch:{digitalZoom:2}},{kind:'calibration_begin'},{kind:'calibration_preview',value:15},{kind:'calibration_cancel'}].entries()) {
+   owner.send({type:'camera_control',deviceId,requestId:'no-share-'+index,action});
+   const next=phone.last('camera_control_request')!;expect(next.action).toEqual(action);
+   phone.send({type:'camera_control_result',requestId:next.requestId,state:sample});
+   expect(owner.last('camera_control_state')).toMatchObject({requestId:'no-share-'+index,state:sample});
+  }
+  owner.send({type:'deactivate_device',deviceId});
+  expect((await fetch(base+path,{headers:authorised})).status).toBe(404);
+ } finally {clearCameraPreviews();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });
