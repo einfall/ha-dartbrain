@@ -56,7 +56,7 @@ export function ProfileFormCurve({ matches, format }: { matches: ProfileMatchRes
       {change !== null && <Text fw={600} size="sm">Veränderung: {change > 0 ? '+' : ''}{score.format(change || 0)} Punkte</Text>}
     </Group>
     {form.recent.count === 0 ? (
-      <Text c="dimmed" size="sm">Noch keine abgeschlossenen Spiele mit gewerteten Darts.</Text>
+      <Text c="dimmed" size="sm">Noch keine gewerteten Aufnahmen.</Text>
     ) : <>
       <Text size="sm">3-Dart-Average je Spiel</Text>
       <GameAverages matches={form.chronological} />

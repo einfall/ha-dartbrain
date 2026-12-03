@@ -69,7 +69,6 @@ describe('household player profiles', () => {
     recordProfileMatch(first);
     const second = playVisit(makeMatch({ id: 'second', players, settings: { startScore: 50 } }), 'p1', ['DB']);
     recordProfileMatch(second);
-    recordProfileMatch({ ...second, id: 'cancelled', winnerId: null });
     closeProfileDatabase();
     const results = profileHistory(ben.id).matches;
     expect(results).toHaveLength(2);

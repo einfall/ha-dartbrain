@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
-import { makeDart, makeMatch } from '../helpers';
+import { makeDart, makeMatch, playVisit } from '../helpers';
 import type { MatchState, Visit } from '../../src/shared/types';
 import { grantSeat, heldSeat } from '../../src/server/seats';
 import { checkpointLocalMatch, forgetLocalMatch, recoverLocalMatches } from '../../src/server/localMatchStorage';
@@ -25,9 +25,12 @@ afterEach(() => {
 
 it('replays an unarchived winning result exactly once, then prunes expired summaries', () => {
   const profile = saveProfile({ name: 'Mara', avatarId: null });
-  const match = makeMatch({ id: 'winning', localMatch: true, finishedAt: Date.now(), status: 'finished', winnerId: 'p1' });
+  let match = makeMatch({ id: 'winning', localMatch: true, settings:{startScore:50} });
   match.players[0].profileId = profile.id;
-  checkpointLocalMatch(match, { predecessor: 'old-lobby' });
+  match=playVisit(match,'p1',['DB']);
+  // Legacy crash window: checkpoint exists but no per-profile archive has been written.
+  profileDatabase().prepare('INSERT INTO local_matches(id,predecessor,state,seats) VALUES (?,?,?,?)')
+    .run(match.id,'old-lobby',JSON.stringify(match),'[]');
   expect(profileHistory(profile.id).matches).toHaveLength(0);
   recoverLocalMatches(new Map());
   recoverLocalMatches(new Map());

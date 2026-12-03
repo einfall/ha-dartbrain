@@ -4,6 +4,8 @@ import { VIDEO, videoProfile } from '../../src/shared/media';
 import type { BoardGeometry } from '../../src/shared/vision/feedGeometry';
 import { packVideo } from '../../src/client/media/frames';
 import { createVideoReceiver } from '../../src/client/media/videoReceiver';
+import { BoardReceiveMetrics } from '../../src/client/media/boardReceiveMetrics';
+import { watchBoardCanvas } from '../../src/client/media/boardPresentation';
 
 const FEED_ID = '12345678-1234-4123-8123-123456789abc';
 const A: BoardGeometry = { homography: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
@@ -69,6 +71,25 @@ function receiver() {
 }
 
 describe('resting geometry at decoder output', () => {
+  it('measures all valid received payload bytes while only presented decoded pictures establish FPS', () => {
+    const { feed } = receiver();
+    Object.defineProperty(feed.canvas, 'isConnected', { value: true });
+    let tick: FrameRequestCallback | undefined;
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { tick = cb; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const meter = new BoardReceiveMetrics(false, () => 1000);
+    const stop = watchBoardCanvas(feed.canvas, meter);
+    const key = packet(0, undefined, true), lostDelta = packet(2);
+    feed.accept(key); feed.accept(lostDelta);
+    expect(feed.stats().decoded).toBe(1); expect(feed.stats().dropped).toBe(1);
+    tick!(0);
+    expect(meter.sample()).toMatchObject({ fps: null, bytesPerSecond: key.byteLength + lostDelta.byteLength });
+    paint(0); tick!(0);
+    expect(meter.sample().fps).toBe(1);
+    feed.accept(lostDelta); tick!(0);
+    expect(meter.sample()).toMatchObject({ fps: 1, bytesPerSecond: key.byteLength + 2 * lostDelta.byteLength });
+    stop(); feed.close();
+  });
   it('commits the matching geometry only when that frame is painted', () => {
     const { feed, onFrame } = receiver();
     feed.accept(packet(0, A, true));

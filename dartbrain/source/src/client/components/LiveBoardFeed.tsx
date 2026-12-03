@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { Box } from '@mantine/core';
 import { boardWarpMatrix, type BoardGeometry } from '../../shared/vision/feedGeometry';
 import { BOARD_CUTOUT, toMatrix3d } from './boardWarp';
+import type { BoardReceiveMetrics } from '../media/boardReceiveMetrics';
+import { watchBoardCanvas } from '../media/boardPresentation';
 
 interface LiveBoardFeedProps {
   source: HTMLCanvasElement;
@@ -10,13 +12,14 @@ interface LiveBoardFeedProps {
   restingGeometry?: () => BoardGeometry | null;
   /** Lay the board square-on over the virtual board underneath, and cut the rest away. */
   straighten?: boolean;
+  metrics?: BoardReceiveMetrics;
 }
 
 /**
  * Mount the receiver's canvas directly. Straightening transforms the inner box; the circular clip
  * belongs to its untransformed parent so the clip itself stays round. See docs/media.md.
  */
-export function LiveBoardFeed({ source, label, restingGeometry, straighten = false }: LiveBoardFeedProps) {
+export function LiveBoardFeed({ source, label, restingGeometry, straighten = false, metrics }: LiveBoardFeedProps) {
   const host = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   /** The board box's side, in CSS pixels. Kept current so the frame loop never measures. */
@@ -38,6 +41,7 @@ export function LiveBoardFeed({ source, label, restingGeometry, straighten = fal
       source.style.cssText = previousStyle;
     };
   }, [source]);
+  useEffect(() => metrics ? watchBoardCanvas(source, metrics) : undefined, [source, metrics]);
 
   // The matrix's perspective row carries units of 1/px, so it depends on how big the board is drawn.
   // Measured here rather than in the loop below: reading layout on a frame that has just written a

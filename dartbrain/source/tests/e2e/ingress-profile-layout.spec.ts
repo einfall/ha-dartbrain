@@ -4,11 +4,13 @@ import { once } from 'node:events';
 import { createServer, request, type IncomingMessage } from 'node:http';
 import { createServer as reservePort, type AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { installFakeCamera } from './fakeCamera';
+import { pairingCode, renameScorerDevice, skipOnboarding } from './appHelpers';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const prefix = '/api/ingress/dartbrain-layout-test';
@@ -99,6 +101,9 @@ test.beforeAll(async () => {
   if (process.env.DARTBRAIN_INGRESS_CLIENT_DIR) { clientDirectory = process.env.DARTBRAIN_INGRESS_CLIENT_DIR; return; }
   buildDirectory = await mkdtemp(join(tmpdir(), 'dartbrain-ingress-build-')); clientDirectory = join(buildDirectory, 'client');
   await promisify(execFile)(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', clientDirectory, '--emptyOutDir'], { cwd: root });
+  // The Vite plugin copies LiteRT into its fixed release outDir. This isolated production
+  // fixture also runs a real camera, so it needs the same runtime files in its private outDir.
+  await cp(join(root, 'node_modules/@litertjs/core/wasm'), join(clientDirectory, 'wasm'), {recursive:true});
 });
 test.afterAll(async () => { if (buildDirectory) await rm(buildDirectory, { recursive: true, force: true }); });
 
@@ -177,4 +182,51 @@ test('scorer entry and its refresh resolve modules beneath ingress', async ({ pa
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Scoring device', exact: true })).toBeVisible();
   expect(app.unprefixedAssets).toEqual([]);
+});
+
+
+test('native phone previews resolve through the owner ingress prefix in camera controls and the board', async ({ browser, page, app }, info) => {
+  const camera = await browser.newContext({ baseURL: app.nativeUrl, permissions: ['camera'] });
+  const received: string[] = [];
+  page.on('request', request => { if (request.method() === 'GET' && request.url().includes('/camera-preview/')) received.push(new URL(request.url()).pathname); });
+  try {
+    await profiles(page, app);
+    await page.goto(app.ingressUrl + '/');
+    await page.getByRole('button', {name:'Spielen', exact:true}).click();
+    await page.getByRole('group', {name:'Spieler auswählen'}).getByRole('button', {name:'Ben', exact:true}).click();
+    await page.getByRole('button', {name:'Spiel starten', exact:true}).click();
+    await page.waitForURL('**/match/**');
+    await skipOnboarding(camera);
+    const phone = await camera.newPage();
+    await phone.addInitScript(() => Object.defineProperty(globalThis, 'VideoEncoder', {value:undefined, configurable:true}));
+    await installFakeCamera(phone, {empty: fileURLToPath(new URL('../media/board-empty.jpg', import.meta.url))});
+    await phone.goto('/scorer?e2e=1');
+    await page.getByRole('button', {name:'Kameras', exact:true}).click();
+    const menu = page.getByRole('dialog', {name:'Kameras', exact:true});
+    await menu.getByRole('button', {name:'Gerät verbinden', exact:true}).click();
+    await phone.getByPlaceholder('CODE').fill((await pairingCode(page).innerText()).trim());
+    await phone.getByRole('button', {name:'Pair', exact:true}).click();
+    await expect(phone.getByTestId('scorer-status')).toHaveText('Scoring for a player');
+    await renameScorerDevice(phone, 'Native iPhone');
+    const toggle=phone.getByRole('switch', {name:/^(?:Start camera|Resume camera|Turn camera off)$/});
+    await expect(toggle).toBeEnabled({timeout:30000});
+    await toggle.evaluate(element=>{const input=element as HTMLInputElement;if(!input.checked)input.click();});
+    await expect(toggle).toBeChecked({timeout:30000});
+    await menu.getByRole('tab', {name:'Native iPhone', exact:true}).click();
+    const preview = menu.getByTestId('camera-settings-fallback');
+    await expect(preview).toBeVisible({timeout:20000});
+    await expect.poll(() => preview.evaluate((image:HTMLImageElement) => image.complete && image.naturalWidth >= 960)).toBe(true);
+    await expect(preview).toHaveAttribute('src', new RegExp('^' + prefix + '/api/dartbrain/camera-preview/'));
+    await menu.getByRole('button', {name:'Kameras schließen', exact:true}).click();
+    await page.getByRole('button', {name:'Ansicht wählen', exact:true}).click();
+    await page.getByRole('menuitem', {name:'Native iPhone', exact:true}).click();
+    const board = page.getByTestId('remote-board-preview');
+    await expect(board).toBeVisible({timeout:15000});
+    await expect.poll(() => board.evaluate((image:HTMLImageElement) => image.complete && image.naturalWidth >= 960)).toBe(true);
+    await expect(page.getByTestId('board-camera-fps')).not.toHaveText('–', {timeout:10000});
+    expect(received.length).toBeGreaterThanOrEqual(2);
+    expect(received.every(path => path.startsWith(prefix + '/api/dartbrain/camera-preview/'))).toBe(true);
+    await info.attach('private-preview-owner-paths', {body:JSON.stringify(received), contentType:'application/json'});
+    await page.screenshot({path:info.outputPath('ingress-native-phone-board-pills.png')});
+  } finally { await camera.close(); }
 });

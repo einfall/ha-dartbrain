@@ -9,6 +9,8 @@ import { RemoteBoardImage, type RemoteBoardPreview } from './RemoteBoardImage';
 import { LiveBoardFeed } from './LiveBoardFeed';
 import { VideoFeedControls } from './VideoFeedControls';
 import { BoardCalibrationOverlay, type BoardCalibrationConfirmation } from './BoardCalibrationOverlay';
+import type { BoardReceiveMetrics } from '../media/boardReceiveMetrics';
+import { watchBoardVideo } from '../media/boardPresentation';
 
 export interface LiveBoardView {
   canvas: HTMLCanvasElement;
@@ -35,6 +37,7 @@ interface VirtualBoardProps {
   onAcceptVideo?: (feedId: VideoFeedId) => void;
   onDeclineVideo?: (feedId: VideoFeedId) => void;
   effectHost?: RefCallback<HTMLDivElement>;
+  metrics?: BoardReceiveMetrics;
 }
 
 /** The board input surface and overlays that must remain aligned with that surface. */
@@ -53,18 +56,20 @@ export function VirtualBoard({
   onAcceptVideo = () => {},
   onDeclineVideo = () => {},
   effectHost,
+  metrics,
 }: VirtualBoardProps) {
   return (
     <Box className="frontend-board-area">
       <Dartboard darts={darts} onDartClick={onAddDart} disabled={disabled || !!localStream || !!liveBoard || !!cameraPending || darts.length >= dartsPerVisit}>
-        {localStream ? <LocalBoardVideo stream={localStream} zoom={localZoom} calibrationConfirmation={calibrationConfirmation} /> : liveBoard ? (
+        {localStream ? <LocalBoardVideo stream={localStream} zoom={localZoom} calibrationConfirmation={calibrationConfirmation} metrics={metrics} /> : liveBoard ? (
           <LiveBoardFeed
             source={liveBoard.canvas}
             label={liveBoard.label}
             restingGeometry={liveBoard.restingGeometry}
             straighten={straightenVideo}
+            metrics={metrics}
           />
-        ) : cameraPending ? <RemoteBoardImage frame={remotePreview} label={cameraLabel} /> : null}
+        ) : cameraPending ? <RemoteBoardImage key={metrics?.id} frame={remotePreview} label={cameraLabel} metrics={metrics} /> : null}
         {effectHost && <div ref={effectHost} />}
         <VideoFeedControls feeds={videoOffers} onAccept={onAcceptVideo} onDecline={onDeclineVideo} />
       </Dartboard>
@@ -72,10 +77,11 @@ export function VirtualBoard({
   );
 }
 
-export function LocalBoardVideo({ stream, zoom = 1, calibrationConfirmation }: {
+export function LocalBoardVideo({ stream, zoom = 1, calibrationConfirmation, metrics }: {
   stream: MediaStream;
   zoom?: number;
   calibrationConfirmation?: BoardCalibrationConfirmation;
+  metrics?: BoardReceiveMetrics;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -84,6 +90,7 @@ export function LocalBoardVideo({ stream, zoom = 1, calibrationConfirmation }: {
     void video.play().catch(() => { /* An active track can still be waiting for its first frame. */ });
     return () => { video.srcObject = null; };
   }, [stream]);
+  useEffect(() => metrics && ref.current ? watchBoardVideo(ref.current, metrics) : undefined, [stream, metrics]);
   return <>
     <video ref={ref} className="match-board__live" aria-label="Livebild der Dartscheibe" autoPlay muted playsInline
       style={zoom === 1 ? undefined : { transform: `scale(${zoom})` }} />

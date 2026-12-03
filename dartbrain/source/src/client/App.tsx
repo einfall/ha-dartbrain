@@ -555,6 +555,7 @@ export function App() {
           <MatchWrapper
             cameraPicker={boardCameraPicker}
             cameraSelection={selectedCameraKey}
+            cameraSourceKey={selectedCameraId ? cameraControl.values[selectedCameraId]?.state?.cameraDeviceId : undefined}
             remotePreview={remotePreview}
             boardCameraControl={matchCamera}
             effectHost={mountBoardEffectHost}

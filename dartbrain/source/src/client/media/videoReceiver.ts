@@ -19,6 +19,7 @@ import type { VideoFeedId, VideoProfile } from '../../shared/media';
 import { VIDEO } from '../../shared/media';
 import { unpackVideo } from './frames';
 import type { BoardGeometry } from '../../shared/vision/feedGeometry';
+import { registerVideoCanvas } from './boardPresentation';
 
 export interface ReceiverStats {
   /** Frames handed to the decoder. */
@@ -71,6 +72,7 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
   canvas.width = profile.width;
   canvas.height = profile.height;
   const context = canvas.getContext('2d', { alpha: false });
+  const activity = registerVideoCanvas(canvas);
 
   let stats: ReceiverStats = { decoded: 0, dropped: 0, gaps: 0, recoveryRequests: 0, recoveries: 0, bytes: 0, started: false, restingGeometry: null };
   let lastSeq = -1;
@@ -156,6 +158,7 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
               pendingGeometry.delete(seq);
             }
             context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+            activity.painted();
             recreations = 0;
             stats = { ...stats, restingGeometry, error: undefined };
             onFrame?.();
@@ -201,6 +204,8 @@ export function createVideoReceiver({ profile, feedId, requestKeyframe, onFrame 
 
       const { header, payload } = frame;
       if (header.feedId !== feedId) { drop(); return; }
+      // These bytes arrived even if sequence recovery or a busy decoder drops their picture.
+      activity.received(data.byteLength);
 
       // Behind what we have already shown. Unordered delivery, not corruption.
       if (header.seq <= lastSeq) { drop(); return; }

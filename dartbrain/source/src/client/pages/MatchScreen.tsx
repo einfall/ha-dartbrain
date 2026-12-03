@@ -1,6 +1,6 @@
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import { ProfileStatistics } from '../components/profiles/ProfileStatistics';
-import { useEffect, useRef, useState, type RefCallback,type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefCallback,type ReactNode } from 'react';
 import { ActionIcon, Badge, Button, Group, Modal, Paper, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import type { DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '../../shared/types';
@@ -16,6 +16,8 @@ import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
 import { VirtualBoard } from '../components/VirtualBoard';
 import type { BoardCameraControl } from '../components/IpadCameraPanel';
 import { BoardCameraStatus } from '../components/BoardCameraStatus';
+import { BoardCameraMetrics } from '../components/BoardCameraMetrics';
+import { BoardReceiveMetrics } from '../media/boardReceiveMetrics';
 import { savePlayPreference, useEffectDisplay, usePlayPreference } from '../lib/playPreferences';
 import { RematchPanel } from '../components/RematchPanel';
 import { MatchHistory } from '../components/MatchHistory';
@@ -36,6 +38,7 @@ import {
 interface MatchScreenProps {
   cameraPicker?:ReactNode;
   cameraSelection?:string|null;
+  cameraSourceKey?:string;
   remotePreview?: RemoteBoardPreview;
   match: MatchState;
   view: ModeView;
@@ -70,7 +73,7 @@ interface MatchScreenProps {
 const HISTORY_ROWS = 12;
 
 export function MatchScreen({
-  cameraPicker,cameraSelection,remotePreview,
+  cameraPicker,cameraSelection,cameraSourceKey,remotePreview,
   match,
   view,
   standings,
@@ -162,6 +165,10 @@ export function MatchScreen({
       : { kind: 'current', turn, slot, expected }, dart)
     : undefined;
   const showCamera = !reviewed && (cameraSelection !== undefined ? !!cameraSelection : cameraAvailable && (boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera');
+  // A new source starts with placeholders immediately. Source send-side measurements are not
+  // receiver measurements, and neither an old canvas nor a previous camera may seed this window.
+  const receiveMetrics = useMemo(() => showCamera ? new BoardReceiveMetrics(cameraSelection === 'local' || Boolean(boardCameraControl?.stream)) : null,
+    [showCamera, cameraSelection, cameraSourceKey, boardCameraControl?.stream, liveBoard?.canvas]);
   const currentPoints = Number(textOf(view.visitTotal)) || 0;
   const openScoring = view.openScoring ?? (currentDarts.length ? { playerId: currentPlayer.id, points: currentPoints, darts: currentDarts.length } : undefined);
   const autoAdvance = usePlayPreference('advance');
@@ -281,6 +288,7 @@ export function MatchScreen({
             remotePreview={remotePreview}
             cameraPending={showCamera}
             cameraLabel={boardCameraControl?.label}
+            metrics={receiveMetrics ?? undefined}
             calibrationConfirmation={boardCameraControl?.calibrationConfirmation}
             straightenVideo={straightenVideo}
             videoOffers={videoOffers}
@@ -295,8 +303,11 @@ export function MatchScreen({
               <Group justify="flex-end"><Button variant="default" onClick={()=>setConfirmEmptyOpen(false)}>Abbrechen</Button>
                 <Button onClick={()=>{onConfirmBoardEmpty?.(turn);setConfirmEmptyOpen(false);}}>Board ist leer bestätigen</Button></Group></Stack>
             </Modal>
-            {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
-              dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} />}
+            <div className="match-board__footer">
+              {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
+                dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} />}
+              {receiveMetrics && <BoardCameraMetrics metrics={receiveMetrics} />}
+            </div>
           </div>
         </GridBox>
       ),

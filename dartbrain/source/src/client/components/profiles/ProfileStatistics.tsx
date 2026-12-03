@@ -40,7 +40,7 @@ interface LiveProfile {
 export function ProfileStatistics({ profile, onBack, live, showIdentity = true }: {
   profile: LocalProfile; onBack?: () => void; live?: LiveProfile; showIdentity?: boolean;
 }) {
-  const revision = live ? live.match.id + '/' + live.match.status : undefined;
+  const revision = live?.match;
   const { result, retry } = useProfileResource<ProfileHistory>(profile.id, revision);
   const current = 'data' in result ? result.data.profile : profile;
   const archiveStatus = result.loading ? <Text role="status">Statistik wird geladen …</Text> : 'error' in result ? (
@@ -132,7 +132,7 @@ function ArchivedScore({ match, profile }: { match: ProfileMatchResult; profile:
     <summary style={{ cursor: 'pointer' }}>Sätze {players.map(p => p.sets).join(':')}</summary>
     <Text size="sm">{result.setsToWinMatch} {result.setsToWinMatch === 1 ? 'Gewinnsatz' : 'Gewinnsätze'}
       {' · '}{result.legsToWinSet} {result.legsToWinSet === 1 ? 'Gewinnleg' : 'Gewinnlegs'} je Satz</Text>
-    {players.every(p => p.sets < result.setsToWinMatch) && <Text size="sm">Partie vorzeitig entschieden</Text>}
+    {players.every(p => p.sets < result.setsToWinMatch) && <Text size="sm">{match.completed === false ? 'Ohne reguläres Matchergebnis' : 'Partie vorzeitig entschieden'}</Text>}
     <Table fz="sm" aria-label="Legs je Satz">
       <Table.Thead><Table.Tr><Table.Th>Satz</Table.Th>
         {players.map(p => <Table.Th key={p.index}>{p.name}</Table.Th>)}
@@ -173,6 +173,7 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
         {live && <Tabs.Panel value="current" pt="md">{view === 'current' && <LiveStats {...live} />}</Tabs.Panel>}
         <Tabs.Panel value="overview" pt="md">{view === 'overview' && (archiveStatus ?? <Stack>
           <ProfileOverview profile={profile} matches={filtered} />
+          {filtered.some(match => match.completed === false) && <Text size="sm" c="dimmed">Gewertete Aufnahmen zählen bereits. Matchsiege und Niederlagen zählen erst nach einem regulär entschiedenen Match.</Text>}
           {filtered.some(match => match.legStats?.some(leg => leg.darts > 0))
             ? <ProfileLegAnalytics matches={filtered} />
             : (filter === 'all' || hasX01 || filter === '301' || filter === '501') &&
@@ -180,14 +181,14 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
           <OpponentResults matches={filtered} profileId={profile.id} />
         </Stack>)}</Tabs.Panel>
         <Tabs.Panel value="history" pt="md">{view === 'history' && (archiveStatus ?? <Stack gap="xs">
-          {!filtered.length && <Text c="dimmed" size="sm">Noch keine abgeschlossenen Spiele für diese Auswahl.</Text>}
+          {!filtered.length && <Text c="dimmed" size="sm">Noch keine gewerteten Aufnahmen für diese Auswahl.</Text>}
           {filtered.slice(0, limit).map(match => {
             const names = (match.opponents ?? []).map(opponent => opponent.name).join(', ');
             const format = match.setResult;
             return <Paper key={match.matchId} component="article" className="profile-history__entry" withBorder p="sm" radius="md">
               <Group justify="space-between" align="start">
                 <Text fw={700}>{names ? `${profile.name} gegen ${names}` : profile.name}</Text>
-                <Badge variant="light" color={match.won ? 'green' : 'gray'}>{match.won ? 'Gewonnen' : 'Verloren'}</Badge>
+                <Badge variant="light" color={match.completed === false ? 'gray' : match.won ? 'green' : 'gray'}>{match.completed === false ? 'Ohne Matchwertung' : match.won ? 'Gewonnen' : 'Verloren'}</Badge>
               </Group>
               <Text size="sm" c="dimmed">{date.format(match.finishedAt)} · {formatOf(match)}
                 {format ? ` · ${format.legsToWinSet} Legs zum Satz · ${format.setsToWinMatch} Sätze zum Match` : ''}</Text>

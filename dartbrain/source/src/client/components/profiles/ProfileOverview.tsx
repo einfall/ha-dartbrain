@@ -10,7 +10,7 @@ const mean = (points: number, darts: number) => darts ? decimal.format(3 * point
 const percent = (part: number, total: number) => total ? decimal.format(100 * part / total) + ' %' : '–';
 
 function collect(matches: ProfileMatchResult[]) {
-  const legs = matches.flatMap(match => match.legStats ?? []);
+  const legs = matches.flatMap(match => [...(match.legStats ?? []), ...(match.openLegStats ? [match.openLegStats] : [])]);
   const recent = legs.flatMap(leg => leg.detail ? [leg.detail] : []);
   const positions = recent.flatMap(detail => detail.positions);
   const hits: Record<string, number> = {};
@@ -48,15 +48,16 @@ export function ProfileNumbers({ profile, matches, compact, collected }: NumberP
   }, 0);
   const summary = [
     { label: '3-Dart-Average', value: mean(stats.points, stats.darts), id: 'profile-stat-average' },
-    { label: 'Matches / Siege', value: <>{stats.matches} / <span data-testid="profile-stat-wins">{stats.wins}</span></> },
+    { label: 'Matches / Siege', id: 'profile-stat-matches', value: <>{stats.matches} / <span data-testid="profile-stat-wins">{stats.wins}</span></> },
     { label: 'Beste 3 Darts', value: stats.darts ? stats.bestVisit : '–' },
     { label: 'Höchstes Checkout', value: stats.bestCheckout || '–' },
     { label: 'Legs / Sets gewonnen', value: `${stats.legsWon} / ${ownFormats.length || !matches.length ? sets : '–'}` },
-    { label: 'Darts', value: stats.darts },
+    { label: 'Darts', value: stats.darts, id: 'profile-stat-darts' },
+    { label: 'Gewertete Punkte', value: stats.points, id: 'profile-stat-points' },
   ];
   const data = collected ?? (compact ? null : collect(matches));
   const numbers: { label: string; value: ReactNode; id?: string }[] = data ? [summary[0],
-    { label: 'First 9', value: mean(data.firstNinePoints, data.firstNineDarts) }, summary[5], summary[1], summary[4], summary[2], summary[3],
+    { label: 'First 9', value: mean(data.firstNinePoints, data.firstNineDarts) }, summary[5], summary[6], summary[1], summary[4], summary[2], summary[3],
     { label: 'Busts', value: data.hasDetail ? data.busts : '–' }, { label: '180er', value: stats.count180 },
     { label: 'Checkout-Aufnahmen', value: data.hasDetail ? `${data.checkouts} / ${data.checkoutVisits}` : '–' },
     { label: 'Checkoutquote', value: percent(data.checkouts, data.checkoutVisits) },

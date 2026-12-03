@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isAvatarId } from '../shared/avatarCatalog';
-import { standingsOf } from '../shared/matchFormat';
+import { matchWinnerOf, standingsOf } from '../shared/matchFormat';
 import type { LocalProfile, ProfileHistory, ProfileMatchOpponent, ProfileMatchResult, ProfileScoring, ProfileSetResult } from '../shared/profiles';
 import { boolOr, numberOr } from '../shared/settings';
 import type { MatchState, Player } from '../shared/types';
@@ -137,7 +137,7 @@ export function deleteProfile(id: string): void {
 }
 
 /** X01 scoring follows the match panel even when its display is disabled for this game. */
-function matchResult(match: MatchState, player: Player, setResult: ProfileSetResult): ProfileMatchResult {
+function matchResult(match: MatchState, player: Player, setResult: ProfileSetResult, completed: boolean): ProfileMatchResult {
   const isX01 = match.settings.mode === 'x01';
   const settings = match.settings.modeSettings;
   const startScore = numberOr(settings, 'startScore', 501);
@@ -162,12 +162,16 @@ function matchResult(match: MatchState, player: Player, setResult: ProfileSetRes
     }
   }
   return {
-    matchId: match.id, finishedAt: match.finishedAt!, mode: match.settings.mode,
+    matchId: match.id, finishedAt: completed ? match.finishedAt! : match.createdAt, mode: match.settings.mode,
+    ...(!completed && { completed: false as const }),
     startScore: isX01 ? startScore : null,
     ...(isX01 && { legStats: match.legs.map(leg => archiveX01Leg(leg.visits, player.id, leg.winnerId, {
       startScore, doubleIn, canFinish: (remaining, needsDoubleIn) => !!checkoutRoute(remaining, 3, needsDoubleIn, doubleOut),
     })) }),
-    won: match.winnerId === player.id, legs: match.legs.length, legsWon: wonLegs.length, setResult, ...scoring,
+    ...(isX01 && match.visits.some(visit=>visit.playerId===player.id) && { openLegStats: archiveX01Leg(match.visits, player.id, null, {
+      startScore, doubleIn, canFinish: (remaining, needsDoubleIn) => !!checkoutRoute(remaining, 3, needsDoubleIn, doubleOut),
+    }) }),
+    won: completed && match.winnerId === player.id, legs: match.legs.length, legsWon: wonLegs.length, setResult, ...scoring,
   };
 }
 
@@ -189,12 +193,16 @@ export function recentLocalMatch(): RecentLocalMatch | null {
   return { ...snapshot, players, canRematch: canRematch && distinctNames.size === players.length };
 }
 
-/** Archive a finished match and its household results together. */
-export function recordProfileMatch(match: MatchState): void {
-  if (match.status !== 'finished' || !match.winnerId || match.finishedAt === null) return;
+/** Replace one match's scoring contribution, using stable profile/seat IDs rather than names.
+ * Local checkpoints call this inside their own durable transaction. Partial games never award W/L.
+ */
+export function recordProfileMatch(match: MatchState, transaction = true): void {
   const players = match.players.filter((player): player is Player & { profileId: string } => !!player.profileId);
   if (!players.length && !match.localMatch) return;
-  const { sets, setWins } = standingsOf(match.legs, match.settings);
+  const standings = standingsOf(match.legs, match.settings);
+  const { sets, setWins } = standings;
+  const completed = match.status === 'finished' && match.finishedAt !== null && match.winnerId !== null
+    && matchWinnerOf(standings, match.settings) === match.winnerId;
   const setResult: ProfileSetResult = {
     setsToWinMatch: match.settings.setsToWinMatch, legsToWinSet: match.settings.legsToWinSet,
     players: match.players.map(seat => ({
@@ -206,15 +214,16 @@ export function recordProfileMatch(match: MatchState): void {
   // A household profile can be deleted while its match is still running.
   const insert = db.prepare(`INSERT INTO results(profileId, matchId, finishedAt, result)
     SELECT id, ?, ?, ? FROM profiles WHERE id = ?
-    ON CONFLICT(profileId, matchId) DO UPDATE SET
-      result = json_set(results.result, '$.legStats', json_extract(excluded.result, '$.legStats'))
-    WHERE json_type(results.result, '$.legStats') IS NULL
-      AND json_type(excluded.result, '$.legStats') = 'array'`);
-  db.exec('BEGIN IMMEDIATE');
+    ON CONFLICT(profileId, matchId) DO UPDATE SET finishedAt = excluded.finishedAt, result = excluded.result
+    WHERE results.result IS NOT excluded.result
+      AND (json_extract(results.result, '$.completed') = 0
+        OR (json_extract(excluded.result, '$.completed') IS NOT 0 AND excluded.finishedAt >= results.finishedAt))`);
+  const removePartial = db.prepare("DELETE FROM results WHERE profileId=? AND matchId=? AND json_extract(result,'$.completed')=0");
+  if (transaction) db.exec('BEGIN IMMEDIATE');
   try {
-    if (match.localMatch) {
+    if (match.localMatch && completed) {
       const summary: RecentMatchSnapshot = {
-        id: match.id, finishedAt: match.finishedAt, settings: match.settings,
+        id: match.id, finishedAt: match.finishedAt!, settings: match.settings,
         players: match.players.map(({ id, name, profileId, avatarId }) => ({
           id, name, profileId, avatarId,
           score: match.settings.setsToWinMatch > 1 ? setWins[id] ?? 0 : sets[0]?.legWins[id] ?? 0,
@@ -223,14 +232,21 @@ export function recordProfileMatch(match: MatchState): void {
       db.prepare(`INSERT INTO recent_local_match(slot, finishedAt, summary) VALUES (1, ?, ?)
         ON CONFLICT(slot) DO UPDATE SET finishedAt = excluded.finishedAt, summary = excluded.summary
         WHERE excluded.finishedAt >= recent_local_match.finishedAt`)
-        .run(match.finishedAt, JSON.stringify(summary));
+        .run(match.finishedAt!, JSON.stringify(summary));
     }
     for (const player of players) {
-      insert.run(match.id, match.finishedAt, JSON.stringify(matchResult(match, player, setResult)), player.profileId);
+      // A seated player who has not thrown yet has no partial contribution. Completed legs still
+      // count for every participant; natural results include the entire roster even at zero darts.
+      if (!completed && !match.legs.length && !match.visits.some(visit=>visit.playerId===player.id)) {
+        removePartial.run(player.profileId, match.id);
+        continue;
+      }
+      const result = matchResult(match, player, setResult, completed);
+      insert.run(match.id, result.finishedAt, JSON.stringify(result), player.profileId);
     }
-    db.exec('COMMIT');
+    if (transaction) db.exec('COMMIT');
   } catch (error) {
-    db.exec('ROLLBACK');
+    if (transaction) db.exec('ROLLBACK');
     throw error;
   }
 }

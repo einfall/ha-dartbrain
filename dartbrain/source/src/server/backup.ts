@@ -149,6 +149,11 @@ function parseMatch(input: unknown, profileId: string): ProfileMatchResult {
     || !integer(m.bestVisit) || !integer(m.bestCheckout) || !integer(m.count180)) return invalid('Ungültiges Spielergebnis in der Sicherung.');
   const result: ProfileMatchResult = { matchId: m.matchId, mode: m.mode, finishedAt: m.finishedAt, startScore: m.startScore, won: m.won,
     legs: m.legs, legsWon: m.legsWon, points: m.points, darts: m.darts, bestVisit: m.bestVisit, bestCheckout: m.bestCheckout, count180: m.count180 };
+  if (m.completed !== undefined) {
+    if (m.completed !== false || m.won) return invalid('Ungültiger Teilpartie-Status in der Sicherung.');
+    result.completed = false;
+  }
+  if (m.openLegStats !== undefined) result.openLegStats = parseLegStats(m.openLegStats);
   if (m.setResult !== undefined) result.setResult = parseSetResult(m.setResult, profileId, result);
   if (m.legStats !== undefined) {
     if (!Array.isArray(m.legStats) || m.legStats.length > result.legs) return invalid('Ungültige Leg-Statistik in der Sicherung.');
@@ -405,6 +410,7 @@ export function applyBackup(input: unknown, boardKey: string): BackupApplied {
       const put = db.prepare(`INSERT INTO profiles(id,name,nameKey,avatarId,modifiedAt) VALUES (?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,nameKey=excluded.nameKey,avatarId=excluded.avatarId,modifiedAt=excluded.modifiedAt`);
       const add = db.prepare('INSERT INTO results(profileId,matchId,finishedAt,result) VALUES (?,?,?,?) ON CONFLICT(profileId,matchId) DO NOTHING');
+      const complete = db.prepare("UPDATE results SET finishedAt=?,result=? WHERE profileId=? AND matchId=?");
       const enrich = db.prepare("UPDATE results SET result = json_set(result, '$.setResult', json(?)) WHERE profileId=? AND matchId=?");
       for (const p of data.profiles) {
         const choice = decisions.get(p.id);
@@ -424,6 +430,8 @@ export function applyBackup(input: unknown, boardKey: string): BackupApplied {
         for (const m of p.matches) {
           const previous = stored.get(m.matchId);
           if (!previous) importedMatches += Number(add.run(p.id, m.matchId, m.finishedAt, JSON.stringify(m)).changes);
+          else if (previous.completed === false && m.completed !== false)
+            complete.run(m.finishedAt, JSON.stringify(m), p.id, m.matchId);
           // Only fill a legacy gap when every recorded scalar agrees; conflicting or richer local results win.
           else if (!previous.setResult && m.setResult && Object.entries(previous).every(([key, value]) => Reflect.get(m, key) === value))
             enrich.run(JSON.stringify(m.setResult), p.id, m.matchId);

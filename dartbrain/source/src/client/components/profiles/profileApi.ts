@@ -20,7 +20,7 @@ export async function profileRequest<T>(id?: string, options: RequestInit = {}):
 
 type LoadResult<T> = { loading: true } | { loading: false; data: T } | { loading: false; error: string };
 
-export function useProfileResource<T>(id?: string, revision?: string) {
+export function useProfileResource<T>(id?: string, revision?: unknown) {
   const [result, setResult] = useState<LoadResult<T>>({ loading: true });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

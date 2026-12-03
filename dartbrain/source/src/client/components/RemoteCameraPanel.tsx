@@ -1,4 +1,5 @@
 import { CameraTransmissionReadout } from './CameraTransmissionReadout';
+import { cameraPreviewUrl } from '../lib/cameraPreviewUrl';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Alert, Button, Group, NativeSelect, NumberInput, SimpleGrid, Slider, Stack, Switch, Text } from '@mantine/core';
 import type { CameraControlAction, CameraControlSnapshot, CameraSettingsPatch } from '../../shared/cameraControl';
@@ -68,7 +69,7 @@ function Preview({ source, stream, zoom = 1, calibration, fallback }: PreviewPro
       transformOrigin: magnifiedAt ? `${magnifiedAt.x}% ${magnifiedAt.y}%` : undefined }}>
       {source ? <canvas ref={canvas} style={{ width: '100%', height: '100%' }} />
         : stream ? <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: calibration?.active ? undefined : `scale(${zoom})` }} />
-        : fresh && fallback ? <img data-testid="camera-settings-fallback" src={fallback.image} alt="Private Vorschau der ausgewählten Kamera" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+        : fresh && fallback ? <img data-testid="camera-settings-fallback" src={cameraPreviewUrl(fallback.image)} alt="Private Vorschau der ausgewählten Kamera" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         : <Text c="white" p="md">Warte auf ein aktuelles Bild der ausgewählten Kamera …</Text>}
       {calibration?.active && <svg data-testid="remote-calibration-overlay" viewBox="0 0 1 1" aria-label="Kalibrierung der ausgewählten Kamera"
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} fill="none" stroke="#4ade80" strokeWidth={0.002}>

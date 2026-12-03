@@ -9,6 +9,7 @@ const predecessors = new Map<string, string>();
 // Owned serialized snapshots, never references to live darts/visits. This also detects callers
 // editing historical evidence in place. Only changed/deleted visit rows reach SQLite afterwards.
 const histories = new Map<string, Map<string,string>>();
+const profileStates = new Map<string,string>();
 const HISTORY_CHUNK_SIZE = 64;
 
 function initializeStorage(): void {
@@ -49,14 +50,24 @@ export function recoverLocalMatches(matches: Map<string, MatchState>): void {
   db = profileDatabase();
   initializeStorage();
   histories.clear();
+  profileStates.clear();
   for (const row of db.prepare('SELECT * FROM local_matches').all()) {
     const match = JSON.parse(String(row.state)) as MatchState;
     // Version zero is the original complete-JSON schema and migrates on its next checkpoint.
     if (Number(row.historyVersion)===1) histories.set(match.id,restoreHistory(match,row.historyShape));
     else if (Number(row.historyVersion)!==0) throw new Error('Unsupported local match history checkpoint');
+    // A newer complete profile archive can have been restored while an older checkpoint still
+    // existed. It is not a resumable partial game, and replay must never downgrade that result.
+    if (match.status === 'in_progress' && db.prepare("SELECT 1 FROM results WHERE matchId=? AND json_extract(result,'$.completed') IS NOT 0 LIMIT 1").get(match.id)) {
+      forgetLocalMatch(match.id);
+      continue;
+    }
     // A crash can occur between saving the winning dart and archiving the result. The results
     // table is idempotent by (profileId, matchId), so replaying a finish cannot count it twice.
-    if (match.status === 'finished') recordProfileMatch(match);
+    // Backfill only checkpoints with explicit stable profile IDs, before an expired checkpoint
+    // is pruned. Replacement by (profileId,matchId) makes replay/restart safe.
+    recordProfileMatch(match);
+    profileStates.set(match.id, profileState(match));
     if (match.expiresAt <= Date.now()) {
       forgetLocalMatch(match.id);
       continue;
@@ -65,6 +76,10 @@ export function recoverLocalMatches(matches: Map<string, MatchState>): void {
     predecessors.set(match.id, String(row.predecessor));
     restoreSeats(match.id, JSON.parse(String(row.seats)) as SeatSnapshot);
   }
+}
+
+function profileState(match: MatchState): string {
+  return JSON.stringify([match.status,match.winnerId,match.finishedAt,match.legs.map(leg=>leg.winnerId),match.players.map(player=>[player.id,player.profileId]),match.settings]);
 }
 
 export function checkpointLocalMatch(
@@ -87,6 +102,8 @@ export function checkpointLocalMatch(
     const seats=JSON.stringify(revokeAllSeats ? [] : snapshotSeats(match.id).filter(([, seat]) => seat.sessionId !== departingSession));
     // Keep the existing synchronous durability boundary: no broadcast or later mutation can pass
     // this transaction. A failed write retains both the old rows and the old comparison snapshot.
+    const statsState=profileState(match);
+    const statsChanged=!previous || changed.length>0 || [...previous.keys()].some(key=>!next.has(key)) || profileStates.get(match.id)!==statsState;
     db.exec('BEGIN IMMEDIATE');
     try {
       db.prepare(`INSERT INTO local_matches(id,predecessor,state,seats,historyVersion,historyShape) VALUES (?,?,?,?,1,?)
@@ -102,9 +119,11 @@ export function checkpointLocalMatch(
       const write=db.prepare(`INSERT INTO local_match_visits VALUES (?,?,?,?)
         ON CONFLICT(matchId,leg,visit) DO UPDATE SET json=excluded.json`);
       for(const row of changed)write.run(match.id,row.leg,row.visit,row.json);
+      if(statsChanged)recordProfileMatch(match,false);
       db.exec('COMMIT');
     } catch(error) {db.exec('ROLLBACK');throw error;}
     histories.set(match.id,next);
+    profileStates.set(match.id,statsState);
   }
   predecessors.set(match.id, predecessor);
 }
@@ -123,5 +142,6 @@ export function forgetLocalMatch(id: string, keepOnDisk = false): void {
     } catch(error) {db.exec('ROLLBACK');throw error;}
   }
   histories.delete(id);
+  profileStates.delete(id);
   predecessors.delete(id);
 }

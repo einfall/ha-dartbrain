@@ -1,6 +1,6 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.9 · Stand: Dezember 2026
+DartBrain 1.10 · Stand: Dezember 2026
 
 Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
@@ -22,6 +22,8 @@ Die portable HTML-Fassung liegt unter [`src/client/public/spielanleitung/index.h
 Öffne DartBrain auf deiner Spielanzeige, zum Beispiel dem iPad. Unter **Spielen** bereitest du eine lokale Partie vor. **Spielerprofile** verwaltet Namen und Profilbilder; unter **Statistiken** findest du gespeicherte Ergebnisse.
 
 Eine unterbrochene Partie kannst du auf Home über **Spiel fortsetzen** öffnen. **Spiel beobachten** öffnet die Zuschaueransicht. Mit **Spiel beenden** brichst du eine laufende Partie nach Bestätigung für alle Mitspieler ab; sie zählt für niemanden als Sieg oder Niederlage.
+
+Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, gewertete Darts und 3-Dart-Average bleiben auch nach einem Abbruch erhalten. Vollständige Legs zählen als Legs, Matchsiege und Niederlagen erst nach einer regulären Entscheidung. Fortsetzen zählt dieselben Würfe nicht doppelt; Korrekturen aktualisieren den gespeicherten Stand. Hauptmenü → Statistiken und Spielerprofile → Profil → Statistik zeigen dieselben Werte. Nicht regulär entschiedene Einträge sind als **Ohne Matchwertung** gekennzeichnet.
 
 ![Home mit Spielen, Spielerprofilen, Statistiken und Geräteverbindung.](../src/client/public/spielanleitung/bilder/01-home.jpg)
 
@@ -51,6 +53,8 @@ Die Dartkarten zeigen deine aktuelle Aufnahme mit bis zu drei Würfen. Erfasste 
 Im Board-Widget liegt **Ansicht** direkt links neben dem Kamera-Symbol. Wähle dort die **Grafik** oder eine verbundene Kamera. Der Name darunter zeigt, welche Ansicht aktiv ist. Die Zahl am Kamera-Symbol zählt die verbundenen Kameras. Ein Tippen auf das Symbol öffnet das Kameramenü.
 
 Unten links erklärt ein Symbol zusammen mit dem Text den Kamerastatus: **Scheibe nicht erkannt** verlangt eine Prüfung von Bild und Ausrichtung. **Scheibe nicht leer** bedeutet, dass die Erkennung auf das Entfernen der Darts wartet. Ist die Scheibe tatsächlich leer und die Sperre bleibt bestehen, kannst du unten rechts **Board ist leer** wählen und bestätigen. Das hebt die Kamerasperre für diese Aufnahme auf; Punkte bleiben unverändert.
+
+Unten rechts zeigen zwei Kamera-Pills die tatsächlich dargestellten FPS und die empfangene Datenrate der ausgewählten Vorschau. Die lokale USB-Vorschau zeigt **Lokal · 0 MB/s**; das ist keine Messung des USB-Anschlusses. Externe Live- oder Einzelbild-Vorschauen zeigen ihre gemessene Bild- und Datenrate. Bei einem neuen Bild alle 1,5 Sekunden ergibt das ungefähr **0,7 FPS**. Die Werte werden kurz gemittelt und wechseln mit der Kamera; bis zum ersten Messwert steht **–**. Bei der grafischen Scheibe sind die Pills ausgeblendet. Die Sende-Messwerte im Kameramenü bleiben eine andere Messgröße.
 
 Das Vollbild-Symbol in der Kopfzeile schaltet die gesamte Spieloberfläche in den nativen Vollbildmodus, wenn der Browser ihn freigibt. Erneutes Tippen beendet ihn. Das Symbol bleibt auch auf Home erreichbar. Unterstützt der Browser auf deinem Gerät kein Element-Vollbild oder verweigert die Freigabe, füllt DartBrain das verfügbare Fenster; Adress- und Symbolleisten können dann sichtbar bleiben. Es wird kein separater Video-Player geöffnet.
 

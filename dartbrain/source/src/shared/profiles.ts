@@ -3,7 +3,7 @@ export interface LocalProfile {
   id: string;
   name: string;
   avatarId: string | null;
-  /** Most recent completed game in the saved history; absent on older servers. */
+  /** Most recent saved game activity, including settled visits in partial games. */
   lastPlayedAt?: number | null;
 }
 
@@ -52,7 +52,10 @@ export function setsWon(legsBySet: readonly number[], legsToWinSet: number) {
 
 export interface ProfileMatchResult extends ProfileScoring {
   matchId: string;
+  /** Completion time, or creation time for a partial game without a final result. */
   finishedAt: number;
+  /** Absent in older completed archives. False contributes scoring/legs, never match W/L. */
+  completed?: false;
   mode: string;
   startScore: number | null;
   won: boolean;
@@ -60,6 +63,8 @@ export interface ProfileMatchResult extends ProfileScoring {
   legsWon: number;
   /** Completed X01 legs in play order. Older archives only hold match totals. */
   legStats?: ProfileLegStats[];
+  /** Settled visits in the unfinished leg; this is not an additional completed leg. */
+  openLegStats?: ProfileLegStats;
   /** Absent from results archived before per-set scoring was introduced. */
   setResult?: ProfileSetResult;
   /** Joined on read with the current household profiles that also played this match. */
@@ -85,6 +90,7 @@ export interface ProfileOpponentStats extends LocalProfile {
 export function summarizeOpponents(matches: readonly ProfileMatchResult[], profileId?: string): ProfileOpponentStats[] {
   const table = new Map<string, ProfileOpponentStats>();
   for (const match of matches) {
+    if (match.completed === false) continue;
     const result = match.setResult;
     const byProfile = new Map(result?.players.flatMap(player => player.profileId
       ? [[player.profileId, setsWon(player.legsBySet, result.legsToWinSet)] as const] : []));
@@ -137,9 +143,9 @@ export interface ProfileStats extends ProfileScoring {
 }
 
 export function summarizeProfile(matches: readonly ProfileMatchResult[]): ProfileStats {
-  const stats: ProfileStats = { matches: matches.length, wins: 0, legs: 0, legsWon: 0, points: 0, darts: 0, bestVisit: 0, bestCheckout: 0, count180: 0 };
+  const stats: ProfileStats = { matches: 0, wins: 0, legs: 0, legsWon: 0, points: 0, darts: 0, bestVisit: 0, bestCheckout: 0, count180: 0 };
   for (const match of matches) {
-    if (match.won) stats.wins++;
+    if (match.completed !== false) { stats.matches++; if (match.won) stats.wins++; }
     stats.legs += match.legs;
     stats.legsWon += match.legsWon;
     stats.points += match.points;

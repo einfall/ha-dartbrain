@@ -307,7 +307,7 @@ test('private iPhone settings work without VideoEncoder and both cameras must fr
   await expect(page.locator('.match-board__recognition')).not.toContainText('Keine automatische Erkennung');
   await expect.poll(()=>livePhoto.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThanOrEqual(960);
   const stranger=await browser.newContext({baseURL});
-  try { const response=await stranger.request.get((await livePhoto.getAttribute('src'))!);expect(response.status()).toBe(403); }
+  try { const response=await stranger.request.get((await livePhoto.getAttribute('data-source'))!);expect(response.status()).toBe(403); }
   finally {await stranger.close();}
   await page.screenshot({path:info.outputPath('iphone-board-live-fallback.png')});
   // The phone's ordinary quiet-board checks stay off. Awaiting-clear must reach it via scorer_state.
@@ -430,5 +430,51 @@ test('camera transmission rates use the same source sample on phone and tablet, 
   await preview.press('Enter');await expect(preview).toHaveAttribute('data-magnified','true');
   await preview.press('Enter');await expect(preview).toHaveAttribute('data-magnified','false');
   await reopened.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
+ }finally{await phone.context.close();}
+});
+
+test('board pills measure the selected displayed preview, reset on switches and distinguish local from received JPEGs',async({browser,page,context,baseURL},info)=>{
+ test.setTimeout(120000);
+ await startUsbMatch(page,context);
+ await selectCamera(page,USB_LABEL);
+ const fps=page.getByTestId('board-camera-fps'),rate=page.getByTestId('board-camera-rate');
+ await expect(rate).toHaveText('Lokal · 0 MB/s',{timeout:15000});
+ const number=async(locator:Locator)=>Number((await locator.innerText()).replace(',','.').replace(/[^\d.]/g,''));
+ await expect.poll(()=>number(fps)).toBeGreaterThan(5);
+ const local=await fps.innerText();
+ await selectCamera(page,'Grafik');
+ await expect(page.getByTestId('board-camera-metrics')).toHaveCount(0);
+ const phone=await addPhone(browser,page,baseURL!,'iPhone Empfang',true);
+ try{
+  await phone.page.evaluate(()=>{const original=Date.now.bind(Date);Date.now=()=>original()+3_600_000;});
+  await selectCamera(page,'iPhone Empfang');
+  await expect(fps).toHaveText('–');await expect(rate).toHaveText('–');
+  await expect(page.getByTestId('remote-board-preview')).toBeVisible({timeout:15000});
+  await expect.poll(()=>number(fps),{timeout:15000}).toBeGreaterThan(0);
+  await expect.poll(()=>number(rate),{timeout:15000}).toBeGreaterThan(0);
+  // Source JPEG polling is 1.5s, not the camera's nominal sensor rate or the display's RAF rate.
+  await page.waitForTimeout(3500);
+  expect(await number(fps)).toBeLessThan(1.5);
+  await expect(fps).toHaveText(/^\d+,\d FPS$/);
+  await expect(rate).not.toContainText('Lokal');
+  const received=await fps.innerText();
+  await page.setViewportSize({width:390,height:844});
+  await page.getByTestId('board-camera-metrics').scrollIntoViewIfNeeded();
+  const boxes=await page.locator('.match-board__footer').evaluate(element=>{
+   const footer=element.getBoundingClientRect(),status=element.querySelector('.match-board__camera')!.getBoundingClientRect(),pills=element.querySelector('.board-camera-metrics')!.getBoundingClientRect();
+   return {footer:{left:footer.left,right:footer.right},status:{right:status.right},pills:{left:pills.left,right:pills.right}};
+  });
+  expect(boxes.pills.left).toBeGreaterThanOrEqual(boxes.status.right);
+  expect(boxes.pills.right).toBeLessThanOrEqual(boxes.footer.right+1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({path:info.outputPath('board-received-jpeg-pills-phone.png')});
+  await page.setViewportSize({width:1024,height:768});
+  await selectCamera(page,USB_LABEL);
+  await expect(fps).toHaveText('–');await expect(rate).toHaveText('–');
+  await expect(rate).toHaveText('Lokal · 0 MB/s',{timeout:10000});
+  await expect.poll(()=>number(fps)).toBeGreaterThan(5);
+  expect(await number(fps)).toBeGreaterThan(Number(received.replace(',','.').replace(/[^\d.]/g,'')));
+  await page.screenshot({path:info.outputPath('board-local-preview-pills-tablet.png')});
+  await info.attach('displayed-fps-modes',{body:JSON.stringify({local,jpeg:received}),contentType:'application/json'});
  }finally{await phone.context.close();}
 });

@@ -1,3 +1,10 @@
+## 1.10.0
+
+- Persönliche Statistik zählt bereits gewertete Aufnahmen einer noch nicht regulär beendeten Partie. Profil- und Match-ID verhindern Doppelzählung beim Fortsetzen; Korrekturen ersetzen den bisherigen Stand. Gewertete Punkte und Darts bleiben nach einem Abbruch gespeichert, vollständige Legs zählen, Siege/Niederlagen entstehen erst nach regulärer Entscheidung.
+- Eindeutig gespeicherte lokale Partien werden beim Start anhand ihrer Profil-IDs berücksichtigt. Protokolle mit bloßen Spielernamen werden nicht automatisch Profilen zugeordnet. Teilstände bleiben beim Sichern und Wiederherstellen als solche erhalten.
+- Beide Statistikzugänge zeigen dieselben gespeicherten Werte, einschließlich Punkten und der Kennzeichnung „Ohne Matchwertung“ für Teilstände.
+- Kleine Board-Pills zeigen die tatsächlich dargestellte Bildrate und die empfangene Vorschau-Datenrate der gewählten Kamera. Lokale USB-Vorschauen zeigen „Lokal · 0 MB/s“, Einzelbilder ihre tatsächliche Frequenz, die Grafik keine Kamera-Pills. Messwerte werden kurz gemittelt und beim Quellenwechsel zurückgesetzt; die Sende-Messwerte im Kameramenü bleiben getrennt.
+
 ## 1.9.0
 
 - „Bildsammlung & Modelltraining“ als eigener Tab im Kameramenü neben den Geräte-Tabs. Alle bisherigen Sammlungs-, Bildprüfungs-, Export- und Datensatzfunktionen bleiben erreichbar; in der Spielkopfzeile entfallen Sammlungs- und Leave-Symbol.

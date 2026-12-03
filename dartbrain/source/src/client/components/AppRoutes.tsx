@@ -61,6 +61,7 @@ export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, 
 interface MatchWrapperProps {
   cameraPicker?:ReactNode;
   cameraSelection?:string|null;
+  cameraSourceKey?:string;
   remotePreview?: RemoteBoardPreview;
   boardCameraControl?: BoardCameraControl;
   effectHost: RefCallback<HTMLDivElement>;
@@ -95,7 +96,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-export function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -108,6 +109,7 @@ export function MatchWrapper({ cameraPicker,cameraSelection,remotePreview,connec
           key={match.id}
           cameraPicker={cameraPicker}
           cameraSelection={cameraSelection}
+          cameraSourceKey={cameraSourceKey}
           remotePreview={remotePreview}
           boardCameraControl={boardCameraControl}
           effectHost={effectHost}

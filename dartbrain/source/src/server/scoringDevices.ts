@@ -319,6 +319,7 @@ export function commitScoredMatch(match: MatchState, edit?: 'correction' | 'undo
   touch(match, match.status === 'finished' ? SUMMARY_TTL_MS : undefined);
   const previous = getMatch(match.id);
   if (!previous || !updateMatch(match.id, match)) return;
+  if (!match.localMatch) archivePlayerResults(match);
   if (match.status === 'finished') {
     archiveApiMatch(match);
     archivePlayerResults(match);

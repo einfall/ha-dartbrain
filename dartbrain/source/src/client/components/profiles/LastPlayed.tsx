@@ -7,7 +7,7 @@ const date = new Intl.DateTimeFormat('de-DE', {
 export function LastPlayed({ lastPlayedAt }: { lastPlayedAt: number | null | undefined }) {
   const valid = typeof lastPlayedAt === 'number' && Number.isFinite(lastPlayedAt) && lastPlayedAt >= 0 &&
     !Number.isNaN(new Date(lastPlayedAt).getTime());
-  return <Text size="xs" c="dimmed" data-testid="profile-last-played" title="Letztes abgeschlossenes Spiel in der gespeicherten Historie">
+  return <Text size="xs" c="dimmed" data-testid="profile-last-played" title="Letzte gespeicherte Spielaktivität mit gewerteten Aufnahmen">
     {valid ? <>Zuletzt gespielt: <time dateTime={new Date(lastPlayedAt).toISOString()}>{date.format(lastPlayedAt)}</time></>
       : lastPlayedAt === null ? 'Noch kein abgeschlossenes Spiel' : 'Spieldatum nicht verfügbar'}
   </Text>;
