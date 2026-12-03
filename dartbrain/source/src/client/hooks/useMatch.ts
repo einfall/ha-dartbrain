@@ -1,11 +1,12 @@
 import { useState, useCallback, useRef } from 'react';
 import type { ServerMessage } from '../../shared/protocol';
-import type { DartThrow, MatchState, Lobby, ModePanel, ModeView, Player, RematchAnswer } from '../../shared/types';
+import type { DartThrow, MatchState, MatchSettings, Lobby, ModePanel, ModeView, Player, RematchAnswer } from '../../shared/types';
 import type { ModeDescriptor } from '../../shared/settings';
 import { turnKeyOf, type Standings } from '../../shared/matchFormat';
 import type { DartSlotTarget } from '../../shared/visitEdits';
 import { useWebSocket } from './useWebSocket';
 import { saveReconnectInfo, clearReconnectInfo, loadReconnectInfo, rememberLocalMatch, forgetSavedLocalMatch, type SavedLocalMatch } from '../lib/ws';
+import { acknowledgesLocalMatchPreferences, loadLocalMatchPreferences, patchLocalMatchPreferences, saveLocalMatchPreferences } from '../lib/localMatchPreferences';
 
 /**
  * @param onServerMessage - Also called for every frame, before this hook handles it. Lets a second
@@ -39,12 +40,15 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
   const [roomGeneration, setRoomGeneration] = useState(0);
 
   const pendingTurnRef = useRef<string | null>(null);
+  const modesRef = useRef<ModeDescriptor[]>([]);
+  const localSettingsRef = useRef<{ lobbyId: string; settings: MatchSettings; dirty: boolean } | null>(null);
   const [submitPending, setSubmitPending] = useState(false);
 
   const extraHandlerRef = useRef(onServerMessage);
   extraHandlerRef.current = onServerMessage;
 
   const resetRoom = useCallback(() => {
+    localSettingsRef.current = null;
     setLobby(null);
     setMatch(null);
     setView(null);
@@ -100,7 +104,17 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
         saveReconnectInfo({ lobbyId: msg.lobbyId, matchId: msg.matchId, token: msg.token });
         break;
       }
-      case 'lobby_state':
+      case 'lobby_state': {
+        const draft = localSettingsRef.current;
+        if (!msg.lobby.acceptsJoins && !msg.lobby.apiManaged) {
+          if (!draft || draft.lobbyId !== msg.lobby.id) {
+            localSettingsRef.current = { lobbyId: msg.lobby.id, settings: msg.lobby.settings, dirty: false };
+          } else if (!draft.dirty || acknowledgesLocalMatchPreferences(msg.lobby.settings, draft.settings)) {
+            // Only explicit input writes preferences. Replies may carry defaults for a mode
+            // the user has already switched away from while this frame was in flight.
+            localSettingsRef.current = { lobbyId: msg.lobby.id, settings: msg.lobby.settings, dirty: false };
+          }
+        } else localSettingsRef.current = null;
         setLobby(msg.lobby);
         setMatch(null);
         setView(null);
@@ -117,7 +131,9 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
         if (msg.youAreHost !== undefined) setIsHost(msg.youAreHost);
         if (msg.youAreSpectator !== undefined) setIsSpectator(msg.youAreSpectator);
         break;
+      }
       case 'mode_catalog':
+        modesRef.current = msg.modes;
         setModes(msg.modes);
         break;
       case 'match_state':
@@ -177,7 +193,8 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
   const { send, connected, generation: connectionGeneration, sessionId } = useWebSocket(handleMessage);
 
   const createLobby = useCallback((acceptsJoins = false, recentMatchId?: string) => {
-    send({ type: 'create_lobby', acceptsJoins, recentMatchId });
+    const settings = !acceptsJoins && !recentMatchId ? loadLocalMatchPreferences(modesRef.current) : null;
+    send({ type: 'create_lobby', acceptsJoins, recentMatchId, ...(settings ? { settings } : {}) });
     setError(null);
     setNotice(null);
   }, [send]);
@@ -197,8 +214,17 @@ export function useMatch(onServerMessage?: (msg: ServerMessage) => void) {
   }, [send]);
 
   const updateSettings = useCallback((settings: any) => {
+    if (lobby && !lobby.acceptsJoins && !lobby.apiManaged && isHost && !isSpectator) {
+      const current = localSettingsRef.current;
+      const desired = patchLocalMatchPreferences(current?.lobbyId === lobby.id ? current.settings : lobby.settings, settings, modesRef.current);
+      if (desired) {
+        // Save on input, so immediately closing the browser does not lose the last choice.
+        saveLocalMatchPreferences(desired);
+        localSettingsRef.current = { lobbyId: lobby.id, settings: desired, dirty: true };
+      }
+    }
     send({ type: 'update_settings', settings });
-  }, [send]);
+  }, [send, lobby, isHost, isSpectator]);
 
   const startMatch = useCallback(() => {
     send({ type: 'start_match' });

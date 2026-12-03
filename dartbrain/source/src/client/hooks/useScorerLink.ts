@@ -320,6 +320,7 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
     connected,
     /** The raw socket, for a concern that shares it — see `onServerMessage`. */
     send,
+    sendBestEffort,
     pair,
     unpair,
     rename,

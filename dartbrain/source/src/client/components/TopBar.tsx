@@ -20,7 +20,7 @@ import type { IpadCameraAction } from './IpadCameraPanel';
 import { DartBrainSettings } from './dartbrain/DartBrainSettings';
 import { FullscreenButton } from './FullscreenButton';
 import { HomeButton } from './HomeButton';
-import { CameraIcon, ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
+import { CameraIcon, HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
 import { AutoFitText } from './AutoFitText';
 import { modeTextProps } from './modeText';
@@ -97,6 +97,8 @@ export function TopBar({
     });
   };
 
+  const guidePath = import.meta.env.DEV ? '/spielanleitung/index.html' : '../spielanleitung/index.html';
+  const guideUrl = new URL(guidePath, import.meta.url).href;
   const layoutControls = <section className="dartbrain-settings__section">
     <Group justify="space-between" gap="md" wrap="nowrap">
       <Text fz="sm">Zoom</Text>
@@ -167,6 +169,7 @@ export function TopBar({
     )}
     {editor.active && <Button variant="default" color="red" onClick={editor.reset}>Reset layout</Button>}
     <Group gap="xs">
+      <Button component="a" href={guideUrl} target="_blank" rel="noopener noreferrer" variant="subtle">Spielanleitung mit Bildern</Button>
       <Button component="a" href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" variant="subtle">Source code</Button>
       {import.meta.env.PROD && <Button component="a" href="/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer"
         variant="subtle">Third-party notices</Button>}
@@ -185,13 +188,14 @@ export function TopBar({
           </div>}
 
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
-            {!matchHeader?.spectator && <CollectionStatusButton devices={devices}/>}
+            {!matchHeader && <CollectionStatusButton devices={devices}/>}
             {connection}
             {!matchHeader && <Button className="top-bar__camera-button" variant="default" size="compact-sm"
               leftSection={<CameraIcon />} aria-label="Kameras" title="Kameras verbinden und verwalten" aria-haspopup="dialog"
               onClick={onCameraSettings}>Kameras{scoring > 0 ? ' · ' + scoring : ''}</Button>}
 
-            {!home && <><FullscreenButton />
+            <FullscreenButton />
+            {!home && <>
             {matchHeader?.onOpenVisitHistory && (
               <ActionIcon size="lg" variant="default" className="top-bar__history" aria-label="Aufnahmeverlauf öffnen" title="Aufnahmeverlauf öffnen"
                 onClick={matchHeader.onOpenVisitHistory}><HistoryIcon /></ActionIcon>
@@ -201,7 +205,7 @@ export function TopBar({
               onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon>}</>}
             {matchHeader && <Button className="top-bar__exit" variant="default" aria-label={matchHeader.exitLabel}
               title={matchHeader.exitLabel} disabled={!connected && !matchHeader.spectator} onClick={matchHeader.onExit}>
-              <span>{matchHeader.exitLabel}</span><ExitIcon />
+              <span>{matchHeader.exitLabel}</span>
             </Button>}
             <HomeButton onHome={onHome} />
           </Group>
@@ -209,7 +213,7 @@ export function TopBar({
       </AppShell.Header>
 
       {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} layoutControls={layoutControls} onClose={() => setSettingsOpen(false)} />}
-      <Modal opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} aria-label={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
+      <Modal stackId="camera-pairing" opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} aria-label={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
         <PairDeviceDialog language={home ? "de" : undefined} pairedCount={devices.length} code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
       </Modal>
     </>

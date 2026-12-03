@@ -1,3 +1,4 @@
+import { CameraTransmissionReadout } from './CameraTransmissionReadout';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Alert, Button, Group, NativeSelect, NumberInput, SimpleGrid, Slider, Stack, Switch, Text } from '@mantine/core';
 import type { CameraControlAction, CameraControlSnapshot, CameraSettingsPatch } from '../../shared/cameraControl';
@@ -13,6 +14,7 @@ interface PreviewProps {
 }
 
 function Preview({ source, stream, zoom = 1, calibration, fallback }: PreviewProps) {
+  const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [fresh, setFresh] = useState(false);
@@ -35,7 +37,12 @@ function Preview({ source, stream, zoom = 1, calibration, fallback }: PreviewPro
     return startCanvasPreview(source, canvas.current, !calibration?.active);
     // Lens/snapshot updates can also invalidate a reused calibration canvas.
   }, [source, calibration?.active, calibration?.lens, fallback?.capturedAt]);
-  useEffect(() => setMagnifiedAt(null), [calibration?.active]);
+  useEffect(() => {
+    setMagnifiedAt(null);
+    // On narrow screens the calibration button is below the picture. Bring the whole square
+    // back into view, clear of the sticky modal header, when entering calibration.
+    if (calibration?.active) viewport.current?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }, [calibration?.active]);
 
   const magnify = (event: MouseEvent<HTMLDivElement>) => {
     if (!calibration?.active) return;
@@ -51,7 +58,7 @@ function Preview({ source, stream, zoom = 1, calibration, fallback }: PreviewPro
     setMagnifiedAt(previous => previous ? null : { x: 50, y: 50 });
   };
 
-  return <div style={{ position: 'relative', width: '100%', aspectRatio: '1', maxWidth: 'min(480px, max(160px, calc(100dvh - 28rem)))', margin: '0 auto', overflow: 'hidden', background: '#111',
+  return <div ref={viewport} style={{ scrollMarginTop: '5rem', position: 'relative', width: '100%', aspectRatio: '1', maxWidth: 'min(480px, max(160px, calc(100dvh - 35rem)))', margin: '0 auto', overflow: 'hidden', background: '#111',
     cursor: calibration?.active ? magnifiedAt ? 'zoom-out' : 'zoom-in' : undefined }} data-testid="camera-settings-preview"
     role={calibration?.active ? 'button' : undefined} tabIndex={calibration?.active ? 0 : undefined}
     aria-label={calibration?.active ? magnifiedAt ? 'Kalibrierungsbild verkleinern' : 'Kalibrierungsbild vergrößern' : undefined}
@@ -113,6 +120,7 @@ export function CameraControls({ label, state, busy, error, online, feed, stream
         </Group>
         <Preview key={state?.cameraDeviceId ?? 'camera'} source={calibration?.active ? calibrationCanvas ?? null : feed?.status === 'live' ? feed.canvas : null}
           stream={calibration?.active ? null : stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame} />
+        <CameraTransmissionReadout sample={state?.transmission} />
         <Text size="xs">{calibration?.active
           ? 'Kalibrierungs-Standbild. Zum Vergrößern auf das Bild tippen; erneut tippen zum Verkleinern.'
           : state?.previewFrame && !feed?.canvas && !stream ? 'Private Live-Vorschau · regelmäßig aktualisiert' : 'Livebild'} · {label}</Text>

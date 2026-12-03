@@ -8,9 +8,8 @@ import { test } from './dartbrain-fixtures';
  * browser chrome is the last thing between them and having it. The button is the only way to ask —
  * the Fullscreen API needs a user gesture, so nothing can do this on the page's own initiative.
  *
- * There is no iPhone case to test here: Safari on iPhone has no element fullscreen at all, and the
- * button renders nothing there rather than throwing. That is a real-device check, recorded in
- * docs/vision.md.
+ * Native entry depends on the browser's element API and embedding permissions. Unsupported
+ * devices keep the window-filling fallback covered in fullscreen-inline.spec.ts.
  */
 
 async function isFullscreen(page: Page): Promise<boolean> {
@@ -30,6 +29,9 @@ test.describe('full screen', () => {
     await expect(button).toHaveAttribute('aria-label', 'Leave full screen');
     expect(await isFullscreen(page)).toBe(true);
 
+    await page.getByRole('button',{name:'Startseite',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Spielen',exact:true})).toBeVisible();
+    await expect(button).toHaveAttribute('aria-label','Leave full screen');
     await button.click();
     await expect(button).toHaveAttribute('aria-label', 'Full screen');
     expect(await isFullscreen(page)).toBe(false);

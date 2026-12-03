@@ -615,6 +615,9 @@ function handleCreateLobby(ws: WebSocket, msg: any): void {
     Object.assign(lobby.settings.modeSettings, getMode(lobby.settings.mode)?.localDefaults);
   }
   if (rematch) lobby.settings = validateSettings(rematch.settings, lobby.settings, true) ?? lobby.settings;
+  else if (!lobby.acceptsJoins && msg.settings !== undefined) {
+    lobby.settings = validateSettings(msg.settings, lobby.settings, true) ?? lobby.settings;
+  }
   enterRoom(ws, client, lobby.id, null, false);
   lobby.hostSessionId = client.sessionId;
   // The host chair exists before the host adds any players.

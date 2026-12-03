@@ -134,3 +134,13 @@ it('keeps private controls and bounded board-authenticated preview working with 
   expect((await fetch(base+path,{headers:authorised})).status).toBe(404);
  } finally {clearCameraPreviews();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });
+
+it('keeps bounded transmission measurements on the existing private owner response',()=>{
+ const {owner,phone,deviceId}=pair(),stranger=connect();
+ const transmission={connected:true,mode:'live' as const,sampledAt:Date.now(),windowMs:3000,bytesPerSecond:380000,fps:25,width:1280,height:720};
+ owner.send({type:'camera_control',deviceId,requestId:'private-transmission',action:{kind:'read'}});
+ phone.send({type:'camera_control_result',requestId:phone.last('camera_control_request')!.requestId,state:{...sample,transmission}});
+ expect(owner.last('camera_control_state')?.state?.transmission).toEqual(transmission);
+ expect(stranger.last('camera_control_state')).toBeUndefined();
+ expect(stranger.received.some(message=>'transmission' in message)).toBe(false);
+});

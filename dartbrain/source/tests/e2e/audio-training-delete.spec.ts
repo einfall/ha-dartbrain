@@ -1,3 +1,4 @@
+import {openCollectionTab} from './collectionHelpers';
 import {expect} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
 import {test,operatorKey} from './dartbrain-fixtures';
@@ -60,12 +61,12 @@ test('shows durable training images without live evidence, preserves them after 
  await cameras.getByLabel('Kamera auf diesem Gerät',{exact:true}).selectOption({label:'USB Training'});
  await expect(cameras.getByTestId('camera-settings-preview')).toBeVisible();
  await cameras.getByRole('button',{name:'Kameras schließen',exact:true}).click();
- await page.getByRole('button',{name:'Spielen',exact:true}).click();await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();await page.getByRole('button',{name:'Start Match',exact:true}).click();await page.waitForURL('**/match/**');
- await page.getByRole('button',{name:/Bildsammlung/}).click();
+ await page.getByRole('button',{name:'Spielen',exact:true}).click();await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();await page.getByRole('button',{name:/^(?:Spiel starten|Start Match)$/}).click();await page.waitForURL('**/match/**');
+ await openCollectionTab(page);
  await page.getByRole('button',{name:'Neue Session',exact:true}).click();const create=page.getByRole('dialog',{name:'Neue Sammelsession',exact:true});
  await create.getByLabel('Sessionname',{exact:true}).fill('Training-Bilder');await create.getByRole('button',{name:'Session erstellen',exact:true}).click();
  await expect(create).toHaveCount(0);
- await page.getByRole('dialog',{name:'Bildsammlung und Modelltraining',exact:true}).getByRole('banner').getByRole('button').click();
+ await page.getByRole('dialog',{name:'Kameras',exact:true}).getByRole('button',{name:'Kameras schließen',exact:true}).click();
  // Deliberately unavailable transient JPEG evidence. Original training capture remains real.
  await page.evaluate(()=>{(window as unknown as {__scorer:{captureStill:()=>Promise<null>}}).__scorer.captureStill=async()=>null;});
  await showScene(page,'darts');await expect(page.getByRole('button',{name:/Wurf 3 korrigieren:/})).toBeVisible({timeout:30000});
@@ -86,10 +87,10 @@ test('shows durable training images without live evidence, preserves them after 
  expect((await (await page.request.get(urls[0])).body()).equals(original)).toBe(true);
  expect((await page.request.get(urls[0])).ok()).toBe(true);
  // Earlier visits also load their originals after recording has stopped and the tab reloads.
- await page.getByRole('button',{name:/Bildsammlung/}).click();
- const collection=page.getByRole('dialog',{name:'Bildsammlung und Modelltraining',exact:true});
+ await openCollectionTab(page);
+ const collection=page.getByRole('dialog',{name:'Kameras',exact:true});
  await collection.getByRole('button',{name:'Aufnahme pausieren',exact:true}).click();
- await collection.getByRole('banner').getByRole('button').click();
+ await collection.getByRole('button',{name:'Kameras schließen',exact:true}).click();
  await submitVisit(page);
  await page.getByRole('button',{name:'Zurück',exact:true}).click();
  await expect(images).toHaveCount(2,{timeout:20000});

@@ -23,6 +23,8 @@ export interface CreateLobbyMessage {
   /** Advertise a code and admit newcomers. Absent means no, which is the "Spielen" button. */
   acceptsJoins?: boolean;
   recentMatchId?: string;
+  /** Device preferences for a new local game; online rooms and explicit rematches ignore them. */
+  settings?: Partial<MatchSettings>;
 }
 
 /**

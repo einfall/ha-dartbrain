@@ -29,7 +29,7 @@ test('shows only the points earned after double-in, including a later bust', asy
   await expect(page.getByRole('checkbox', { name: 'Double Out' })).toBeChecked();
   await page.getByText('Double In', { exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Double In', exact: true })).toBeChecked();
-  await page.getByRole('button', { name: 'Start Match', exact: true }).click();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
   const card = page.locator('[data-player="Lisa"]');
   await clickS20(page);
   await expect(page.getByText('Visit: 0', { exact: true })).toBeVisible();
@@ -63,7 +63,7 @@ test('selects profiles on the tablet and plays 301 through a deciding third leg'
   await expect(page.getByLabel('Leg-Format').locator('option:checked')).toHaveText('Best of 3 Legs');
   await expect(page.getByLabel('Gewinnsätze')).toHaveValue('3');
   await page.getByLabel('Gewinnsätze').fill('1');
-  const start = page.getByRole('button', { name: 'Start Match', exact: true });
+  const start = page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ });
   await expect(start).toBeDisabled();
 
   const grid = page.getByRole('group', { name: 'Spieler auswählen' });

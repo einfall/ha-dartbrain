@@ -16,7 +16,7 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
   await page.getByLabel('Leg-Format', { exact: true }).selectOption('1');
   await page.getByLabel('Gewinnsätze', { exact: true }).fill('1');
   await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
-  await page.getByRole('button', { name: 'Start Match', exact: true }).click();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   const observer = await browser.newContext({ baseURL, viewport: { width: 1180, height: 560 } });
   try {

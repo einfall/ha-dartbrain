@@ -90,7 +90,7 @@ test('a recent ordered command is sent only after the reconnect restores its sea
   await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('dartbrain_reconnect'))).not.toBeNull();
   await page.evaluate(()=>{const state=window as unknown as {__queueSockets:WebSocket[];__blockQueueSockets:boolean};state.__blockQueueSockets=true;state.__queueSockets.at(-1)?.close();});
   await expect(page.getByRole('status',{name:'Connected',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Start Match',exact:true}).click();expect(page.url()).not.toContain('/match/');
+  await page.getByRole('button',{name:/^(?:Spiel starten|Start Match)$/}).click();expect(page.url()).not.toContain('/match/');
   await page.evaluate(()=>{(window as unknown as {__blockQueueSockets:boolean}).__blockQueueSockets=false;});
   await page.waitForURL('**/match/**',{timeout:15000});await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw','true');
 });

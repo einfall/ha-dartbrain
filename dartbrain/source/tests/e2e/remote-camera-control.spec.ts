@@ -145,7 +145,7 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await page.getByRole('button',{name:'Spielen',exact:true}).click();
  await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
  await page.getByLabel('Starting Score').selectOption('301');
- await page.getByRole('button',{name:'Start Match',exact:true}).click();
+ await page.getByRole('button',{name:'Spiel starten',exact:true}).click();
  await page.waitForURL('**/match/**');
  await expect(page.locator('.top-bar').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(0);
  await expect(page.locator('[data-grid-item="board"]').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(1);
@@ -380,5 +380,55 @@ test('private tabs work with both sharing switches off and persist settings per 
   await expect(page.getByTestId('selected-camera-name')).toContainText('Privates iPhone');
   await expect(page.getByTestId('remote-board-preview')).toBeVisible({timeout:15000});
   expect(await phone.page.getByTestId('scorer-status').innerText()).toBe('Scoring for a player');
+ }finally{await phone.context.close();}
+});
+
+
+test('camera transmission rates use the same source sample on phone and tablet, tolerate clock skew and expire stopped traffic',async({browser,page,context,baseURL},info)=>{
+ test.setTimeout(150000);
+ await startUsbMatch(page,context);
+ const phone=await addPhone(browser,page,baseURL!,'iPhone Messwerte',true);
+ await phone.page.setViewportSize({width:390,height:844});
+ try{
+  // Record rendered source samples, so a private owner sample can be compared despite polling lag.
+  // Deliberately skew this phone's clock: owner freshness must follow local receipt, not phone time.
+  await phone.page.evaluate(()=>{
+   const clock=Date.now.bind(Date);Date.now=()=>clock()+3_600_000;
+   const samples=new Map<string,string>();
+   (window as unknown as {__transmissionSamples:Map<string,string>}).__transmissionSamples=samples;
+   const record=()=>{const el=document.querySelector('[data-testid="camera-transmission"]');if(el?.getAttribute('data-sampled-at'))samples.set(el.getAttribute('data-sampled-at')!,el.textContent??'');};
+   new MutationObserver(record).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true});record();
+  });
+  const dialog=await openSettings(page,'iPhone Messwerte',true);
+  const owner=dialog.getByTestId('camera-transmission');
+  await expect(owner).toHaveAttribute('data-mode','live',{timeout:15000});
+  await expect(owner).toContainText('960 × 960');
+  await expect(owner).toContainText('FPS');await expect(owner).toContainText('MB/s');
+  const sample=await owner.evaluate(el=>({at:el.getAttribute('data-sampled-at')!,text:el.textContent??''}));
+  await expect.poll(()=>phone.page.evaluate(at=>(window as unknown as {__transmissionSamples:Map<string,string>}).__transmissionSamples.get(at),sample.at)).toBe(sample.text);
+  // This device has no VideoEncoder; FPS come from successful JPEG preview uploads, never 25/30 defaults.
+  expect(await phone.page.evaluate(()=>typeof VideoEncoder)).toBe('undefined');
+  expect(sample.text).not.toMatch(/· (25|30) FPS/);
+  await dialog.screenshot({path:info.outputPath('camera-source-rates-tablet.png')});
+  await phone.page.getByTestId('camera-transmission').screenshot({path:info.outputPath('camera-source-rates-phone.png')});
+  await info.attach('matching-camera-sample',{body:JSON.stringify(sample),contentType:'application/json'});
+  await closeSettings(dialog);await selectCamera(page,'Grafik');
+  await expect(phone.page.getByTestId('camera-transmission')).toHaveText('Verbunden · kein Livestream',{timeout:10000});
+  // Opening the menu starts a new private live preview even with public media sharing disabled.
+  await page.getByRole('button',{name:'Kameras',exact:true}).click();
+  const reopened=page.getByRole('dialog',{name:'Kameras',exact:true});
+  await reopened.getByRole('tab',{name:'iPhone Messwerte',exact:true}).click();
+  await expect(reopened.getByTestId('camera-transmission')).toHaveAttribute('data-mode','live',{timeout:15000});
+  await page.setViewportSize({width:390,height:844});
+  await reopened.getByTestId('camera-transmission').scrollIntoViewIfNeeded();
+  await expect(reopened.getByTestId('camera-transmission')).toBeInViewport();
+  await reopened.getByRole('button',{name:'Kalibrierung starten',exact:true}).click();
+  const preview=reopened.getByTestId('camera-settings-preview');
+  await preview.scrollIntoViewIfNeeded();
+  await previewVisible(reopened);
+  const bounds=await preview.boundingBox();expect(bounds!.width).toBeGreaterThanOrEqual(160);expect(bounds!.width).toBeLessThan(390);
+  await preview.press('Enter');await expect(preview).toHaveAttribute('data-magnified','true');
+  await preview.press('Enter');await expect(preview).toHaveAttribute('data-magnified','false');
+  await reopened.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
  }finally{await phone.context.close();}
 });

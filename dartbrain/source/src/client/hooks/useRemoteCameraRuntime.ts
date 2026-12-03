@@ -39,6 +39,10 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
  const [calibrating,setCalibrating]=useState(false);
  const [calibrationCanvas,setCalibrationCanvas]=useState<HTMLCanvasElement|null>(null);
  useEffect(()=>{
+  const r=vision.runtimeRef.current;
+  bridge?.transmission?.setCamera(r?.camera.active?`${r.camera.label}\0${r.camera.settings.deviceId??vision.cameraDeviceId}`:null);
+ },[bridge,vision.cameraLabel,vision.cameraDeviceId,vision.cameraActive,vision.runtimeRef]);
+ useEffect(()=>{
   if(!bridge)return;
   let lease:ReturnType<typeof setTimeout>|undefined;
   let previewLease:ReturnType<typeof setTimeout>|undefined;
@@ -58,7 +62,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
    const active=calibration.current;
    const projection=active?computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),s.boardThreshold,true):null;
-   return {cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId??v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
+   return {transmission:bridge.transmission?.getSnapshot(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId??v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
     cameras:v.cameras.map(c=>({deviceId:c.deviceId,label:c.label})),settings:{model:r.modelKey==='s_1280'?'s_1280':'s_960',digitalZoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),
      lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask},
     capabilities:{hardwareZoom:r.camera.zoomRange(),digitalZoomMax:MAX_DIGITAL_ZOOM},
@@ -92,6 +96,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
      ensureCurrent();
      if(video.srcObject!==stream||!r.camera.active)throw new Error('Die Kameraverbindung hat sich geändert.');
      const canvas=document.createElement('canvas');let image:string|undefined;
+     const transmissionEpoch=bridge.transmission?.getEpoch();
      if(previewToken&&/^[a-f0-9-]{36}$/.test(previewToken)){
       canvas.width=canvas.height=calibration.current?r.inputSize:Math.min(r.inputSize,960);
       const context=canvas.getContext('2d')!;
@@ -102,6 +107,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
       const url='/api/dartbrain/camera-preview/'+previewToken;
       const response=await fetch(url,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:jpeg,credentials:'same-origin',signal:AbortSignal.timeout(6000)});
       ensureCurrent();if(!response.ok)throw new Error('Die private Bildübertragung ist fehlgeschlagen.');
+      bridge.transmission?.record(calibration.current?'calibration':'preview',jpeg.size,canvas.width,canvas.height,transmissionEpoch);
       bridge.setControlPreview(true);clearTimeout(previewLease);previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
       return {...state,previewFrame:{image:url,capturedAt:Date.now()}};
      }
@@ -117,7 +123,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
      if(!image)throw new Error('Die private Vorschau ist zu groß.');
      bridge.setControlPreview(true);clearTimeout(previewLease);
      previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
-     return {...state,previewFrame:{image,capturedAt:Date.now()}};
+     return bridge.preparePreview({...state,previewFrame:{image,capturedAt:Date.now()}},new TextEncoder().encode(image).length,canvas.width,canvas.height,Boolean(calibration.current));
     }catch(error){ensureCurrent();return {...state,previewError:error instanceof Error?error.message:'Die Kamera liefert kein aktuelles Bild.'};}
    }
    if(action.kind==='calibration_cancel'){cancel();return snapshot();}

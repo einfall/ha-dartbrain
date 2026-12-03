@@ -4,12 +4,15 @@ import type { useVisionRuntime } from '../../hooks/useVisionRuntime';
 import { MOTION_GRID_COLS, MOTION_GRID_ROWS } from '../../vision/motion';
 import { AppCard } from '../../components/AppCard';
 import { Slider } from './Slider';
+import { CameraTransmissionReadout } from '../../components/CameraTransmissionReadout';
+import type { CameraTransmission } from '../../media/cameraTransmission';
 import { SquareCameraPreview } from './SquareCameraViewport';
 
 type Vision = ReturnType<typeof useVisionRuntime>;
 
 interface CameraPanelProps {
   vision: Vision;
+  transmission?: CameraTransmission;
   name: string;
   /** The device switched the camera off to save battery, rather than the camera failing. */
   poweredDown: boolean;
@@ -24,7 +27,7 @@ interface CameraPanelProps {
  * rate, these tiles just changed — and this decides what that looks like. Nothing outside this file
  * writes to these nodes.
  */
-export function CameraPanel({ vision, name, poweredDown, motionAnimations = true }: CameraPanelProps) {
+export function CameraPanel({ vision, name, poweredDown, motionAnimations = true, transmission }: CameraPanelProps) {
   const { refs } = vision;
   const [selected, setSelected] = useState('');
   const cameraToggleLabel = vision.cameraActive
@@ -152,6 +155,7 @@ export function CameraPanel({ vision, name, poweredDown, motionAnimations = true
         </SquareCameraPreview>
 
         <Stack gap="md" p="md">
+          <CameraTransmissionReadout source={transmission} />
           {/* Zoom lives here rather than in the settings: framing the board is the first thing anyone
               does at a mount, and it is judged against the picture directly above it. */}
           {vision.cameraActive && vision.zoomRange && (

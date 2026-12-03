@@ -13,6 +13,7 @@ import { InvitePanel } from '../components/InvitePanel';
 import { ResponsiveBoxGrid, type ResponsiveBoxItem } from '../layout/ResponsiveBoxGrid';
 import { GridBox } from '../layout/GridBox';
 import { LOBBY_LAYOUTS } from '../layout/frontendLayout';
+import './local-match-setup.css';
 
 /**
  * The three kinds of lobby there are, as one value.
@@ -111,9 +112,11 @@ export function LobbyPage({
           <Text size="sm" c="dimmed">{formatGoal(lobby.settings, lobby.players.length)}</Text>
         </div>
       </AppCard>
-      {isCreator && <Group justify="flex-end">
-        <Button size="md" onClick={onStartGame} disabled={lobby.players.length < 1}>Start Match</Button>
-      </Group>}
+      {isCreator && <div className="local-match-start" role="region" aria-label="Spielstart">
+        <div className="local-match-start__inner">
+          <Button size="md" onClick={onStartGame} disabled={lobby.players.length < 1}>Spiel starten</Button>
+        </div>
+      </div>}
       {creatingProfile && <CreatePlayerProfileDialog onClose={() => {
         setCreatingProfile(false);
         setProfileRevision(value => value + 1);

@@ -311,6 +311,7 @@ export function ScorerPage({
                 vision runtime owns a camera stream and a compiled model that must survive a settings trip. */}
             <Box display={view === 'scoring' ? 'block' : 'none'}>
               <CameraPanel
+                transmission={remoteCamera?.transmission}
                 vision={vision}
                 name={name}
                 poweredDown={power.stage !== 'awake'}

@@ -1,3 +1,4 @@
+import {openCollectionTab} from './collectionHelpers';
 import { fileURLToPath } from 'node:url';
 import {execFileSync} from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
@@ -35,7 +36,7 @@ test('stores the winning model frame and attaches the tip marked on that origina
     await installFakeCamera(camera, { darts: photo });
     await camera.goto('/scorer?e2e=1');
     await page.getByRole('button', { name: 'Kameras' }).first().click();
-    await page.getByRole('button', { name: 'Pair scoring device' }).click();
+    await page.getByRole('button', { name: 'Gerät verbinden' }).click();
     await camera.getByPlaceholder('CODE').fill((await pairingCode(page).innerText()).trim());
     await camera.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(camera.getByTestId('scorer-status')).toHaveText('Scoring for a player');
@@ -47,9 +48,8 @@ test('stores the winning model frame and attaches the tip marked on that origina
     expect(statusReply.ok()).toBe(true);
     const status=await statusReply.json();
     await expect.poll(async()=>{const r=await page.request.get('/api/dartbrain/training/status',{headers:{Authorization:'Bearer '+operatorKey}});return (await r.json()).images;}).toBeGreaterThan(0);
-    await page.getByRole('button',{name:'Bildsammlung aktiv',exact:true}).click();
-    await page.getByRole('button',{name:'Training öffnen',exact:true}).click();
-    const training=page.getByRole('dialog',{name:'Einstellungen',exact:true});
+    await openCollectionTab(page);
+    const training=page.getByRole('dialog',{name:'Kameras',exact:true});
     await training.getByRole('checkbox',{name:/Neue Sammlung ·/}).check();
     await training.getByRole('button',{name:'Datensatzstand sichern',exact:true}).click();
     const snapshot=page.getByRole('dialog',{name:'Datensatzversion sichern'});
@@ -104,8 +104,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
     expect(reloaded.annotatedTip).toEqual(updated.annotatedTip);
     expect(reloaded.predicted).toEqual(original.predicted);
     // Snapshot labels stay frozen when the collection is corrected or explicitly removed.
-    await page.getByRole('button',{name:'Bildsammlung aktiv',exact:true}).click();
-    await page.getByRole('button',{name:'Training öffnen',exact:true}).click();
+    await openCollectionTab(page);
     const gameSlots=await page.locator('[data-visit-slot]').allTextContents();
     await training.getByRole('button',{name:'Bilder prüfen',exact:true}).click();
     const gallery=page.getByRole('dialog',{name:'Bilder prüfen',exact:true});
@@ -152,7 +151,7 @@ test('collects two camera views for the same scored darts and captures a missed 
    await installFakeCamera(camera,{darts:fileURLToPath(new URL('../media/board-three-darts.jpg',import.meta.url)),empty:fileURLToPath(new URL('../media/board-empty.jpg',import.meta.url))});
    await camera.goto('/scorer?e2e=1');await showScene(camera,'empty');
    await page.getByRole('button',{name:/^Kameras/}).first().click();
-   await page.getByRole('button',{name:'Pair scoring device',exact:true}).click();
+   await page.getByRole('button',{name:'Gerät verbinden',exact:true}).click();
    await camera.getByPlaceholder('CODE').fill((await pairingCode(page).innerText()).trim());
    await camera.getByRole('button',{name:'Pair',exact:true}).click();
    await expect(camera.getByTestId('scorer-status')).toHaveText('Scoring for a player');
@@ -176,7 +175,7 @@ test('collects two camera views for the same scored darts and captures a missed 
   const scored=await page.locator('[data-visit-slot]').allTextContents();
   expect(scored).toHaveLength(3);
   const count=(await status()).images;
-  await page.getByRole('button',{name:'Bildsammlung aktiv',exact:true}).click();
+  await openCollectionTab(page);
   await page.getByRole('button',{name:'Übersehenen Wurf sichern',exact:true}).click();
   await expect.poll(async()=> (await status()).images).toBeGreaterThan(count);
   await page.keyboard.press('Escape');

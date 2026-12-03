@@ -1,3 +1,4 @@
+import {openCollectionTab} from './collectionHelpers';
 import { expect } from '@playwright/test';
 import { networkInterfaces } from 'node:os';
 import { test, operatorKey } from './dartbrain-fixtures';
@@ -13,9 +14,14 @@ test('plays one random checkout effect immediately, then shows this round and wa
     localStorage.setItem('dartbrain.play.advanceSeconds', '1');
     const state = window as unknown as { playedEffects: number };
     state.playedEffects=0;
-    new MutationObserver(records => {
-      for(const row of records)for(const node of row.addedNodes)if(node instanceof HTMLElement && node.matches('[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]'))state.playedEffects++;
-    }).observe(document, { childList: true, subtree: true });
+    const counted=new WeakSet<Element>();
+    const selector='[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]';
+    new MutationObserver(records=>{
+      for(const row of records)for(const node of row.addedNodes)if(node instanceof HTMLElement){
+        const effects=node.matches(selector)?[node]:[...node.querySelectorAll(selector)];
+        for(const effect of effects)if(!counted.has(effect)){counted.add(effect);state.playedEffects++;}
+      }
+    }).observe(document,{childList:true,subtree:true});
   });
   await page.route('**/api/dartbrain/giphy/*', route => {
     const id=new URL(route.request().url()).pathname.split('/').pop();
@@ -35,7 +41,7 @@ test('plays one random checkout effect immediately, then shows this round and wa
   await page.getByLabel('Starting Score').selectOption('501');
   await page.getByLabel('Gewinnsätze',{exact:true}).fill('2');
   await page.getByLabel('Leg-Format',{exact:true}).selectOption('2');
-  await page.getByRole('button',{name:'Start Match',exact:true}).click();
+  await page.getByRole('button',{name:/^(?:Spiel starten|Start Match)$/}).click();
   await page.waitForURL('**/match/**');
   const matchId=page.url().split('/match/')[1];
   const win=async()=>{
@@ -100,9 +106,10 @@ test('creates and resumes an own collection from a non-admin LAN playing display
     const adminCheck=await page.request.get('/api/dartbrain/logging',{headers:{Origin:url.origin}});
     expect(adminCheck.status()).toBe(401);
     await setupLocalMatch(page,['Ben'],501);
-    await page.getByRole('button',{name:/Bildsammlung/}).click();
-    const status=page.getByRole('dialog',{name:'Bildsammlung und Modelltraining',exact:true});
-    await expect(status.getByRole('alert')).toHaveCount(0,{timeout:10000});
+    await openCollectionTab(page);
+    const status=page.getByRole('dialog',{name:'Kameras',exact:true});
+    await expect(status.getByText('Einstellungen sind nur auf freigegebenen Geräten verfügbar.',{exact:true})).toHaveCount(0);
+    await expect(status.getByRole('heading',{name:'Sammelsessions',exact:true})).toBeVisible();
     await status.getByRole('button',{name:'Neue Session',exact:true}).click();
     const create=page.getByRole('dialog',{name:'Neue Sammelsession',exact:true});
     await create.getByLabel('Sessionname',{exact:true}).fill('iPad-Test');
@@ -110,14 +117,14 @@ test('creates and resumes an own collection from a non-admin LAN playing display
     await create.getByRole('button',{name:'Session erstellen',exact:true}).click();
     const request=await posted;expect(request.headers()['x-dartbrain-seat']).toMatch(/^[a-f0-9]{64}$/);
     await expect(create).toHaveCount(0);
-    await expect(status.getByText(/^iPad-Test ·/)).toBeVisible();
+    await expect(status.getByText(/^iPad-Test · Aufnahme /)).toBeVisible();
     await status.getByRole('button',{name:'Aufnahme pausieren',exact:true}).click();
     await expect(status.getByRole('button',{name:'Aufnahme fortsetzen',exact:true})).toBeVisible();
     await status.screenshot({path:info.outputPath('lan-collection-working.png')});
     await dartbrainServer.restart();
     await page.reload();
-    await page.getByRole('button',{name:/Bildsammlung/}).click();
-    await expect(page.getByRole('dialog',{name:'Bildsammlung und Modelltraining'}).getByText(/^iPad-Test ·/)).toBeVisible();
+    await openCollectionTab(page);
+    await expect(page.getByRole('dialog',{name:'Kameras',exact:true}).getByText(/^iPad-Test · Aufnahme /)).toBeVisible();
     expect((await page.request.get('/api/dartbrain/logging',{headers:{Origin:url.origin}})).status()).toBe(401);
   }finally{await context.close();}
 });
@@ -126,8 +133,13 @@ test('bust preempts the double effect immediately and is not replayed on Weiter'
   await page.addInitScript(()=>{
     localStorage.setItem('dartbrain.play.advance','off');
     const state=window as unknown as {playedEffects:number};state.playedEffects=0;
-    new MutationObserver(records=>{for(const row of records)for(const node of row.addedNodes)
-      if(node instanceof HTMLElement&&node.matches('[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]'))state.playedEffects++;
+    const counted=new WeakSet<Element>();
+    const selector='[data-testid="dart-effect-board"], [data-testid="dart-effect-overlay"]';
+    new MutationObserver(records=>{
+      for(const row of records)for(const node of row.addedNodes)if(node instanceof HTMLElement){
+        const effects=node.matches(selector)?[node]:[...node.querySelectorAll(selector)];
+        for(const effect of effects)if(!counted.has(effect)){counted.add(effect);state.playedEffects++;}
+      }
     }).observe(document,{childList:true,subtree:true});
   });
   await page.route('**/api/dartbrain/giphy/*',route=>{

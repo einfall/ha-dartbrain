@@ -1,0 +1,157 @@
+# DartBrain – Spielanleitung
+
+DartBrain 1.9 · Stand: Dezember 2026
+
+Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
+
+Die portable HTML-Fassung liegt unter [`src/client/public/spielanleitung/index.html`](../src/client/public/spielanleitung/index.html). Sie funktioniert mit ihren lokalen Bildern ohne externe Schriftarten oder Webdienste und lässt sich über den Browser drucken.
+
+- [1. Von Home ins Spiel](#start)
+- [2. Profile und Spieloptionen wählen](#vorbereiten)
+- [3. Board, Würfe und Vollbild](#spielen)
+- [4. Kameras verbinden und Livewerte lesen](#kameras)
+- [5. Zoom und Kalibrierung je Kamera](#kalibrieren)
+- [6. Bildsammlung und Datensätze](#sammlung)
+- [7. Einen Wurf prüfen, ändern oder löschen](#korrigieren)
+- [8. Checkout, Rundenübersicht und Ton](#runde)
+
+<a id="start"></a>
+
+## 1. Von Home ins Spiel
+
+Öffne DartBrain auf deiner Spielanzeige, zum Beispiel dem iPad. Unter **Spielen** bereitest du eine lokale Partie vor. **Spielerprofile** verwaltet Namen und Profilbilder; unter **Statistiken** findest du gespeicherte Ergebnisse.
+
+Eine unterbrochene Partie kannst du auf Home über **Spiel fortsetzen** öffnen. **Spiel beobachten** öffnet die Zuschaueransicht. Mit **Spiel beenden** brichst du eine laufende Partie nach Bestätigung für alle Mitspieler ab; sie zählt für niemanden als Sieg oder Niederlage.
+
+![Home mit Spielen, Spielerprofilen, Statistiken und Geräteverbindung.](../src/client/public/spielanleitung/bilder/01-home.jpg)
+
+*Home mit Spielen, Spielerprofilen, Statistiken und Geräteverbindung.*
+
+<a id="vorbereiten"></a>
+
+## 2. Profile und Spieloptionen wählen
+
+1. Tippe auf die gewünschten Profile. Erneutes Tippen entfernt eine Auswahl. Die Auswahlreihenfolge bestimmt die Startreihenfolge; längeres Drücken auf ein ausgewähltes Profil öffnet die Reihenfolge-Einstellung.
+2. Wähle die Spielart und ihre Optionen. Bei X01 legst du etwa 301 oder 501 sowie Double In und Double Out fest.
+3. Stelle Legs und Gewinnsätze ein. **Best of 5 Legs** bedeutet: drei gewonnene Legs entscheiden einen Satz. **3 Gewinnsätze** bedeutet: Zum Matchsieg werden drei Sätze benötigt.
+4. Tippe unten auf **Spiel starten**. Die Leiste bleibt beim Scrollen sichtbar; auch die letzte Spieloption lässt sich darüber vollständig ansehen.
+
+Änderungen an Spielart und Spieloptionen werden direkt im Browser dieses Geräts gespeichert. Beim nächsten Öffnen sind sie vorausgewählt, auch nach einem Browser-Neustart. Die Speicherung gehört zur verwendeten Adresse und zum Browserprofil: Home-Assistant-Ingress und Direktlink können getrennte Werte haben. Privates Surfen, gelöschte Websitedaten oder ein anderer Browser übernehmen diese Werte nicht.
+
+![Ausgewählte Beispielprofile, 501, Best of 5 Legs und 3 Gewinnsätze; Spiel starten bleibt unten erreichbar.](../src/client/public/spielanleitung/bilder/02-spiel-starten.jpg)
+
+*Ausgewählte Beispielprofile, 501, Best of 5 Legs und 3 Gewinnsätze; Spiel starten bleibt unten erreichbar.*
+
+<a id="spielen"></a>
+
+## 3. Board, Würfe und Vollbild
+
+Die Dartkarten zeigen deine aktuelle Aufnahme mit bis zu drei Würfen. Erfasste Treffer ändern die Restpunkte. Mit **Weiter** bestätigst du die Aufnahme; **Zurück** öffnet frühere Aufnahmen zum Prüfen. Trefferfotos erscheinen unter den Dartkarten, wenn passende Kamerabilder verfügbar sind.
+
+Im Board-Widget liegt **Ansicht** direkt links neben dem Kamera-Symbol. Wähle dort die **Grafik** oder eine verbundene Kamera. Der Name darunter zeigt, welche Ansicht aktiv ist. Die Zahl am Kamera-Symbol zählt die verbundenen Kameras. Ein Tippen auf das Symbol öffnet das Kameramenü.
+
+Unten links erklärt ein Symbol zusammen mit dem Text den Kamerastatus: **Scheibe nicht erkannt** verlangt eine Prüfung von Bild und Ausrichtung. **Scheibe nicht leer** bedeutet, dass die Erkennung auf das Entfernen der Darts wartet. Ist die Scheibe tatsächlich leer und die Sperre bleibt bestehen, kannst du unten rechts **Board ist leer** wählen und bestätigen. Das hebt die Kamerasperre für diese Aufnahme auf; Punkte bleiben unverändert.
+
+Das Vollbild-Symbol in der Kopfzeile schaltet die gesamte Spieloberfläche in den nativen Vollbildmodus, wenn der Browser ihn freigibt. Erneutes Tippen beendet ihn. Das Symbol bleibt auch auf Home erreichbar. Unterstützt der Browser auf deinem Gerät kein Element-Vollbild oder verweigert die Freigabe, füllt DartBrain das verfügbare Fenster; Adress- und Symbolleisten können dann sichtbar bleiben. Es wird kein separater Video-Player geöffnet.
+
+![Spieloberfläche mit grafischer Scheibe, Dartkarten und Restpunkten der Beispielspieler.](../src/client/public/spielanleitung/bilder/03-spiel.jpg)
+
+*Spieloberfläche mit grafischer Scheibe, Dartkarten und Restpunkten der Beispielspieler.*
+
+<a id="kameras"></a>
+
+## 4. Kameras verbinden und Livewerte lesen
+
+1. Öffne das Kamera-Symbol im Board-Widget. Für ein weiteres Handy wähle **Gerät verbinden**, öffne die angezeigte Kamera-Adresse auf dem Handy und gib den angezeigten Kopplungscode ein.
+2. Erlaube den Kamerazugriff auf dem Kameragerät. Gib dem Gerät einen eindeutigen Namen, etwa iPhone links. Für eine USB-Kamera am iPad wähle die entsprechende lokale Kamera im Dropdown.
+3. Wähle im Kameramenü den Geräte-Tab. Beim Öffnen ist das gerade im Board angezeigte Gerät ausgewählt. Im Tab stehen Kamera-Auswahl, Vorschau, Zoom und Kalibrierung zusammen. Auch eine externe Handy-Kamera lässt sich dort vom iPad aus einstellen.
+
+**Kamerabilder im Spiel teilen** steht einmal oberhalb der Tabs und gilt für alle gekoppelten Geräte. Die Freigabe lässt sich ausschalten. Sie steuert Trefferfotos und freigegebenes Livebild für andere Spielteilnehmer. Deine private Kameravorschau, Zoom und Kalibrierung bleiben ohne diese Freigabe nutzbar. Trainingsaufnahmen benötigen dagegen die Medienfreigabe der Kamera.
+
+Die Übertragungsanzeige am Kameragerät und im ausgewählten Tab der Spielanzeige verwendet dieselben Messwerte des Kamerageräts. Die Werte werden laufend über ein Drei-Sekunden-Fenster aktualisiert. Eine kurzzeitige Verzögerung zwischen den Anzeigen ist bei der Übertragung möglich.
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| Live · Auflösung · FPS · MB/s | Aktuell gesendete Livebilder. FPS zählt tatsächlich übertragene Bilder pro Sekunde, nicht die angefragte Kamera-Bildrate. |
+| Verbunden · kein Livestream | Das Gerät ist verbunden, sendet im Messfenster aber keine Bilder. |
+| Nur Trefferfotos · MB/s | Es wurden ausschließlich Trefferfotos übertragen; eine FPS-Angabe entfällt. |
+| Kalibrierungsbild · MB/s | Übertragung eines Vorschaubilds zur Kalibrierung. |
+| Übertragungswerte nicht aktuell | Es ist kein frischer Messwert eingetroffen. |
+
+MB/s sind dezimale Megabyte pro Sekunde der gesendeten Bild-Nutzdaten einschließlich DartBrain-Datenrahmen. IP-, TCP- und TLS-Overhead wird nicht mitgezählt. Bei mehreren Empfängern zählen gesendete Bytes je Empfänger; die Video-FPS zählen dasselbe Bild nur einmal. Die Anzeige ersetzt deshalb keine Messung der gesamten Netzwerkauslastung.
+
+![Kameramenü mit einem Tab je Gerät und Übertragungswerten der ausgewählten iPhone-Kamera.](../src/client/public/spielanleitung/bilder/04-kameramenue.jpg)
+
+*Kameramenü mit einem Tab je Gerät und Übertragungswerten der ausgewählten iPhone-Kamera.*
+
+<a id="kalibrieren"></a>
+
+## 5. Zoom und Kalibrierung je Kamera
+
+1. Wähle zuerst den richtigen Geräte-Tab und die gewünschte Kamera. Prüfe, ob die gesamte Scheibe gut ausgeleuchtet und unverdeckt im Bild liegt.
+2. Stelle **Kamera-Zoom** so ein, dass die Scheibe ausreichend groß bleibt, ohne den relevanten Rand abzuschneiden.
+3. Wähle **Kalibrierung starten**. Lege die grünen Linien im Vorschaubild auf die Drähte der Scheibe und passe bei Bedarf die Linsenkorrektur an. Ein erneuertes Kalibrierungsbild hilft, wenn sich die Szene geändert hat.
+4. Wähle **Kalibrierung übernehmen** oder verwirf den Entwurf mit **Kalibrierung abbrechen**.
+
+Während der Kalibrierung wertet die ausgewählte Kamera keine Würfe aus. Die Einstellungen werden für diese Kamera gespeichert. Eine andere Kamera behält ihre eigene Auswahl, ihren Zoom und ihre Kalibrierung. Eine Kalibrierung ist kein Beweis, dass eine leere Scheibe erkannt wurde: Entferne vor dem Weiterspielen alle Darts und prüfe den Status im Board.
+
+![Kalibrierung der externen iPhone-Kamera direkt in der Vorschau auf der Spielanzeige.](../src/client/public/spielanleitung/bilder/05-kalibrieren.jpg)
+
+*Kalibrierung der externen iPhone-Kamera direkt in der Vorschau auf der Spielanzeige.*
+
+<a id="sammlung"></a>
+
+## 6. Bildsammlung und Datensätze
+
+Öffne im Kameramenü den Tab **Bildsammlung & Modelltraining**. Alle bisherigen Funktionen für Sessions, Bildprüfung, Exporte, Datensatzstände und den 100-Wurf-Praxistest liegen dort.
+
+1. Wähle **Neue Session**, vergib einen Namen und stelle ein Bildziel oder **Ohne Limit** ein. Eine Session kann mehrere Partien umfassen.
+2. Mit **Aufnahme pausieren** und **Aufnahme fortsetzen** steuerst du die Sammlung. Gezählt werden neue Nachherbilder je Kamera; Vorherbilder und wiederholte Uploads zählen nicht zum Ziel.
+3. Unter **Bilder prüfen** kontrollierst du Bilder und Beschriftungen. Bei Bedarf kannst du einen übersehenen Wurf oder eine wirklich leere Scheibe zusätzlich sichern.
+4. Exportiere die Session als ZIP oder sichere aus ausgewählten Sessions eine feste Datensatzversion. Gesicherte Datensätze behalten ihren eigenen Bild- und Beschriftungsstand.
+
+Die App sammelt und prüft Trainingsmaterial. Ein tatsächlicher Modelltrainingsauftrag ist noch nicht angebunden. Ein gespeicherter Datensatz startet kein Training und ersetzt kein Originalmodell. Originalbilder bleiben lokal archiviert, bis du sie gezielt entfernst; bei Speichermangel pausiert die Aufnahme mit einem Hinweis.
+
+![Eigener Tab Bildsammlung & Modelltraining mit einer benannten Beispielsession.](../src/client/public/spielanleitung/bilder/06-bildsammlung.jpg)
+
+*Eigener Tab Bildsammlung & Modelltraining mit einer benannten Beispielsession.*
+
+<a id="korrigieren"></a>
+
+## 7. Einen Wurf prüfen, ändern oder löschen
+
+Tippe auf **Dart 1**, **Dart 2** oder **Dart 3**, um genau diesen Wurf zu prüfen. Je nach vorhandenem Kamerabild kannst du den Treffer im Bild anpassen oder über **Punkte eingeben** das Feld auswählen.
+
+**Miss** ist ein tatsächlich geworfener Dart ohne Punkte. **Wurf löschen** entfernt dagegen einen fälschlich erfassten Wurf; spätere Würfe derselben Aufnahme rücken nach und der Spielstand wird neu berechnet. Die Löschoption gibt es auch bei der Punkteauswahl früherer Aufnahmen nach **Zurück**.
+
+Gespeicherte Wurfbilder stehen bei der Prüfung früherer Aufnahmen wieder zur Verfügung, soweit Bilder erfasst und weiterhin vorhanden sind. Beim Löschen eines Wurfs bleiben archivierte Originalbilder erhalten; die Beschriftung des gelöschten Darts wird aus der weiteren Verwendung ausgeschlossen.
+
+![Punkteauswahl mit Miss und Wurf löschen für einen ausgewählten Dart.](../src/client/public/spielanleitung/bilder/07-wurf-korrigieren.jpg)
+
+*Punkteauswahl mit Miss und Wurf löschen für einen ausgewählten Dart.*
+
+<a id="runde"></a>
+
+## 8. Checkout, Rundenübersicht und Ton
+
+Ein Checkout löst seine Trefferregel sofort aus. **Checkout** und **Bust** haben Vorrang vor Regeln für Double, Triple oder andere Treffer. Sind für einen Effekt mehrere GIFs hinterlegt, wird eines zufällig ausgewählt. Bei längerem Ton bleibt das letzte GIF-Bild bis zum Tonende sichtbar.
+
+Nach den Checkout-Effekten erscheint die Rundenübersicht mit **🏆 Ben ist der Gewinner!** beziehungsweise dem Namen des Rundensiegers. Wähle die Spieler-Tabs mit Profilbild, Namen und Restpunkten, um die jeweilige Runden-Heatmap und die getroffenen Felder anzusehen. Die Heatmap zeigt Kameratreffer und im Trefferbild bestätigte Positionen; reine Punkteingaben haben keine gemessene Position. Die zusätzliche Trefferverteilungs-Grafik erscheint hier nicht.
+
+Die Aktionen unten bleiben beim Scrollen sichtbar. **Weiter** bestätigt den Übergang in die nächste Runde. Am natürlichen Matchende heißt die Abschlussaktion **Spiel abschließen**. **Spiel beenden** bricht die Partie ab. Über **Treffer prüfen / korrigieren** kommst du vor der Bestätigung zurück zu den Würfen.
+
+Treffer und Effekte geben Ton automatisch mit der Lautstärke des Geräts wieder. Es gibt keinen separaten App-Stummschalter. Prüfe bei fehlendem Ton die Gerätelautstärke, Stummschaltung, den ausgewählten Audioausgang und die Browserfreigabe. Ein Browser kann die erste Tonwiedergabe bis zu einer Interaktion mit der Spieloberfläche blockieren.
+
+![Rundensieg mit Gewinner, wählbaren Spieler-Tabs, Heatmap und dauerhaft sichtbaren Aktionen.](../src/client/public/spielanleitung/bilder/08-rundenuebersicht.jpg)
+
+*Rundensieg mit Gewinner, wählbaren Spieler-Tabs, Heatmap und dauerhaft sichtbaren Aktionen.*
+
+## Bilder reproduzieren
+
+Die Bilder entstehen ausschließlich in einer temporären lokalen Testinstanz mit Beispielprofilen und den Fotos unter `tests/media`. Der opt-in Test `tests/e2e/spielanleitung-capture.spec.ts` greift weder auf laufende Spiele noch auf Haushaltskameras zu. Mit dem installierten Playwright-Chromium regeneriert dieser Aufruf die acht Bilder:
+
+```sh
+DARTBRAIN_CAPTURE_GUIDE=1 npx playwright test -c playwright.guide.config.ts
+```
+
+Bei einem systemseitigen Chromium kann zusätzlich `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` gesetzt werden. Der Test bleibt bei normalen Testläufen übersprungen.

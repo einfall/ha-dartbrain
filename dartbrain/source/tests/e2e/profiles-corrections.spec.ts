@@ -90,7 +90,7 @@ test('plays with a selected profile, then opens its picture and career on anothe
   const doubleOut = page.getByRole('checkbox', { name: 'Double Out' });
   await doubleOut.click();
   await expect(doubleOut).toBeChecked();
-  await page.getByRole('button', { name: 'Start Match', exact: true }).click();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator('[data-player="Bob"]')).toBeVisible();
   await winLegAt501(page);

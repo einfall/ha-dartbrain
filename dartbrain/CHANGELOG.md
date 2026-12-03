@@ -1,3 +1,12 @@
+## 1.9.0
+
+- „Bildsammlung & Modelltraining“ als eigener Tab im Kameramenü neben den Geräte-Tabs. Alle bisherigen Sammlungs-, Bildprüfungs-, Export- und Datensatzfunktionen bleiben erreichbar; in der Spielkopfzeile entfallen Sammlungs- und Leave-Symbol.
+- Nativer Vollbildmodus für die gesamte Spieloberfläche über die verfügbare Standard- oder WebKit-API, mit demselben Symbol zum Verlassen. Bei fehlender Unterstützung bleibt eine gekennzeichnete bildschirmfüllende Ansicht; Browserleisten kann die App dann nicht ausblenden.
+- Feste, auch auf dem Handy und bei App-Zoom erreichbare Startleiste für lokale Spiele. Die letzte Einstellung lässt sich vollständig über die Leiste scrollen.
+- Spielart, Modusoptionen, Legs und Sets werden sofort im Browser gespeichert und für das nächste neue lokale Spiel vorausgewählt. Online-Räume und explizite Rückspiele behalten ihre eigenen Vorgaben.
+- Gemeinsame, am Kameragerät gemessene Übertragungswerte auf Handy und iPad: tatsächliche gesendete Bildrate, Auflösung und Bild-Nutzdatenrate über ein Drei-Sekunden-Fenster. Trefferfotos, eingefrorene Kalibrierung, fehlende und veraltete Übertragungen erhalten eigene Anzeigen.
+- Neue bebilderte Spielanleitung mit Geräte-Einrichtung, Kalibrierung, Spielkorrektur, Rundenübersicht, Bildsammlung, Vollbildgrenzen und PDF-Ausgabe.
+
 ## 1.8.0
 
 - Board-Kopf mit „Ansicht“ links neben dem ganz rechten Kamera-Symbol. Der aktive Kameraname steht rechtsbündig in einer zweiten Zeile; ohne Liveansicht „Grafische Scheibe“.

@@ -1,4 +1,5 @@
 import type { Point2D } from './vision/types';
+import { validCameraTransmission, type CameraTransmissionSample } from './cameraTransmission';
 
 export interface CameraSettingsPatch {
   digitalZoom?: number;
@@ -31,6 +32,8 @@ export interface CameraCalibrationState {
 }
 export const MAX_CAMERA_STATE_BYTES = 14_000;
 export interface CameraControlSnapshot {
+  /** Private, camera-measured payload rates. Never added to the public scorer roster. */
+  transmission?: CameraTransmissionSample;
   /** Bounded private JPEG fallback, independent of WebRTC and VideoEncoder. */
   previewFrame?: { image: string; capturedAt: number };
   previewError?: string;
@@ -75,6 +78,7 @@ export function validCameraControlSnapshot(value:unknown):value is CameraControl
  const string=(v:unknown,n=256)=>typeof v==='string'&&v.length<=n;
  if(!string(s.cameraLabel)||!string(s.cameraDeviceId)||typeof s.cameraActive!=='boolean'||!(s.cameraResolution===null||string(s.cameraResolution,64))||
   !Array.isArray(s.cameras)||s.cameras.length>32||!s.cameras.every(c=>c&&string(c.deviceId)&&string(c.label)))return false;
+ if(s.transmission!==undefined&&!validCameraTransmission(s.transmission))return false;
  if(s.previewError!==undefined&&!string(s.previewError,250))return false;
  const preview=s.previewFrame;
  if(preview!==undefined&&(!preview||!finiteRange(preview.capturedAt,1,Number.MAX_SAFE_INTEGER)||!string(preview.image,10000)||!(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(preview.image)||/^\/api\/dartbrain\/camera-preview\/[a-f0-9-]{36}$/.test(preview.image))))return false;

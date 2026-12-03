@@ -23,7 +23,7 @@ test('keeps remaining points visible with an avatar and checkout hint when playi
   await page.getByLabel('Starting Score').selectOption('301');
   await page.getByLabel('Gewinnsätze', { exact: true }).fill('3');
   await page.getByLabel('Leg-Format', { exact: true }).selectOption('3');
-  await page.getByRole('button', { name: 'Start Match', exact: true }).click();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   for (let n = 0; n < 3; n++) await clickT20(page);
   await submitVisit(page);

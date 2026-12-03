@@ -7,6 +7,7 @@ import { clampAudience, createVideoFeedId, directorTiming, isVideoFeedId } from 
 import type { MediaSourceStateMessage } from '../../shared/protocol';
 import { virtualCamera } from '../lib/appConfig';
 import type { Mesh, MeshLink } from '../media/mesh';
+import type { CameraTransmission } from '../media/cameraTransmission';
 import {
   canPublish,
   createVideoFeedClock,
@@ -16,6 +17,7 @@ import {
 } from '../media/videoPublisher';
 
 interface Options {
+  transmission?: CameraTransmission;
   meshRef: React.MutableRefObject<Mesh | null>;
   /** Reactive roster/link state; the mesh itself deliberately keeps one identity. */
   links: MeshLink[];
@@ -78,7 +80,7 @@ export function shouldRunVideoPublisher(
   return false;
 }
 
-export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, profile, cameraActive, onPreviewChange }: Options): VideoResponder {
+export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, profile, cameraActive, onPreviewChange, transmission }: Options): VideoResponder {
   const previewCallback=useRef(onPreviewChange);previewCallback.current=onPreviewChange;
   const [wanted, setWanted] = useState(false);
   const wantedRef = useRef(false);
@@ -167,6 +169,7 @@ export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, 
 
     publisher.current = createVideoPublisher({
       mesh: mesh!,
+      transmission,
       profile: profileRef.current!,
       feedId: id!,
       source: {
@@ -178,7 +181,7 @@ export function useVideoResponder({ meshRef, links, sourceRef, directRef, tier, 
       clock: feedClock.current,
     });
     setPublishing(true);
-  }, [eligible, meshRef, sourceRef, stopPublisher]);
+  }, [eligible, meshRef, sourceRef, stopPublisher, transmission]);
 
   /** End the UUID once for every peer that was actually offered it, then forget every choice. */
   const endOffer = useCallback(() => {

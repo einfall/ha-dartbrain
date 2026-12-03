@@ -1,10 +1,11 @@
+import type { CameraTransmission } from '../media/cameraTransmission';
 import { getCenterSquareCrop } from './frame';
 import type { CaptureGeometry } from '../../shared/collection';
 import type { BoardTip,Point2D } from '../../shared/vision/types';
 import { trainingImageToBoard } from '../../shared/trainingFrame';
 import { scoreFromBoardCoords } from '../../shared/scoring';
 
-interface FrozenInput {canvas:HTMLCanvasElement;generation:number;capturedAt:number}
+interface FrozenInput {canvas:HTMLCanvasElement;generation:number;capturedAt:number;transmissionEpoch?:number}
 type Geometry=Omit<CaptureGeometry,'frameId'|'capturedAt'|'predictions'|'tip'>;
 interface RetainedFrame extends FrozenInput {
   id:string;metadata:Geometry;tips:Point2D[];projections:BoardTip[];png?:Promise<Blob|null>;
@@ -15,6 +16,7 @@ const TTL=45_000;
 
 /** A bounded cache of exact, unmarked model inputs. No compression runs on the scoring path. */
 export class TrainingFrames {
+  constructor(private readonly transmission?:CameraTransmission){}
   private context:string|null=null;
   private generation=0;
   private frames=new Map<string,Observation>();
@@ -37,7 +39,7 @@ export class TrainingFrames {
       const context=canvas.getContext('2d');if(!context)return null;
       const {cropX,cropY,cropSize}=getCenterSquareCrop(video,zoom);
       context.drawImage(video,cropX,cropY,cropSize,cropSize,0,0,size,size);
-      return {canvas,generation:this.generation,capturedAt:Date.now()};
+      return {canvas,generation:this.generation,capturedAt:Date.now(),transmissionEpoch:this.transmission?.getEpoch()};
     }catch{return null;}
   }
   remember(input:FrozenInput,metadata:Geometry,tips:Point2D[],projections?:BoardTip[]):string|undefined {
@@ -100,7 +102,8 @@ export class TrainingFrames {
       if(response.status!==429||attempt>=5||controller.signal.aborted)break;
       await new Promise(resolve=>setTimeout(resolve,500+attempt*200));
       }
-      if(!response.ok)await this.unavailable(token);
+      if(response.ok)this.transmission?.record('stills',png.size,frame.canvas.width,frame.canvas.height,frame.transmissionEpoch);
+      else await this.unavailable(token);
     }catch{await this.unavailable(token);}
   }
   async upload(frameId:string,tipIndex:number,token:string,beforeToken?:string):Promise<void> {

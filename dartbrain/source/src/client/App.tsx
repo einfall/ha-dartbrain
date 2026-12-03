@@ -3,11 +3,13 @@ import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import {useCameraControl} from './hooks/useCameraControl';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
 import {CameraControls} from './components/RemoteCameraPanel';
-import {CamerasMenu} from './components/CamerasMenu';
+import {CamerasMenu, COLLECTION_CAMERA_TAB} from './components/CamerasMenu';
+import {CollectionTrainingPanel} from './components/dartbrain/CollectionTrainingPanel';
+import {CollectionModal as Modal} from './components/dartbrain/CollectionModal';
 import type {CameraControlStateMessage} from '../shared/cameraControl';
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
-import { AppShell, Button, Center, Group, Loader, Modal, Overlay, Stack, Text } from '@mantine/core';
+import { AppShell, Button, Center, Group, Loader, Overlay, Stack, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useMatch } from './hooks/useMatch';
 import { handleEffectMessage, HitEffects } from './effects/HitEffects';
@@ -165,7 +167,7 @@ export function App() {
     disabled: !ipadEnabled && !connected,
   } : undefined;
   const selectedCameraId=selectedCameraKey==='local'?integrated.identity?.deviceId??null:selectedCameraKey;
-  const settingsCameraId=settingsCameraKey==='local'?integrated.identity?.deviceId??null:settingsCameraKey;
+  const settingsCameraId=settingsCameraKey===COLLECTION_CAMERA_TAB?null:settingsCameraKey==='local'?integrated.identity?.deviceId??null:settingsCameraKey;
   const leaveWithCamera = () => { stopIpadCamera(); leaveMatch(); };
 
   const [wantsMedia, setWantsMedia] = useState(() => loadMediaEnabled());
@@ -423,7 +425,7 @@ export function App() {
   const cameraMenuTabs=[...(cameraAllowed||ipadEnabled?[{id:'local',label:'iPad'}]:[]),...devices.devices.filter(device=>device.deviceId!==integrated.identity?.deviceId).map(device=>({id:device.deviceId,label:device.label}))];
   const cameraMenuTabIds=cameraMenuTabs.map(tab=>tab.id).join(',');
   useEffect(()=>{
-    if(deviceSettingsOpen&&cameraMenuTabs.length&&!cameraMenuTabs.some(tab=>tab.id===settingsCameraKey))setSettingsCameraKey(cameraMenuTabs[0].id);
+    if(deviceSettingsOpen&&settingsCameraKey!==COLLECTION_CAMERA_TAB&&cameraMenuTabs.length&&!cameraMenuTabs.some(tab=>tab.id===settingsCameraKey))setSettingsCameraKey(cameraMenuTabs[0].id);
   },[deviceSettingsOpen,settingsCameraKey,cameraMenuTabIds]);
   const connectedCameraCount=activeCameras.length+(ipadEnabled&&boardCameraState.stream?.getVideoTracks().some(track=>track.readyState==='live')&&!activeCameras.some(camera=>camera.deviceId===integrated.identity?.deviceId)?1:0);
   const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} cameraCount={connectedCameraCount} onSelect={selectCamera} onManage={openCameras}/>:undefined;
@@ -439,7 +441,7 @@ export function App() {
     onSetCamera={devices.setCamera} onPowerOff={devices.powerOff} />;
 
   return (
-    <AppShell header={{ height: visibleMatch && view && narrowHeader ? 74 : 52 }} padding={0} className="app-main">
+    <Modal.Stack><AppShell header={{ height: visibleMatch && view && narrowHeader ? 74 : 52 }} padding={0} className="app-main">
       <TopBar
         home={pathname === '/'}
         onHome={goHome}
@@ -598,6 +600,7 @@ export function App() {
       {deviceSettingsOpen && <CamerasMenu
         tabs={cameraMenuTabs}
         selected={settingsCameraKey} onSelect={selectSettingsCamera} onClose={closeCameras}
+        collection={<CollectionTrainingPanel devices={devices.devices}/>}
         media={media.config?.enabled ? wantsMedia : null} onMediaChange={next=>setWantsMedia(saveMediaEnabled(next))}
         connected={connected} pairing={devices.pairing} onPair={devices.startPairing}
         management={settingsDevice&&settingsCameraKey!=='local'?<DeviceBox key={settingsDevice.deviceId} device={settingsDevice}
@@ -619,7 +622,7 @@ export function App() {
           aria-label={'Kamera trennen: '+settingsLabel} onClick={()=>setDisconnectCamera({deviceId:settingsCameraKey==='local'?null:settingsCameraKey,label:settingsLabel})}>
           Kamera trennen: {settingsLabel}</Button>}
       </CamerasMenu>}
-      {disconnectCamera && <Modal opened centered title="Kamera trennen?" size="sm" zIndex={450}
+      {disconnectCamera && <Modal stackId="camera-disconnect" opened centered title="Kamera trennen?" size="sm" zIndex={450}
         closeButtonProps={{ 'aria-label': 'Schließen' }} onClose={() => setDisconnectCamera(null)}>
         <Stack>
           <Text size="sm">{disconnectCamera.label}. Die Partie läuft weiter.</Text>
@@ -668,6 +671,6 @@ export function App() {
           onDecline={feed.decline}
         />
       )}
-    </AppShell>
+    </AppShell></Modal.Stack>
   );
 }

@@ -1,3 +1,4 @@
+import { CameraTransmissionReadout } from '../../components/CameraTransmissionReadout';
 import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
 import {useRemoteCameraRuntime} from '../../hooks/useRemoteCameraRuntime';
 import { Alert, Box, Button, Divider, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
@@ -355,6 +356,7 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
       </Box>
       <Stack gap={5} style={{ flex: '1 1 175px', minWidth: 0 }}>
         <Text size="sm" fw={650} role="status">{status}</Text>
+        <CameraTransmissionReadout source={remoteCamera?.transmission} />
         {!compactPreview && <>
           {vision.cameras.length > 0 && <NativeSelect label="Kamera auswählen" value={selectedId}
             disabled={busy || testing || link.status !== 'active'} onChange={event => {

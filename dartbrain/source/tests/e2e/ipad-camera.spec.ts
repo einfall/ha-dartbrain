@@ -34,7 +34,7 @@ test('briefly draws the confirmed rings over the live board and only after a val
   await page.goto('/');
   await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
-  await page.getByRole('button', { name: 'Start Match', exact: true }).tap();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).tap();
   await page.waitForURL('**/match/**');
 
   await page.getByRole('button', { name: 'Kameraeinstellungen öffnen' }).tap();
@@ -103,7 +103,7 @@ test('selects a USB camera, plays and corrects a camera dart on the same tablet,
   await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
   await page.getByLabel('Starting Score').selectOption('301');
-  await page.getByRole('button', { name: 'Start Match', exact: true }).tap();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).tap();
   await page.waitForURL('**/match/**');
   await expect(page.getByTestId('visit-total')).toHaveText('0');
   expect(await preview.evaluate((v: HTMLVideoElement, track) =>
@@ -193,7 +193,7 @@ test('restores the local match and camera, then checks and calibrates the select
   await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
   await page.getByLabel('Starting Score').selectOption('501');
-  await page.getByRole('button', { name: 'Start Match', exact: true }).tap();
+  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).tap();
   await page.waitForURL('**/match/**');
   const url = page.url();
   const preview = page.getByTestId('ipad-camera-preview');

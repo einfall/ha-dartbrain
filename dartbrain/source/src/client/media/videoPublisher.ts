@@ -19,6 +19,7 @@ import type { MediaRole, VideoFeedId, VideoProfile } from '../../shared/media';
 import { VIDEO, maxBufferedBytes } from '../../shared/media';
 import { sameBoardGeometry, type BoardGeometry } from '../../shared/vision/feedGeometry';
 import type { Mesh } from './mesh';
+import type { CameraTransmission } from './cameraTransmission';
 import { createVideoPacker } from './frames';
 
 /** One frame and the resting framing to apply when it is displayed. */
@@ -135,6 +136,7 @@ export function createVideoFeedClock(nowMs = performance.now()): VideoFeedClock 
 }
 
 export interface PublisherOptions {
+  transmission?: CameraTransmission;
   mesh: Mesh;
   profile: VideoProfile;
   source: VideoFrameSource;
@@ -157,7 +159,7 @@ export function canPublish(): boolean {
   return typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
 }
 
-export function createVideoPublisher({ mesh, profile, source, feedId, audience, accepted, clock }: PublisherOptions): VideoPublisher {
+export function createVideoPublisher({ mesh, profile, source, feedId, audience, accepted, clock, transmission }: PublisherOptions): VideoPublisher {
   const frameDurationUs = 1e6 / profile.frameRate;
   const minFrameGapMs = 1000 / profile.frameRate;
   /** A quarter-second of *this* profile, not of the one it was tuned against. */
@@ -166,7 +168,7 @@ export function createVideoPublisher({ mesh, profile, source, feedId, audience, 
   let encoder: VideoEncoder | null = null;
   let stopped = false;
   let stats: PublisherStats = { frames: 0, keyframes: 0, bytes: 0, dropped: 0, missed: 0, oversize: 0, described: 0, pacingSkipped: 0, encoderBusy: 0, sendFailures: 0, awaitingKeyframe: 0, submitted: 0, encoded: 0, pacingClock: 'waiting' };
-  const geometries = createFrameGeometryQueue<{ geometry: BoardGeometry | null; generation: number }>();
+  const geometries = createFrameGeometryQueue<{ geometry: BoardGeometry | null; generation: number; transmissionEpoch?: number }>();
   const pack = createVideoPacker(feedId);
   const knownViewers = new Set<string>();
   const recovery = new Map<string, number>();
@@ -298,6 +300,7 @@ export function createVideoPublisher({ mesh, profile, source, feedId, audience, 
     if (key && sent > 0) lastKeyframeAt = performance.now();
 
     if (sent === 0) return;
+    if(metadata?.transmissionEpoch!==undefined)transmission?.record('video',packet.byteLength*sent,profile.width,profile.height,metadata.transmissionEpoch);
     // Recorded only now, so a description nobody received is not treated as delivered. It is still
     // per-feed rather than per-link: a link that was skipped for backpressure while others were
     // served waits for the next keyframe, which is the repair path every other loss here has.
@@ -414,7 +417,7 @@ export function createVideoPublisher({ mesh, profile, source, feedId, audience, 
       stats = { ...stats, submitted: stats.submitted + 1 };
       // Recorded only once the encoder has taken the frame. A throw above produces no chunk, and an
       // entry with nothing to pair it to would offset every frame after it by one.
-      geometries.push({ geometry: grabbed.restingGeometry, generation: coveredGeneration });
+      geometries.push({ geometry: grabbed.restingGeometry, generation: coveredGeneration, transmissionEpoch: transmission?.getEpoch() });
       // Only that it was asked for. Whether it counts as one is `publish`'s to say.
       if (dueKeyframe) keyframeTriedAt = now;
     } catch (e) {

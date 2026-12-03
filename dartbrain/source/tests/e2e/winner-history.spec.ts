@@ -61,7 +61,7 @@ test('previous-visit navigation retains camera photos without a training session
   await page.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
   await page.getByLabel('Kamera auswählen', { exact: true }).selectOption({ label: 'USB History' });
   await expect(page.getByTestId('ipad-camera-preview')).toBeVisible();
-  await page.getByRole('button', { name: 'Spielen', exact: true }).click(); await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click(); await page.getByRole('button', { name: 'Start Match', exact: true }).click(); await page.waitForURL('**/match/**');
+  await page.getByRole('button', { name: 'Spielen', exact: true }).click(); await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click(); await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click(); await page.waitForURL('**/match/**');
   await showScene(page, 'darts');
   const images = page.locator('[data-testid="dart-evidence"] img');
   await expect(images).toHaveCount(3, { timeout: 30000 });

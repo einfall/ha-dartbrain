@@ -148,12 +148,9 @@ body {
 .top-bar__actions { justify-self: end; }
 .top-bar__connection-button:hover .top-bar__connection-label { text-decoration: underline; }
 .top-bar__spectator { flex: 0 0 auto; }
-.top-bar__exit svg { display: none; width: 1.125rem; height: 1.125rem; }
 
 @media (max-width: 52rem) {
-  .top-bar__exit { width: 34px; padding-inline: 0; }
-  .top-bar__exit .mantine-Button-label > span { display: none; }
-  .top-bar__exit svg { display: block; }
+  .top-bar__exit { padding-inline: .5rem; }
 }
 
 @media (max-width: 45rem) {
@@ -162,6 +159,7 @@ body {
   .top-bar__actions { gap: .25rem; }
   .top-bar__brand { font-size: clamp(.85rem, 3.2vw, 1rem); }
   .top-bar__actions > button { width: 30px; min-width: 30px; height: 32px; min-height: 32px; padding-inline: 0; }
+  .top-bar__actions > .top-bar__exit { width: auto; padding-inline: .5rem; font-size: .75rem; }
   .top-bar__connection-button > span { justify-content: center; }
   .top-bar__spectator { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

@@ -1,12 +1,10 @@
+import {openCollectionTab} from './collectionHelpers';
 import {expect,type Page} from '@playwright/test';
 import {operatorKey,test} from './dartbrain-fixtures';
 import {setupLocalMatch} from './appHelpers';
 
-async function training(page:Page){
- await page.getByRole('button',{name:'Settings',exact:true}).click();
- const settings=page.getByRole('dialog',{name:'Einstellungen',exact:true});
- await settings.getByRole('tab',{name:'Training',exact:true}).click();return settings;
-}
+async function training(page:Page){return openCollectionTab(page);}
+
 async function create(page:Page,name:string){
  await page.getByRole('button',{name:'Neue Session',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Neue Sammelsession'});
@@ -20,15 +18,21 @@ test('session controls persist pause and targets, share the header state and del
  await page.setExtraHTTPHeaders({Authorization:'Bearer '+operatorKey});
  await setupLocalMatch(page,['Ben'],301);
  let settings=await training(page);
+ await settings.getByRole('button',{name:'Neue Session',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Neue Sammelsession',exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog',{name:'Neue Sammelsession',exact:true})).toHaveCount(0);
+ await expect(settings).toBeVisible();
+ await expect(settings.getByRole('tab',{name:'Bildsammlung & Modelltraining',exact:true})).toHaveAttribute('aria-selected','true');
  await create(page,'Meine Scheibe – Winter');
  await expect(settings.getByRole('switch',{name:'Trainingsbilder lokal speichern'})).toBeChecked();
  const first=(await status(page)).activeSessionId;
  await settings.getByRole('button',{name:'Aufnahme pausieren',exact:true}).click();
  await expect(settings.getByRole('switch',{name:'Trainingsbilder lokal speichern'})).not.toBeChecked();
  await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'Bildsammlung pausiert',exact:true}).click();
- const state=page.getByRole('dialog',{name:'Bildsammlung und Modelltraining'});
- await expect(state.getByText('Meine Scheibe – Winter · Aufnahme pausiert')).toBeVisible();
+ await openCollectionTab(page);
+ const state=page.getByRole('dialog',{name:'Kameras',exact:true});
+ await expect(state.getByText('Meine Scheibe – Winter · Aufnahme pausiert',{exact:true})).toBeVisible();
  await state.getByRole('button',{name:'Aufnahme fortsetzen',exact:true}).click();
  const resume=page.getByRole('dialog',{name:'Aufnahme fortsetzen',exact:true});
  await resume.getByLabel('Bildziel',{exact:true}).click();
@@ -39,7 +43,7 @@ test('session controls persist pause and targets, share the header state and del
  await state.getByRole('button',{name:'Aufnahme pausieren',exact:true}).click();
  await page.keyboard.press('Escape');
  await dartbrainServer.restart();await page.reload();
- await expect(page.getByRole('button',{name:'Bildsammlung pausiert',exact:true})).toBeVisible();
+ await expect(page.locator('.top-bar').getByRole('button',{name:/Bildsammlung/})).toHaveCount(0);
  expect((await status(page)).sessions[0]).toMatchObject({id:first,state:'paused',goal:{remaining:50}});
  settings=await training(page);await create(page,'Zweite Sammlung');
  expect((await status(page)).sessions).toHaveLength(2);

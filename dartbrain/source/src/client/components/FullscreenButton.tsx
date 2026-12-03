@@ -1,23 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon } from '@mantine/core';
+import { nativeFullscreen } from '../lib/fullscreen';
 
-/** iPad browsers can hand element fullscreen to the native video player. Keep the game inline there. */
-export function prefersInlineFullscreen(device: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>): boolean {
-  return /iPad|iPhone|iPod/.test(device.userAgent) || device.platform === 'MacIntel' && device.maxTouchPoints > 1;
-}
+const FALLBACK_DESCRIPTION = 'Bildschirmfüllende Spielansicht · Natives Vollbild ist hier nicht verfügbar. Browserleisten können sichtbar bleiben.';
 
 export function FullscreenButton() {
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
-  const [native] = useState(() => !prefersInlineFullscreen(navigator) && typeof document.documentElement.requestFullscreen === 'function');
+  const mounted = useRef(false);
+  const pendingEnter = useRef(false);
+  const operation = useRef(0);
+  const native = nativeFullscreen(document);
 
   useEffect(() => {
-    const sync = () => setFull(Boolean(document.fullscreenElement));
+    mounted.current = true;
+    const sync = () => {
+      const active = nativeFullscreen(document).active;
+      setFull(active);
+      if (active) setInline(false);
+      pendingEnter.current = false;
+    };
+    const failed = () => {
+      if (pendingEnter.current && !nativeFullscreen(document).active) setInline(true);
+      pendingEnter.current = false;
+    };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setInline(false); };
     sync();
-    document.addEventListener('fullscreenchange', sync);
+    for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, sync);
+    for (const name of ['fullscreenerror', 'webkitfullscreenerror']) document.addEventListener(name, failed);
     document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('fullscreenchange', sync); document.removeEventListener('keydown', escape); };
+    return () => {
+      mounted.current = false;
+      ++operation.current;
+      for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.removeEventListener(name, sync);
+      for (const name of ['fullscreenerror', 'webkitfullscreenerror']) document.removeEventListener(name, failed);
+      document.removeEventListener('keydown', escape);
+    };
   }, []);
 
   useEffect(() => {
@@ -27,12 +45,28 @@ export function FullscreenButton() {
   }, [inline]);
 
   const toggle = () => {
-    if (inline) { setInline(false); return; }
-    if (!native) { setInline(true); return; }
+    const current = ++operation.current;
+    if (inline) { pendingEnter.current = false; setInline(false); return; }
+    const api = nativeFullscreen(document);
+    if (!api.active && !api.request) { setInline(true); return; }
+    const entering = !api.active;
+    pendingEnter.current = entering;
+    const failed = () => {
+      if (!mounted.current || operation.current !== current) return;
+      pendingEnter.current = false;
+      // A refused exit leaves native fullscreen active and the same icon can retry it.
+      if (entering && !nativeFullscreen(document).active) setInline(true);
+    };
     try {
-      const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-      void action.catch(() => setInline(true));
-    } catch { setInline(true); }
+      const action = api.active ? api.exit?.() : api.request?.();
+      if (action) void Promise.resolve(action).then(() => {
+        if (!mounted.current || operation.current !== current) return;
+        pendingEnter.current = false;
+        const active = nativeFullscreen(document).active;
+        setFull(active);
+        if (active) setInline(false);
+      }, failed);
+    } catch { failed(); }
   };
 
   const label = full || inline ? 'Leave full screen' : 'Full screen';
@@ -41,19 +75,12 @@ export function FullscreenButton() {
       variant="default"
       size="lg"
       onClick={toggle}
-      title={!native && !inline ? 'Bildschirmfüllende Spielansicht · Browserleisten können sichtbar bleiben' : label}
+      title={inline || !native.request && !full ? FALLBACK_DESCRIPTION : label}
       aria-label={label}
       data-testid="fullscreen"
+      data-fullscreen-mode={full ? 'native' : inline ? 'inline' : 'window'}
     >
-      <svg
-        viewBox="0 0 16 16"
-        width={20}
-        height={20}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        aria-hidden="true"
-      >
+      <svg viewBox="0 0 16 16" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
         {full || inline ? (
           <path d="M6 1v5H1M10 15v-5h5" strokeLinecap="round" strokeLinejoin="round" />
         ) : (

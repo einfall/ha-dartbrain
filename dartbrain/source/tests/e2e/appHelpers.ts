@@ -308,7 +308,7 @@ export async function setupLocalMatch(page: Page, players: string[], startScore 
   await expect(doCheckbox).toBeChecked();
 
   // Start match
-  await page.click('text=Start Match');
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator(`text=${startScore}`).first()).toBeVisible();
 }

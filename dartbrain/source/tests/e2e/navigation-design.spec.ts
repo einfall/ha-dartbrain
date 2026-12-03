@@ -88,7 +88,7 @@ test('shows the last played date from a real completed match in profiles and sta
   await page.screenshot({ path: testInfo.outputPath('statistics-last-played.png') });
 });
 
-test('keeps camera management separate from collection status and the board view choice', async ({ page }) => {
+test('keeps collection in the camera tabs and camera actions on the board', async ({ page }) => {
   await page.addInitScript(() => {
     const counter = window as unknown as { captureRequests: number };
     counter.captureRequests = 0;
@@ -99,14 +99,24 @@ test('keeps camera management separate from collection status and the board view
   });
   await setupLocalMatch(page, ['Alice'], 301);
   const top = page.locator('.top-bar');
-  await expect(top.getByRole('button', { name: 'Kameras', exact: true })).toHaveCount(1);
-  await expect(top.getByRole('button', { name: /Bildsammlung/ })).toContainText('Sammlung');
+  await expect(top.getByRole('button', { name: 'Kameras', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name:'Kameras', exact:true })).toHaveCount(1);
+  await expect(top.getByRole('button', { name: /Bildsammlung/ })).toHaveCount(0);
+  await expect(top.getByRole('button', {name:'Spiel beenden', exact:true})).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ansicht wählen', exact: true })).toBeVisible();
   await expect(top.getByRole('button', { name: /^Cameras/ })).toHaveCount(0);
-  await top.getByRole('button', { name: 'Kameras', exact: true }).click();
+  await page.getByRole('button', { name: 'Kameras', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Kameras', exact: true });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('tab', {name:'Bildsammlung & Modelltraining', exact:true})).toBeVisible();
+  await expect(dialog.getByRole('switch', {name:'Kamerabilder im Spiel teilen', exact:true})).toHaveCount(1);
   expect(await page.evaluate(() => (window as unknown as { captureRequests: number }).captureRequests)).toBe(0);
+  await dialog.getByRole('button',{name:'Gerät verbinden',exact:true}).click();
+  const pair=page.getByRole('dialog',{name:'Pair scoring device',exact:true});
+  await expect(pair).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pair).toHaveCount(0);
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('dartboard')).toBeVisible();

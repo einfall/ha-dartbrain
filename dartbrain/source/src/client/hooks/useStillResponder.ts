@@ -15,6 +15,7 @@ import type { ControlMessage, MediaRole, Region, StillRefusal } from '../../shar
 import { MAX_PENDING_STILLS, STILL, clampAudience } from '../../shared/media';
 import { stillSize } from '../lib/appConfig';
 import type { Mesh } from '../media/mesh';
+import type { CameraTransmission } from '../media/cameraTransmission';
 import type { Capture } from '../vision/stillCapture';
 import { e2eEnabled } from '../lib/e2e';
 
@@ -71,6 +72,7 @@ const TIMING_LIMIT = 20;
 export function useStillResponder(
   meshRef: React.MutableRefObject<Mesh | null>,
   sourceRef: React.MutableRefObject<StillSource | null>,
+  transmission?: CameraTransmission,
 ) {
   const queue = useRef<Pending[]>([]);
   const working = useRef(false);
@@ -152,7 +154,9 @@ export function useStillResponder(
           // receive — goes without, and the rest of the loop still runs. Which is the whole reason
           // `sendControl` refuses rather than throws: an unsendable still should cost one viewer a
           // picture, not cost every viewer after it one.
-          for (const link of mesh.viewers(job.to)) link.sendControl(header, payload);
+          let sent=0;
+          for (const link of mesh.viewers(job.to)) if(link.sendControl(header, payload))sent++;
+          if(sent)transmission?.record('stills',sent*(4+new TextEncoder().encode(JSON.stringify(header)).length+payload.byteLength),header.width,header.height);
         } catch {
           // A capture or an encode that failed outright is still an answer the owner is owed:
           // otherwise its dart waits for a picture that is never coming. The queue behind it goes on.
@@ -162,7 +166,7 @@ export function useStillResponder(
     } finally {
       working.current = false;
     }
-  }, [sourceRef, refuse, stillWanted, ownerIsCurrent]);
+  }, [sourceRef, refuse, stillWanted, ownerIsCurrent, transmission]);
 
   const handleControl = useCallback((from: string, message: ControlMessage) => {
     if (message.kind !== 'still_request') return;

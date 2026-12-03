@@ -1,3 +1,4 @@
+import { CameraTransmission } from './media/cameraTransmission';
 import {CameraRemoteBridge} from './lib/cameraRemoteBridge';
 import { TrainingFrames } from './vision/trainingFrames';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -50,7 +51,8 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   const meshRef = useRef<Mesh | null>(null);
   const scorerStills = useRef<StillSource | null>(null);
   const stillSource = embeddedStills ?? scorerStills;
-  const stills = useStillResponder(meshRef, stillSource);
+  const [transmission] = useState(() => new CameraTransmission());
+  const stills = useStillResponder(meshRef, stillSource, transmission);
 
   // The latency meter lives inside ScorerPage, but still requests arrive here via the mesh's
   // onControl. Same bridge pattern as stillSource / videoSource.
@@ -64,16 +66,18 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   // camera goes — including when power management is what turned it off.
   const [cameraActive, setCameraActive] = useState(false);
 
-  const [remoteCamera] = useState(()=>new CameraRemoteBridge());
-  const [trainingFrames] = useState(() => new TrainingFrames());
+  const [remoteCamera] = useState(()=>new CameraRemoteBridge(transmission));
+  const [trainingFrames] = useState(() => new TrainingFrames(transmission));
   const link = useScorerLink({ integratedIdentity: embedded, standby, onServerMessage: (msg) => {
-    if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.send(message));}
+    if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.sendBestEffort(message));}
     else if (msg.type === 'training_frame_request') {
       void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token, msg.beforeToken);
     } else {
       mediaHandler.current?.(msg);
     }
   } });
+  useEffect(() => transmission.start(), [transmission]);
+  useEffect(() => transmission.setConnected(link.connected && !standby), [transmission, link.connected, standby]);
   useEffect(()=>{if(!link.connected||link.state?.status!=='active'){remoteCamera.setControlPreview(false);remoteCamera.setPreview(false);}else if(embedded)remoteCamera.setPreview(true);},[embedded,link.connected,link.state?.status,remoteCamera]);
   const trainingContext = link.connected && wantsMedia !== 'disabled' && link.state?.training && link.scoring
     ? link.state.scoringContextId : null;
@@ -101,6 +105,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
 
   const video = useVideoResponder({
     meshRef,
+    transmission,
     links: mesh.links,
     sourceRef: videoSource,
     directRef: directVideo,

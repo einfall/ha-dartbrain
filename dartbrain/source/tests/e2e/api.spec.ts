@@ -25,7 +25,7 @@ test('API invitations lock the roster, share a board, and push spectator results
     await expect(spectator.getByText('The match starts automatically when all players have joined')).toBeVisible();
     await page.goto(`/lobby/join/${created.players[0].inviteCode}`);
     await expect(page).toHaveURL(new RegExp(`/lobby/${created.lobbyId}$`));
-    await expect(page.getByRole('button', { name: 'Start Match', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ })).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'New player' })).toHaveCount(0);
     await expect(page.getByTitle('Remove player')).toHaveCount(0);
     await expect(page.getByRole('spinbutton')).toHaveCount(0);
