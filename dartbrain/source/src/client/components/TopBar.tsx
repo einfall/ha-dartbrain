@@ -20,13 +20,12 @@ import type { IpadCameraAction } from './IpadCameraPanel';
 import { DartBrainSettings } from './dartbrain/DartBrainSettings';
 import { FullscreenButton } from './FullscreenButton';
 import { HomeButton } from './HomeButton';
-import { CameraIcon, HistoryIcon, SettingsIcon } from './AppIcons';
+import { HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
 import { AutoFitText } from './AutoFitText';
 import { modeTextProps } from './modeText';
 import { SOURCE_CODE_URL } from '../lib/links';
 import { PairDeviceDialog } from './PairDeviceDialog';
-import {CollectionStatusButton} from './dartbrain/CollectionStatusButton';
 import { useLayoutEditor } from '../layout/LayoutEditorContext';
 import {
   applyAppZoom,
@@ -48,7 +47,7 @@ interface TopBarProps {
   pairingCode: PairingCode | null;
   onRequestPairingCode: () => void;
   onCancelPairing: () => void;
-  onCameraSettings: () => void;
+  onOpenCameras: () => void;
   /**
    * How a received board is drawn, which is why it sits under `Layout` rather than beside the media
    * switch: the camera menu decides whether video happens, and this decides what it looks like.
@@ -68,14 +67,13 @@ export function TopBar({
   pairingCode,
   onRequestPairingCode,
   onCancelPairing,
-  onCameraSettings,
+  onOpenCameras,
   straightenVideo,
   onStraightenVideoChange,
 }: TopBarProps) {
   const editor = useLayoutEditor();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [frontendZoom, setFrontendZoom] = useState(() => loadAppZoom('frontend'));
-  const scoring = devices.filter((device) => device.active && device.online).length;
   const connectionLabel = connected ? 'Connected' : 'Waiting for server…';
   const connection = (
     <Group component="span" gap={6} wrap="nowrap" role="status" aria-label={connectionLabel} title={connectionLabel}>
@@ -188,11 +186,8 @@ export function TopBar({
           </div>}
 
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
-            {!matchHeader && <CollectionStatusButton devices={devices}/>}
             {connection}
-            {!matchHeader && <Button className="top-bar__camera-button" variant="default" size="compact-sm"
-              leftSection={<CameraIcon />} aria-label="Kameras" title="Kameras verbinden und verwalten" aria-haspopup="dialog"
-              onClick={onCameraSettings}>Kameras{scoring > 0 ? ' · ' + scoring : ''}</Button>}
+
 
             <FullscreenButton />
             {!home && <>
@@ -212,7 +207,7 @@ export function TopBar({
         </div>
       </AppShell.Header>
 
-      {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} layoutControls={layoutControls} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <DartBrainSettings onOpenCameras={onOpenCameras} ipadCamera={ipadCamera} layoutControls={layoutControls} onClose={() => setSettingsOpen(false)} />}
       <Modal stackId="camera-pairing" opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} aria-label={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
         <PairDeviceDialog language={home ? "de" : undefined} pairedCount={devices.length} code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
       </Modal>

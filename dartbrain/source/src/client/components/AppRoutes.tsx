@@ -2,6 +2,7 @@ import { useEffect,useRef,type RefCallback,type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { Alert,Center,Loader,Stack,Text } from '@mantine/core';
 import type { RemoteBoardPreview } from './RemoteBoardImage';
+import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
 import type { BoardCameraControl,IpadCameraAction } from './IpadCameraPanel';
 import { SpectateStatus } from './SpectateStatus';
 import { LobbyPage } from '../pages/LobbyPage';
@@ -63,6 +64,7 @@ interface MatchWrapperProps {
   cameraSelection?:string|null;
   cameraSourceKey?:string;
   remotePreview?: RemoteBoardPreview;
+  privatePreview?: PrivateCameraPreviewFeed;
   boardCameraControl?: BoardCameraControl;
   effectHost: RefCallback<HTMLDivElement>;
   connected: boolean;
@@ -96,7 +98,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remotePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
+export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory, dismissError }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -111,6 +113,7 @@ export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remo
           cameraSelection={cameraSelection}
           cameraSourceKey={cameraSourceKey}
           remotePreview={remotePreview}
+          privatePreview={privatePreview}
           boardCameraControl={boardCameraControl}
           effectHost={effectHost}
           match={match}

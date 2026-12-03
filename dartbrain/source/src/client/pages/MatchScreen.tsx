@@ -1,3 +1,5 @@
+import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
+import {usePrivatePreviewBytes} from '../hooks/usePrivatePreviewBytes';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import { ProfileStatistics } from '../components/profiles/ProfileStatistics';
 import { useEffect, useMemo, useRef, useState, type RefCallback,type ReactNode } from 'react';
@@ -40,6 +42,7 @@ interface MatchScreenProps {
   cameraSelection?:string|null;
   cameraSourceKey?:string;
   remotePreview?: RemoteBoardPreview;
+  privatePreview?: PrivateCameraPreviewFeed;
   match: MatchState;
   view: ModeView;
   standings: Standings;
@@ -73,7 +76,7 @@ interface MatchScreenProps {
 const HISTORY_ROWS = 12;
 
 export function MatchScreen({
-  cameraPicker,cameraSelection,cameraSourceKey,remotePreview,
+  cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,
   match,
   view,
   standings,
@@ -143,7 +146,11 @@ export function MatchScreen({
     try { const saved = localStorage.getItem('dartbrain.boardView'); return saved === 'camera' || saved === 'virtual' ? saved : null; }
     catch { return null; }
   });
-  const cameraAvailable = Boolean(boardCameraControl?.stream || liveBoard);
+  const [nativePresented, setNativePresented] = useState(false);
+  const nativeCandidate=privatePreview?.stream&&boardCameraControl?.scoring!==false?privatePreview:undefined;
+  const nativePreview=nativeCandidate?.status==='live'&&nativePresented?nativeCandidate:undefined;
+  useEffect(() => setNativePresented(false), [nativeCandidate?.stream]);
+  const cameraAvailable = Boolean(boardCameraControl?.stream || liveBoard || nativePreview);
   const x01 = match.settings.mode === 'x01' && !over;
   const entries: VisitHistoryEntry[] = x01 && !isSpectator
     ? [...match.legs.map(leg => leg.visits), match.visits].flatMap((visits, leg) =>
@@ -167,8 +174,10 @@ export function MatchScreen({
   const showCamera = !reviewed && (cameraSelection !== undefined ? !!cameraSelection : cameraAvailable && (boardView ?? (liveBoard ? 'camera' : 'virtual')) === 'camera');
   // A new source starts with placeholders immediately. Source send-side measurements are not
   // receiver measurements, and neither an old canvas nor a previous camera may seed this window.
+  const previewTransport = nativePreview ? 'native/'+nativePreview.sessionId : liveBoard ? 'video' : boardCameraControl?.stream ? 'local' : 'jpeg';
   const receiveMetrics = useMemo(() => showCamera ? new BoardReceiveMetrics(cameraSelection === 'local' || Boolean(boardCameraControl?.stream)) : null,
-    [showCamera, cameraSelection, cameraSourceKey, boardCameraControl?.stream, liveBoard?.canvas]);
+    [showCamera, cameraSelection, cameraSourceKey, boardCameraControl?.stream, liveBoard?.canvas,previewTransport]);
+  usePrivatePreviewBytes(receiveMetrics,nativePreview);
   const currentPoints = Number(textOf(view.visitTotal)) || 0;
   const openScoring = view.openScoring ?? (currentDarts.length ? { playerId: currentPlayer.id, points: currentPoints, darts: currentDarts.length } : undefined);
   const autoAdvance = usePlayPreference('advance');
@@ -285,6 +294,8 @@ export function MatchScreen({
             liveBoard={showCamera ? liveBoard : null}
             localStream={showCamera ? boardCameraControl?.stream : null}
             localZoom={boardCameraControl?.digitalZoom}
+            nativeStream={showCamera?nativeCandidate?.stream:null}
+            nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented}
             remotePreview={remotePreview}
             cameraPending={showCamera}
             cameraLabel={boardCameraControl?.label}
@@ -306,7 +317,7 @@ export function MatchScreen({
             <div className="match-board__footer">
               {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
                 dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} />}
-              {receiveMetrics && <BoardCameraMetrics metrics={receiveMetrics} />}
+              {receiveMetrics && <Stack align="flex-end" gap={2}><Text size="xs" c="dimmed" data-testid="board-preview-mode">{nativePreview||liveBoard?'Livevideo':boardCameraControl?.stream?'Lokale Vorschau':'Einzelbild-Vorschau'}</Text><BoardCameraMetrics metrics={receiveMetrics} /></Stack>}
             </div>
           </div>
         </GridBox>

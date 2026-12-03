@@ -441,9 +441,6 @@ body {
 @media (max-width: 45rem) {
   .app-page { padding: 24px 16px 32px; }
   .page-header { padding: 8px; }
-  .top-bar__collection-label { display: none; }
-  .top-bar__collection-button { width: 30px; min-width: 30px; padding-inline: 0; height: 32px; }
-  .top-bar__collection-button .mantine-Button-section { margin: 0; }
   .top-bar__actions > .top-bar__camera-button { width: auto; min-width: 0; padding-inline: 8px; }
 }
 @media (max-width: 26rem) {

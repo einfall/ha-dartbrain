@@ -17,6 +17,7 @@ interface HomePageProps {
   onOpenProfiles: () => void;
   onOpenStatistics: () => void;
   onConnectDevice: () => void;
+  onOpenCameras: () => void;
   onRematch: (matchId: string) => void;
   activeMatch?: { id: string; players: string; resume: () => void };
   connected: boolean;
@@ -28,7 +29,7 @@ interface HomePageProps {
 }
 
 export function HomePage({
-  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice,
+  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice, onOpenCameras,
   activeMatch, connected, cameraStatus, cameraConnected, remoteCameraConnected, notice, error,
 }: HomePageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -157,7 +158,7 @@ export function HomePage({
             cameraStatus={cameraStatus} />
         </div>
       </Stack>
-      {settingsOpen && <DartBrainSettings ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <DartBrainSettings onOpenCameras={onOpenCameras} ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
       {endTarget && <Modal opened centered title="Spiel beenden?" onClose={() => { if (!endBusy) setEndTarget(null); }}
         closeOnEscape={!endBusy} closeOnClickOutside={!endBusy} withCloseButton={!endBusy}>
         <Stack gap="md">

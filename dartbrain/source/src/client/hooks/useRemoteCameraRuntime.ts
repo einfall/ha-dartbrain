@@ -35,7 +35,7 @@ export async function freshCalibrationFrame(runtime:Pick<NonNullable<Vision['run
 /** Runs on the selected camera, so settings and calibration never leave that device's storage. */
 export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|undefined){
  const current=useRef(vision);current.current=vision;
- const calibration=useRef<{originalLens:number;lens:number;keypoints:Keypoint[];wasArmed:boolean;cameraLabel:string;cameraDeviceId:string|undefined;model:string;zoom:number;runtime:NonNullable<Vision['runtimeRef']['current']>}|null>(null);
+ const calibration=useRef<{originalLens:number;lens:number;keypoints:Keypoint[];wasArmed:boolean;cameraLabel:string;cameraDeviceId:string|undefined;model:string;zoom:number;hardwareZoom:number;frozen:HTMLCanvasElement|null;runtime:NonNullable<Vision['runtimeRef']['current']>}|null>(null);
  const [calibrating,setCalibrating]=useState(false);
  const [calibrationCanvas,setCalibrationCanvas]=useState<HTMLCanvasElement|null>(null);
  useEffect(()=>{
@@ -46,7 +46,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
   if(!bridge)return;
   let lease:ReturnType<typeof setTimeout>|undefined;
   let previewLease:ReturnType<typeof setTimeout>|undefined;
-  const matches=(active:NonNullable<typeof calibration.current>)=>active.runtime.camera.active&&active.runtime.camera.label===active.cameraLabel&&active.runtime.camera.settings.deviceId===active.cameraDeviceId&&active.runtime.modelKey===active.model&&active.runtime.digitalZoom===active.zoom;
+  const matches=(active:NonNullable<typeof calibration.current>)=>active.runtime.camera.active&&active.runtime.camera.label===active.cameraLabel&&active.runtime.camera.settings.deviceId===active.cameraDeviceId&&active.runtime.modelKey===active.model&&active.runtime.digitalZoom===active.zoom&&Number((active.runtime.camera.settings as {zoom?:number}).zoom??active.runtime.camera.storedZoom()??1)===active.hardwareZoom;
   const cancel=()=>{
    clearTimeout(lease);
    const active=calibration.current;if(!active)return;
@@ -76,7 +76,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    if(!matches(active)){cancel();throw new Error('Die ausgewählte Kamera hat sich geändert. Kalibriere sie erneut.');}
    const canvas=document.createElement('canvas');canvas.width=canvas.height=active.runtime.inputSize;
    if(!active.runtime.drawInputFrame(canvas.getContext('2d')!,canvas.width))throw new Error('Die Kamera hat kein Kalibrierungsbild geliefert.');
-   active.keypoints=frame.keypoints;setCalibrationCanvas(canvas);
+   active.keypoints=frame.keypoints;active.frozen=canvas;setCalibrationCanvas(canvas);
   };
   const handle=async(action:CameraControlAction,isCurrent:()=>boolean,previewToken?:string):Promise<CameraControlSnapshot>=>{
    const ensureCurrent=()=>{if(!isCurrent())throw new Error('Die Kameraverbindung hat sich geändert.');};
@@ -85,47 +85,57 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    if(!validCameraControlAction(action))throw new Error('Ungültige Kameraeinstellung.');
    const v=current.current,r=v.runtimeRef.current;if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
    if(action.kind==='read'){renewLease();await v.listCameras(false);return snapshot();}
-   if(action.kind==='preview'){
-    renewLease();
-    const state=snapshot();
-    if(!r.camera.active)return {...state,previewError:'Die ausgewählte Kamera ist ausgeschaltet.'};
+   const preview=async():Promise<CameraControlSnapshot>=>{
+    const r=current.current.runtimeRef.current;
+    if(!r)throw new Error('Die Kamera ist noch nicht bereit.');
+    if(!r.camera.active)return {...snapshot(),previewError:'Die ausgewählte Kamera ist ausgeschaltet.'};
     try{
-     const video=v.videoElement();if(!video)throw new Error('Das Kamerabild fehlt.');
+     const video=current.current.videoElement();if(!video)throw new Error('Das Kamerabild fehlt.');
      const stream=video.srcObject;
+     const cameraDeviceId=r.camera.settings.deviceId;
+     const zoom=r.digitalZoom,model=r.modelKey;
+     const hardwareZoom=Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1);
+     const frozenCalibration=calibration.current,frozen=frozenCalibration?.frozen;
      if(!calibration.current)await waitForFreshCameraFrame(video);
      ensureCurrent();
-     if(video.srcObject!==stream||!r.camera.active)throw new Error('Die Kameraverbindung hat sich geändert.');
+     const checkSource=()=>{
+      ensureCurrent();
+      if(current.current.runtimeRef.current!==r||video.srcObject!==stream||!r.camera.active||r.camera.settings.deviceId!==cameraDeviceId||
+       r.digitalZoom!==zoom||r.modelKey!==model||Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1)!==hardwareZoom||calibration.current!==frozenCalibration)throw new Error('Die Kameraverbindung hat sich geändert.');
+     };
+     checkSource();
      const canvas=document.createElement('canvas');let image:string|undefined;
      const transmissionEpoch=bridge.transmission?.getEpoch();
+     const draw=(size:number)=>{
+      canvas.width=canvas.height=size;const context=canvas.getContext('2d')!;
+      if(calibration.current){if(!frozen)throw new Error('Das Kalibrierungsbild fehlt.');context.drawImage(frozen,0,0,size,size);}
+      else{const crop=getCenterSquareCrop(video,r.digitalZoom);context.drawImage(video,crop.cropX,crop.cropY,crop.cropSize,crop.cropSize,0,0,size,size);}
+     };
      if(previewToken&&/^[a-f0-9-]{36}$/.test(previewToken)){
-      canvas.width=canvas.height=calibration.current?r.inputSize:Math.min(r.inputSize,960);
-      const context=canvas.getContext('2d')!;
-      if(calibration.current){if(!r.drawInputFrame(context,canvas.width))throw new Error('Das Kalibrierungsbild fehlt.');}
-      else{const crop=getCenterSquareCrop(video,r.digitalZoom);context.drawImage(video,crop.cropX,crop.cropY,crop.cropSize,crop.cropSize,0,0,canvas.width,canvas.height);}
+      draw(calibration.current?r.inputSize:Math.min(r.inputSize,960));
       const jpeg=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
-      ensureCurrent();if(!jpeg||jpeg.size>2*1024*1024)throw new Error('Das Kamerabild konnte nicht vorbereitet werden.');
+      checkSource();if(!jpeg||jpeg.size>2*1024*1024)throw new Error('Das Kamerabild konnte nicht vorbereitet werden.');
+      // Uploads use this page's rewritten HTTP root; the wire reference remains canonical so the
+      // server can bind it to exactly this request even when this camera is itself inside Ingress.
       const url='/api/dartbrain/camera-preview/'+previewToken;
+      const reference='/'+['api','dartbrain','camera-preview',previewToken].join('/');
       const response=await fetch(url,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:jpeg,credentials:'same-origin',signal:AbortSignal.timeout(6000)});
-      ensureCurrent();if(!response.ok)throw new Error('Die private Bildübertragung ist fehlgeschlagen.');
+      checkSource();if(!response.ok)throw new Error('Die private Bildübertragung ist fehlgeschlagen.');
       bridge.transmission?.record(calibration.current?'calibration':'preview',jpeg.size,canvas.width,canvas.height,transmissionEpoch);
       bridge.setControlPreview(true);clearTimeout(previewLease);previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
-      return {...state,previewFrame:{image:url,capturedAt:Date.now()}};
+      return {...snapshot(),previewFrame:{image:reference,capturedAt:Date.now()}};
      }
-     // Stay below the existing 16-KiB WebSocket limit, including calibration and names.
+     // Legacy cameras without the private upload handshake stay inside the socket size limit.
      for(const [size,quality] of [[256,.6],[224,.48],[192,.4],[128,.35],[96,.3]]){
-      canvas.width=canvas.height=size;
-      const context=canvas.getContext('2d')!;
-      if(calibration.current){if(!r.drawInputFrame(context,size))throw new Error('Kein aktuelles Kalibrierungsbild verfügbar.');}
-      else{const crop=getCenterSquareCrop(video,r.digitalZoom);context.drawImage(video,crop.cropX,crop.cropY,crop.cropSize,crop.cropSize,0,0,size,size);}
-      const candidate=canvas.toDataURL('image/jpeg',quality);
-      if(candidate.length<=10000&&new TextEncoder().encode(JSON.stringify({...state,previewFrame:{image:candidate,capturedAt:Date.now()}})).length<=MAX_CAMERA_STATE_BYTES){image=candidate;break;}
+      draw(size);const candidate=canvas.toDataURL('image/jpeg',quality);
+      if(candidate.length<=10000&&new TextEncoder().encode(JSON.stringify({...snapshot(),previewFrame:{image:candidate,capturedAt:Date.now()}})).length<=MAX_CAMERA_STATE_BYTES){image=candidate;break;}
      }
-     if(!image)throw new Error('Die private Vorschau ist zu groß.');
-     bridge.setControlPreview(true);clearTimeout(previewLease);
-     previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
-     return bridge.preparePreview({...state,previewFrame:{image,capturedAt:Date.now()}},new TextEncoder().encode(image).length,canvas.width,canvas.height,Boolean(calibration.current));
-    }catch(error){ensureCurrent();return {...state,previewError:error instanceof Error?error.message:'Die Kamera liefert kein aktuelles Bild.'};}
-   }
+     checkSource();if(!image)throw new Error('Die private Vorschau ist zu groß.');
+     bridge.setControlPreview(true);clearTimeout(previewLease);previewLease=setTimeout(()=>bridge.setControlPreview(false),12000);
+     return bridge.preparePreview({...snapshot(),previewFrame:{image,capturedAt:Date.now()}},new TextEncoder().encode(image).length,canvas.width,canvas.height,Boolean(calibration.current));
+    }catch(error){ensureCurrent();return {...snapshot(),previewError:error instanceof Error?error.message:'Die Kamera liefert kein aktuelles Bild.'};}
+   };
+   if(action.kind==='preview'){renewLease();return preview();}
    if(action.kind==='calibration_cancel'){cancel();return snapshot();}
    // Choosing a concrete input is the explicit bootstrap when the device has several cameras
    // and no remembered choice. It cannot require a live preview that only starting it can supply.
@@ -149,7 +159,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
     if(p.periodicBoardChecks!==undefined)v.setPeriodicBoardChecks(p.periodicBoardChecks);
     if(p.model!==undefined)await v.setModel(p.model);
    }else if(action.kind==='calibration_begin'){
-    if(!calibration.current){calibration.current={originalLens:r.lensCalibration,lens:r.lensCalibration,keypoints:[],wasArmed:r.motion.isArmed(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId,model:r.modelKey,zoom:r.digitalZoom,runtime:r};r.motion.disarm();r.setKeepInputFrame(true);setCalibrating(true);try{await capture();}catch(error){cancel();throw error;}}
+    if(!calibration.current){calibration.current={originalLens:r.lensCalibration,lens:r.lensCalibration,keypoints:[],wasArmed:r.motion.isArmed(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId,model:r.modelKey,zoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),frozen:null,runtime:r};r.motion.disarm();r.setKeepInputFrame(true);setCalibrating(true);try{await capture();}catch(error){cancel();throw error;}}
    }else if(action.kind==='calibration_capture')await capture();
    else if(action.kind==='calibration_preview'){
     if(!calibration.current)throw new Error('Starte zuerst die Kalibrierung.');
@@ -161,10 +171,14 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
     v.setLens(active.lens);clearTimeout(lease);calibration.current=null;r.setKeepInputFrame(false);setCalibrating(false);setCalibrationCanvas(null);
     if(active.wasArmed)r.motion.arm();void r.scanBoard('after-calibration');
    }
-   renewLease();return snapshot();
+   renewLease();return action.kind==='calibration_begin'||action.kind==='calibration_capture'?preview():snapshot();
   };
+  bridge.registerNativeSource?.(()=>{
+   const v=current.current,r=v.runtimeRef.current,video=v.videoElement();
+   return r?.camera.active&&video?{video,zoom:r.digitalZoom,width:r.inputSize}:null;
+  });
   bridge.register(handle,cancel,active=>current.current.runtimeRef.current?.setOwnerPreview(active));
-  return ()=>{clearTimeout(previewLease);bridge.setControlPreview(false);bridge.register(null,null);cancel();};
+  return ()=>{clearTimeout(previewLease);bridge.setControlPreview(false);bridge.register(null,null);bridge.registerNativeSource?.(null);cancel();};
  },[bridge]);
  return {calibrating,calibrationCanvas};
 }

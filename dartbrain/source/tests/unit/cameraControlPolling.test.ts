@@ -42,9 +42,9 @@ const send = vi.fn<(message: object) => void>();
 const OLD = 'camera-old';
 const OTHER = 'camera-other';
 const messages = () => send.mock.calls.map(([message]) => message as CameraControlRequest);
-const render = (targets: readonly string[], connected = true) => {
+const render = (targets: readonly string[], connected = true, liveTargets:readonly string[] = []) => {
   hooks.cursor = 0;
-  return useCameraControl(send, connected, targets);
+  return useCameraControl(send, connected, targets, liveTargets);
 };
 function acknowledge(control: ReturnType<typeof render>, request: CameraControlRequest) {
   control.handleMessage({ type: 'camera_control_state', deviceId: request.deviceId,
@@ -97,4 +97,33 @@ describe('private camera preview polling', () => {
     expect(messages().filter(message => message.deviceId === OTHER && message.action.kind === 'calibration_cancel'))
       .toEqual([]);
   });
+});
+
+const snapshot=(active=true,calibrating=false)=>({cameraActive:active,cameraDeviceId:'physical',calibration:calibrating?{active:true}:null} as import('../../src/shared/cameraControl').CameraControlSnapshot);
+it('polls state rather than JPEGs while native video is current, then resumes fallback when video stops',()=>{
+ let control=render([OLD],true,[OLD]);expect(messages()[0].action.kind).toBe('read');
+ acknowledge(control,messages()[0]);vi.advanceTimersByTime(1500);expect(messages().at(-1)?.action.kind).toBe('read');
+ acknowledge(control,messages().at(-1)!);control=render([OLD],true,[]);
+ expect(messages().at(-1)?.action.kind).toBe('preview');
+});
+it('keeps an explicit frozen calibration frame without repeated JPEG captures during reads or lens edits',()=>{
+ let control=render([OLD]);acknowledge(control,messages()[0]);
+ control.request(OLD,{kind:'calibration_begin'});const begin=messages().at(-1)!;
+ const frame={image:'data:image/jpeg;base64,YQ==',capturedAt:100};
+ control.handleMessage({type:'camera_control_state',deviceId:OLD,label:'Phone',requestId:begin.requestId,state:{...snapshot(true,true),previewFrame:frame}});
+ control=render([OLD]);expect(messages().at(-1)?.action.kind).toBe('read');
+ const read=messages().at(-1)!;control.handleMessage({type:'camera_control_state',deviceId:OLD,label:'Phone',requestId:read.requestId,state:snapshot(true,true)});
+ control=render([OLD]);expect(control.values[OLD].state?.previewFrame?.image).toBe(frame.image);
+ vi.advanceTimersByTime(1500);expect(messages().at(-1)?.action.kind).toBe('read');
+ expect(messages().filter(m=>m.action.kind==='preview')).toHaveLength(1);
+});
+it('replaces an old off/error snapshot with a fresh running reply and never retains a picture after camera stop',()=>{
+ let control=render([OLD]);const first=messages()[0];
+ control.handleMessage({type:'camera_control_state',deviceId:OLD,label:'Phone',requestId:first.requestId,state:snapshot(false),error:'Old camera problem'});
+ control=render([OLD]);expect(control.values[OLD].error).toBeTruthy();
+ vi.advanceTimersByTime(1500);const next=messages().at(-1)!;
+ control.handleMessage({type:'camera_control_state',deviceId:OLD,label:'Phone',requestId:next.requestId,state:{...snapshot(true),previewFrame:{image:'data:image/jpeg;base64,YQ==',capturedAt:Date.now()}}});
+ control=render([OLD],true,[OLD]);expect(control.values[OLD].error).toBeUndefined();expect(control.values[OLD].state?.cameraActive).toBe(true);
+ const read=messages().at(-1)!;control.handleMessage({type:'camera_control_state',deviceId:OLD,label:'Phone',requestId:read.requestId,state:snapshot(false)});
+ control=render([OLD],true,[OLD]);expect(control.values[OLD].state?.previewFrame).toBeUndefined();
 });

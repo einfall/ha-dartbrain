@@ -7,6 +7,7 @@ import type { BoardGeometry } from '../../shared/vision/feedGeometry';
 import { Dartboard } from './Dartboard';
 import { RemoteBoardImage, type RemoteBoardPreview } from './RemoteBoardImage';
 import { LiveBoardFeed } from './LiveBoardFeed';
+import {NativeCameraVideo} from './NativeCameraVideo';
 import { VideoFeedControls } from './VideoFeedControls';
 import { BoardCalibrationOverlay, type BoardCalibrationConfirmation } from './BoardCalibrationOverlay';
 import type { BoardReceiveMetrics } from '../media/boardReceiveMetrics';
@@ -26,6 +27,10 @@ interface VirtualBoardProps {
   disabled?: boolean;
   liveBoard?: LiveBoardView | null;
   localStream?: MediaStream | null;
+  nativeStream?: MediaStream | null;
+  nativeReady?: boolean;
+  onNativeFrame?: () => void;
+  onNativePresentation?: (active: boolean) => void;
   localZoom?: number;
   remotePreview?: RemoteBoardPreview;
   cameraLabel?: string;
@@ -48,6 +53,7 @@ export function VirtualBoard({
   disabled,
   liveBoard,
   localStream,
+  nativeStream, nativeReady, onNativeFrame, onNativePresentation,
   localZoom,
   remotePreview, cameraLabel, cameraPending,
   calibrationConfirmation,
@@ -60,8 +66,10 @@ export function VirtualBoard({
 }: VirtualBoardProps) {
   return (
     <Box className="frontend-board-area">
-      <Dartboard darts={darts} onDartClick={onAddDart} disabled={disabled || !!localStream || !!liveBoard || !!cameraPending || darts.length >= dartsPerVisit}>
-        {localStream ? <LocalBoardVideo stream={localStream} zoom={localZoom} calibrationConfirmation={calibrationConfirmation} metrics={metrics} /> : liveBoard ? (
+      <Dartboard darts={darts} onDartClick={onAddDart} disabled={disabled || !!localStream || !!nativeStream || !!liveBoard || !!cameraPending || darts.length >= dartsPerVisit}>
+        {nativeStream ? <NativeCameraVideo stream={nativeStream} label={`Livevideo · ${cameraLabel??'Kamera'}`} className="match-board__live"
+            metrics={nativeReady ? metrics : undefined} onPresented={onNativeFrame} onPresentationChange={onNativePresentation}
+            ready={nativeReady} fallback={<RemoteBoardImage key={metrics?.id} frame={remotePreview} label={cameraLabel} metrics={nativeReady?undefined:metrics} />} testId="native-board-video" /> : localStream ? <LocalBoardVideo stream={localStream} zoom={localZoom} calibrationConfirmation={calibrationConfirmation} metrics={metrics} /> : liveBoard ? (
           <LiveBoardFeed
             source={liveBoard.canvas}
             label={liveBoard.label}

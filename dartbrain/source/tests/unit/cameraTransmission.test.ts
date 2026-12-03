@@ -143,3 +143,12 @@ describe('actual transport instrumentation', () => {
     await vi.advanceTimersByTimeAsync(46_000);
   });
 });
+
+it('uses native frame deltas rather than the statistics polling cadence and does not add a second encoder cadence',()=>{
+ let now=0;const counter=new CameraTransmission(()=>now,()=>1000+now);counter.setConnected(true);counter.setCamera('native');
+ now=1000;counter.recordNativeVideo(300000,25,960,960);
+ for(let i=0;i<25;i++)counter.record('video',1000,960,960);
+ const sample=counter.sample();expect(sample.fps).toBe(25);expect(sample.bytesPerSecond).toBe(325000);
+ now=2000;counter.recordNativeVideo(100,0,960,960);expect(counter.sample().fps).toBe(12.5);
+ const epoch=counter.getEpoch();counter.setCamera('other');counter.recordNativeVideo(300000,25,960,960,epoch);expect(counter.sample().mode).toBe('idle');
+});

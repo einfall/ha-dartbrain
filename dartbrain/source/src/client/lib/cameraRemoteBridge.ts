@@ -13,11 +13,16 @@ export class CameraRemoteBridge {
  private cancel:(()=>void)|null=null;
  private queue=Promise.resolve();
  private generation=0;
+ private nativeSourceReader:(()=>{video:HTMLVideoElement;zoom:number;width:number}|null)|null=null;
+ registerNativeSource(reader:(()=>{video:HTMLVideoElement;zoom:number;width:number}|null)|null){this.nativeSourceReader=reader;}
+ nativeSource(){return this.nativeSourceReader?.()??null;}
+ private nativePreview=false;
+ setNativePreview(active:boolean){this.nativePreview=active;this.applyPreview();}
  private mediaPreview=false;
  private controlPreview=false;
  preview=false;
  register(handler:((action:CameraControlAction,isCurrent:()=>boolean,previewToken?:string)=>Promise<CameraControlSnapshot>)|null,cancel:(()=>void)|null,previewSetter:((active:boolean)=>void)|null=null){this.handler=handler;this.cancel=cancel;this.previewSetter=previewSetter;previewSetter?.(this.preview);}
- private applyPreview(){const active=this.mediaPreview||this.controlPreview;if(active===this.preview)return;this.preview=active;this.previewSetter?.(active);if(!active)this.invalidate();}
+ private applyPreview(){const active=this.mediaPreview||this.controlPreview||this.nativePreview;if(active===this.preview)return;this.preview=active;this.previewSetter?.(active);if(!active)this.invalidate();}
  setPreview(active:boolean){this.mediaPreview=active;this.applyPreview();}
  setControlPreview(active:boolean){this.controlPreview=active;this.applyPreview();}
  invalidate(){this.generation++;this.cancel?.();}

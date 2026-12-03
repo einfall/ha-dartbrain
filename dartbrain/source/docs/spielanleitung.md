@@ -1,6 +1,6 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.10 · Stand: Dezember 2026
+DartBrain 1.11 · Stand: Dezember 2026
 
 Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
@@ -66,9 +66,11 @@ Das Vollbild-Symbol in der Kopfzeile schaltet die gesamte Spieloberfläche in de
 
 ## 4. Kameras verbinden und Livewerte lesen
 
-1. Öffne das Kamera-Symbol im Board-Widget. Für ein weiteres Handy wähle **Gerät verbinden**, öffne die angezeigte Kamera-Adresse auf dem Handy und gib den angezeigten Kopplungscode ein.
+1. Öffne das Kamera-Symbol im Board-Widget. Auf Home und unter Spielen führt **Einstellungen → Kamera → Kameramenü öffnen** zum selben Menü; in der Kopfzeile gibt es keine Kamera- oder Bildsammlungssymbole mehr. Für ein weiteres Handy wähle **Gerät verbinden**, öffne die angezeigte Kamera-Adresse auf dem Handy und gib den angezeigten Kopplungscode ein.
 2. Erlaube den Kamerazugriff auf dem Kameragerät. Gib dem Gerät einen eindeutigen Namen, etwa iPhone links. Für eine USB-Kamera am iPad wähle die entsprechende lokale Kamera im Dropdown.
 3. Wähle im Kameramenü den Geräte-Tab. Beim Öffnen ist das gerade im Board angezeigte Gerät ausgewählt. Im Tab stehen Kamera-Auswahl, Vorschau, Zoom und Kalibrierung zusammen. Auch eine externe Handy-Kamera lässt sich dort vom iPad aus einstellen.
+
+**Livevideo** nutzt bevorzugt eine private WebRTC-Videospur. Board und Kameramenü verwenden für dieselbe Kamera dieselbe Übertragung. Solange noch kein aktuelles Videobild dargestellt wird oder die Übertragung stockt, übernimmt die gekennzeichnete **Einzelbild-Vorschau**. Sobald Livevideo wieder tatsächlich angezeigt wird, enden die regelmäßigen Einzelbildabrufe. Die Videoverbindung hängt von Browser und Netzwerk ab; Einzelbilder bleiben die Rückfalllösung.
 
 **Kamerabilder im Spiel teilen** steht einmal oberhalb der Tabs und gilt für alle gekoppelten Geräte. Die Freigabe lässt sich ausschalten. Sie steuert Trefferfotos und freigegebenes Livebild für andere Spielteilnehmer. Deine private Kameravorschau, Zoom und Kalibrierung bleiben ohne diese Freigabe nutzbar. Trainingsaufnahmen benötigen dagegen die Medienfreigabe der Kamera.
 
@@ -82,7 +84,7 @@ Die Übertragungsanzeige am Kameragerät und im ausgewählten Tab der Spielanzei
 | Kalibrierungsbild · MB/s | Übertragung eines Vorschaubilds zur Kalibrierung. |
 | Übertragungswerte nicht aktuell | Es ist kein frischer Messwert eingetroffen. |
 
-MB/s sind dezimale Megabyte pro Sekunde der gesendeten Bild-Nutzdaten einschließlich DartBrain-Datenrahmen. IP-, TCP- und TLS-Overhead wird nicht mitgezählt. Bei mehreren Empfängern zählen gesendete Bytes je Empfänger; die Video-FPS zählen dasselbe Bild nur einmal. Die Anzeige ersetzt deshalb keine Messung der gesamten Netzwerkauslastung.
+MB/s sind dezimale Megabyte pro Sekunde der gesendeten Bild-Nutzdaten; bei nativen Videospuren werden RTP-Nutzdaten gezählt. IP-, TCP- und TLS-Overhead wird nicht mitgezählt. Bei mehreren Empfängern zählen gesendete Bytes je Empfänger; die Video-FPS zählen dasselbe Bild nur einmal. Die Anzeige ersetzt deshalb keine Messung der gesamten Netzwerkauslastung.
 
 ![Kameramenü mit einem Tab je Gerät und Übertragungswerten der ausgewählten iPhone-Kamera.](../src/client/public/spielanleitung/bilder/04-kameramenue.jpg)
 
@@ -94,8 +96,10 @@ MB/s sind dezimale Megabyte pro Sekunde der gesendeten Bild-Nutzdaten einschlie�
 
 1. Wähle zuerst den richtigen Geräte-Tab und die gewünschte Kamera. Prüfe, ob die gesamte Scheibe gut ausgeleuchtet und unverdeckt im Bild liegt.
 2. Stelle **Kamera-Zoom** so ein, dass die Scheibe ausreichend groß bleibt, ohne den relevanten Rand abzuschneiden.
-3. Wähle **Kalibrierung starten**. Lege die grünen Linien im Vorschaubild auf die Drähte der Scheibe und passe bei Bedarf die Linsenkorrektur an. Ein erneuertes Kalibrierungsbild hilft, wenn sich die Szene geändert hat.
-4. Wähle **Kalibrierung übernehmen** oder verwirf den Entwurf mit **Kalibrierung abbrechen**.
+3. Wähle **Kalibrieren**. Lege die grünen Linien im Vorschaubild auf die Drähte der Scheibe und passe bei Bedarf die Linsenkorrektur an. Dabei wird genau ein frisches Bild in Modellauflösung mit dem aktuellen Zoom und Erkennungsbildausschnitt eingefroren. Es bleibt beim Setzen der Punkte stehen. **Bild aktualisieren** fordert bewusst eine neue Aufnahme an.
+4. Wähle **Speichern** oder verwirf den Entwurf mit **Abbrechen**.
+
+Nach **Speichern** oder **Abbrechen** kehrst du zur bewegten Vorschau derselben Kamera zurück. Wechselst du zur Grafik und ist auch das Kameramenü geschlossen, endet die private Vorschau. Die lokale Wurferkennung und Trefferübermittlung auf dem Handy bleiben aktiv.
 
 Während der Kalibrierung wertet die ausgewählte Kamera keine Würfe aus. Die Einstellungen werden für diese Kamera gespeichert. Eine andere Kamera behält ihre eigene Auswahl, ihren Zoom und ihre Kalibrierung. Eine Kalibrierung ist kein Beweis, dass eine leere Scheibe erkannt wurde: Entferne vor dem Weiterspielen alle Darts und prüfe den Status im Board.
 

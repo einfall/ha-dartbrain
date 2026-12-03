@@ -1,6 +1,7 @@
 import { LobbyWrapper,MatchWrapper,SpectateWrapper } from './components/AppRoutes';
 import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import {useCameraControl} from './hooks/useCameraControl';
+import {usePrivateCameraPreview} from './hooks/usePrivateCameraPreview';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
 import {CameraControls} from './components/RemoteCameraPanel';
 import {CamerasMenu, COLLECTION_CAMERA_TAB} from './components/CamerasMenu';
@@ -73,6 +74,7 @@ export function App() {
   // useMatch. The refs are what let them be introduced without any of them owning the other.
   const devicesHandler = useRef<((msg: ServerMessage) => void) | null>(null);
   const cameraControlHandler=useRef<((message:CameraControlStateMessage)=>void)|null>(null);
+  const privatePreviewHandler=useRef<((message:ServerMessage)=>void)|null>(null);
   const mediaHandler = useRef<((msg: ServerMessage) => void) | null>(null);
 
   const {
@@ -115,6 +117,7 @@ export function App() {
   } = useMatch((msg) => {
     if (msg.type === 'seat_taken_over' || msg.type === 'match_closed' || msg.type === 'lobby_abandoned') stopIpadCamera();
     if(msg.type==='camera_control_state')cameraControlHandler.current?.(msg);
+    privatePreviewHandler.current?.(msg);
     devicesHandler.current?.(msg);
     mediaHandler.current?.(msg);
     handleEffectMessage(msg);
@@ -191,7 +194,7 @@ export function App() {
   const feedHandler = useRef<((from: string, message: ControlMessage) => void) | null>(null);
   const feedMedia = useRef<((from: string, data: ArrayBuffer) => void) | null>(null);
   const media = useMediaMesh(send, connected, {
-    tier: wantsMedia||(cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local') ? 'video' : 'disabled',
+    tier: wantsMedia ? 'video' : 'disabled',
     shareMedia:wantsMedia,
     // A match with more than two boards is never given a session, so joining one would only build
     // peer machinery for a roster that is never coming. Respected here as well as enforced there.
@@ -201,7 +204,7 @@ export function App() {
     declarationVersion: roomGeneration,
     declarationReady: devices.claimsReady,
     boardCamera:wantsMedia?boardCamera:null,
-    previewCamera:cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local'?selectedCameraKey:null,
+    previewCamera:null,
     onControl: (from, message, payload) => {
       evidenceHandler.current?.(from, message, payload);
       feedHandler.current?.(from, message);
@@ -232,11 +235,6 @@ export function App() {
   feedHandler.current = feed.handleControl;
   feedMedia.current = feed.handleMedia;
   const videoFeeds = labelVideoFeedsForMatch(feed.feeds, match);
-  useEffect(()=>{
-    if(!selectedCameraKey||selectedCameraKey==='local')return;
-    const offered=videoFeeds.find(f=>f.own&&f.deviceId===selectedCameraKey&&f.choice==='pending');
-    if(offered)feed.accept(offered.feedId);
-  },[selectedCameraKey,videoFeeds,feed.accept]);
   const displayFeed = { ...feed, feeds: videoFeeds };
 
   const currentBoardId = match?.players.find((p) => p.id === (match.currentVisit?.playerId ?? currentPlayer?.id))?.boardId ?? null;
@@ -262,9 +260,16 @@ export function App() {
 
   const ownBoardId = match?.players.find((p) => ownPlayerIds.includes(p.id))?.boardId ?? null;
   const opponentLiveFeed = selectVideoFeed(videoFeeds, currentBoardId, ownBoardId, isSpectator);
-  const selectedFeed=selectedCameraKey&&selectedCameraKey!=='local'?videoFeeds.find(f=>f.own&&f.deviceId===selectedCameraKey)??null:null;
-  const liveFeed=selectedCameraKey&&selectedCameraKey!=='local'?selectedFeed:opponentLiveFeed;
-  const cameraControl=useCameraControl(send,connected,[...(deviceSettingsOpen&&settingsCameraId?[settingsCameraId]:[]),...(selectedCameraKey&&selectedCameraKey!=='local'&&selectedFeed?.status!=='live'&&selectedCameraId?[selectedCameraId]:[])]);
+  const previewTargets=[...new Set([
+    ...(cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local'?[selectedCameraKey]:[]),
+    ...(deviceSettingsOpen&&settingsCameraKey!=='local'&&settingsCameraKey!==COLLECTION_CAMERA_TAB?[settingsCameraKey]:[]),
+  ])].filter(id=>devices.devices.some(device=>device.deviceId===id&&device.active&&device.online));
+  const privatePreview=usePrivateCameraPreview({send,connected,targets:previewTargets,iceServers:media.config?.iceServers});
+  privatePreviewHandler.current=privatePreview.handleMessage;
+  const selectedPrivatePreview=selectedCameraKey&&selectedCameraKey!=='local'?privatePreview.feeds[selectedCameraKey]:undefined;
+  const liveFeed=selectedCameraKey&&selectedCameraKey!=='local'?null:opponentLiveFeed;
+  const livePreviewIds=Object.entries(privatePreview.feeds).filter(([,feed])=>feed.status==='live').map(([id])=>id);
+  const cameraControl=useCameraControl(send,connected,[...(deviceSettingsOpen&&settingsCameraId?[settingsCameraId]:[]),...(cameraInBoard&&selectedCameraKey&&selectedCameraKey!=='local'&&selectedCameraId?[selectedCameraId]:[])],livePreviewIds);
   cameraControlHandler.current=cameraControl.handleMessage;
   const pendingVideoOffer = liveVideoActive
     ? videoFeeds.find((candidate) => !candidate.own && candidate.choice === 'pending') ?? null
@@ -398,7 +403,7 @@ export function App() {
   const localCameraName=boardCameraState.cameraName?'iPad · '+boardCameraState.cameraName:'iPad';
   const selectedCameraName=selectedCameraKey==='local'?localCameraName:selectedDevice?.label??'Ausgewählte Kamera';
   const settingsDevice=devices.devices.find(device=>device.deviceId===settingsCameraId);
-  const settingsFeed=settingsCameraKey!=='local'?videoFeeds.find(feed=>feed.own&&feed.deviceId===settingsCameraKey)??null:null;
+  const settingsPrivatePreview=settingsCameraKey!=='local'?privatePreview.feeds[settingsCameraKey]:undefined;
   const settingsEntry=settingsCameraId?cameraControl.values[settingsCameraId]:undefined;
   const settingsLabel=settingsCameraKey==='local'?'iPad':settingsDevice?.label??'Kamera';
   const settingsOnline=connected&&(settingsCameraKey==='local'?Boolean(integrated.identity):Boolean(settingsDevice?.active&&settingsDevice.online));
@@ -429,10 +434,11 @@ export function App() {
   },[deviceSettingsOpen,settingsCameraKey,cameraMenuTabIds]);
   const connectedCameraCount=activeCameras.length+(ipadEnabled&&boardCameraState.stream?.getVideoTracks().some(track=>track.readyState==='live')&&!activeCameras.some(camera=>camera.deviceId===integrated.identity?.deviceId)?1:0);
   const boardCameraPicker=cameraInBoard?<BoardCameraPicker choices={cameraChoices} selected={selectedCameraKey} cameraCount={connectedCameraCount} onSelect={selectCamera} onManage={openCameras}/>:undefined;
-  const remotePreview=selectedCameraKey&&selectedCameraKey!=='local'?cameraControl.values[selectedCameraKey]?.state?.previewFrame:undefined;
+  const remoteActive=selectedCameraKey&&selectedCameraKey!=='local'?(cameraControl.values[selectedCameraKey]?.state?.cameraActive??selectedDevice?.cameraActive??false):false;
+  const remotePreview=remoteActive&&selectedCameraKey?cameraControl.values[selectedCameraKey]?.state?.previewFrame:undefined;
   const matchCamera=selectedCameraKey&&selectedCameraKey!=='local'?{
-    status:(selectedDevice?.cameraError?'error':selectedFeed?.status==='live'||remotePreview&&Date.now()-remotePreview.capturedAt<5000?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
-    stream:null,label:selectedCameraName,scoring:Boolean(selectedDevice?.active&&selectedDevice.online&&selectedDevice.cameraActive),message:selectedDevice?.cameraError,onSettings:openCameras,
+    status:(!remoteActive?'off':selectedDevice?.cameraError?'error':selectedPrivatePreview?.status==='live'||remotePreview&&Date.now()-remotePreview.capturedAt<5000?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
+    stream:null,label:selectedCameraName,scoring:Boolean(selectedDevice?.active&&selectedDevice.online&&remoteActive),message:selectedDevice?.cameraError,onSettings:openCameras,
   }:selectedCameraKey==='local'&&defaultMatchCamera?{...defaultMatchCamera,label:localCameraName,onSettings:openCameras}:defaultMatchCamera;
   const cameraOptions = <CameraDeviceOptions connected={connected} pairing={devices.pairing} devices={devices.devices}
     media={media.config?.enabled ? wantsMedia : null} onMediaChange={next => setWantsMedia(saveMediaEnabled(next))}
@@ -459,7 +465,7 @@ export function App() {
         pairingCode={devices.pairingCode}
         onRequestPairingCode={devices.requestPairingCode}
         onCancelPairing={devices.cancelPairing}
-        onCameraSettings={openCameras}
+        onOpenCameras={openCameras}
         straightenVideo={straightenVideo}
         onStraightenVideoChange={(next) => setStraightenVideo(saveStraightenVideo(next))}
       />
@@ -485,6 +491,7 @@ export function App() {
       <Routes>
         <Route path="/" element={
           <HomePage
+            onOpenCameras={openCameras}
             onResumeLocalMatch={saved => {
               if (pendingHomeNavigation.current) return;
               pendingHomeNavigation.current = { matchId: saved.matchId };
@@ -555,6 +562,7 @@ export function App() {
           <MatchWrapper
             cameraPicker={boardCameraPicker}
             cameraSelection={selectedCameraKey}
+            privatePreview={remoteActive?selectedPrivatePreview:undefined}
             cameraSourceKey={selectedCameraId ? cameraControl.values[selectedCameraId]?.state?.cameraDeviceId : undefined}
             remotePreview={remotePreview}
             boardCameraControl={matchCamera}
@@ -613,7 +621,7 @@ export function App() {
           <Text>Die Kamera dieses iPads ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
           <Button disabled={!connected||!cameraAllowed} onClick={()=>{void unlockEffectSound();setCameraRequested(true);}}>USB-Kamera auf diesem iPad verwenden</Button>
         </Stack>:<CameraControls key={settingsCameraId??'local'} label={settingsLabel} state={settingsEntry?.state} busy={settingsEntry?.busy??false}
-          error={settingsEntry?.error} online={settingsOnline} feed={settingsFeed}
+          error={settingsEntry?.error} online={settingsOnline} privatePreview={settingsPrivatePreview}
           stream={settingsCameraKey==='local'?boardCameraState.stream:undefined}
           calibrationCanvas={settingsCameraKey==='local'?boardCameraState.calibrationCanvas:undefined}
           onAction={action=>settingsCameraId&&cameraControl.request(settingsCameraId,action)}

@@ -5,11 +5,23 @@ import { cameraPreviewUrl } from '../lib/cameraPreviewUrl';
 
 export type RemoteBoardPreview = CameraControlSnapshot['previewFrame'];
 /** The selected camera stays visible while waiting; an expired still is never called live. */
-export function RemoteBoardImage({ frame, label, metrics }: { frame?: RemoteBoardPreview; label?: string; metrics?: BoardReceiveMetrics }) {
+export function RemoteBoardImage({ frame, label, metrics, imageTestId='remote-board-preview' }: { frame?: RemoteBoardPreview; label?: string; metrics?: BoardReceiveMetrics; imageTestId?: string }) {
   const [fresh, setFresh] = useState(false);
-  const [image, setImage] = useState<{ url: string; receipt: number }>();
+  const [image, setImage] = useState<{ url: string; receipt: number; source: string }>();
   const ref = useRef<HTMLImageElement>(null);
   const displayed = useRef<string | null>(null);
+  const objectUrls = useRef(new Set<string>());
+  const pendingUrls = useRef(new Set<string>());
+  const release = (url: string) => {
+    pendingUrls.current.delete(url);
+    if (objectUrls.current.delete(url)) URL.revokeObjectURL(url);
+  };
+  useEffect(() => {
+    // This effect runs after the new image URL reaches the DOM. A fetch cleanup may run
+    // earlier, while React is still displaying the previous URL, and must not revoke it.
+    for (const url of objectUrls.current) if (url !== image?.url && !pendingUrls.current.has(url)) release(url);
+  }, [image?.url]);
+  useEffect(() => () => { for (const url of objectUrls.current) release(url); }, []);
   useEffect(() => {
     if (!frame || Date.now() - frame.capturedAt >= 5000) { setImage(undefined); return; }
     const controller = new AbortController();
@@ -22,10 +34,21 @@ export function RemoteBoardImage({ frame, label, metrics }: { frame?: RemoteBoar
       // An old cached snapshot selected again must not become new network traffic.
       if (!frame.image.startsWith('data:') || frame.capturedAt >= (metrics?.startedAtEpoch ?? 0)) metrics?.receive(blob.size);
       url = URL.createObjectURL(blob);
-      setImage({ url, receipt: frame.capturedAt });
+      objectUrls.current.add(url); pendingUrls.current.add(url);
+      const decoded = new Image(); decoded.src = url;
+      try { await decoded.decode(); }
+      catch (error) { release(url); throw error; }
+      if (controller.signal.aborted) { release(url); return; }
+      pendingUrls.current.delete(url);
+      setImage({ url, receipt: frame.capturedAt, source: frame.image });
     }).catch(() => { if (!controller.signal.aborted) { setImage(undefined); setFresh(false); } });
-    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [frame, metrics]);
+    return () => {
+      controller.abort();
+      // A pending decode has no DOM consumer. A published URL stays owned by the image
+      // until the next DOM commit (or unmount), including a newly queued React update.
+      if (url && pendingUrls.current.has(url)) release(url);
+    };
+  }, [frame?.image, frame?.capturedAt, metrics]);
   useEffect(() => {
     const remaining = frame ? Math.max(0, 5000 - (Date.now() - frame.capturedAt)) : 0;
     setFresh(remaining > 0);
@@ -33,7 +56,7 @@ export function RemoteBoardImage({ frame, label, metrics }: { frame?: RemoteBoar
     return () => clearTimeout(timer);
   }, [frame]);
   return <div className="match-board__live" style={{ background: '#181818', display: 'grid', placeItems: 'center', overflow: 'hidden', color: '#fff' }}>
-    {fresh && frame && image ? <img ref={ref} src={image.url} data-source={frame.image} alt={`Livebild · ${label ?? 'Kamera'}`} data-testid="remote-board-preview"
+    {fresh && frame && image ? <img ref={ref} src={image.url} data-source={image.source} alt={`Einzelbild-Vorschau · ${label ?? 'Kamera'}`} data-testid={imageTestId}
       onLoad={() => {
         if (displayed.current === image.url) return;
         displayed.current = image.url;

@@ -1,3 +1,4 @@
+import {openCameraMenu} from './cameraMenuHelpers';
 import { expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { installFakeCamera } from './fakeCamera';
 // DARTBRAIN_CAPTURE_GUIDE=1 npx playwright test -c playwright.guide.config.ts
 test.skip(process.env.DARTBRAIN_CAPTURE_GUIDE !== '1', 'Documentation images are regenerated explicitly.');
 test.use({ viewport: { width: 1180, height: 900 }, hasTouch: true, mediaEnabled: true });
-const images = fileURLToPath(new URL('../../src/client/public/spielanleitung/bilder/', import.meta.url));
+const images = process.env.DARTBRAIN_GUIDE_IMAGES ? process.env.DARTBRAIN_GUIDE_IMAGES.replace(/\/?$/, '/') : fileURLToPath(new URL('../../src/client/public/spielanleitung/bilder/', import.meta.url));
 const scenes = { empty: fileURLToPath(new URL('../media/board-empty.jpg', import.meta.url)) };
 
 test.beforeEach(async ({ page }) => {
@@ -83,8 +84,7 @@ test('captures device tabs, private calibration and image collection', async ({ 
   await installFakeCamera(page, scenes, { devices: [{ deviceId: 'usb', label: 'USB-Kamera' }] });
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } })).ok()).toBe(true);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Kameras', exact: true }).click();
-  const menu = page.getByRole('dialog', { name: 'Kameras', exact: true });
+  const menu = await openCameraMenu(page);
   await menu.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
   await expect(menu.getByLabel('Kamera auf diesem Gerät', { exact: true })).toBeEnabled({ timeout: 30_000 });
   await menu.getByLabel('Kamera auf diesem Gerät', { exact: true }).selectOption({ label: 'USB-Kamera' });
@@ -116,11 +116,13 @@ test('captures device tabs, private calibration and image collection', async ({ 
     await expect(menu.getByRole('slider', { name: 'Kamera-Zoom', exact: true })).toBeEnabled({ timeout: 20_000 });
     await expect(menu.getByTestId('camera-settings-preview')).toBeVisible();
     await expect(menu.getByTestId('camera-transmission')).toContainText(/Live.*FPS.*MB\/s/, { timeout: 30_000 });
+    await expect(menu.getByTestId('camera-preview-mode')).toHaveText('Livevideo · iPhone', {timeout: 30_000});
+    await expect(menu.getByTestId('camera-settings-native-video')).toBeVisible();
     await capture(page, '04-kameramenue.jpg');
-    await menu.getByRole('button', { name: 'Kalibrierung starten', exact: true }).click();
+    await menu.getByRole('button', { name: 'Kalibrieren', exact: true }).click();
     await expect(menu.getByRole('slider', { name: 'Linsenkorrektur', exact: true })).toBeEnabled({ timeout: 20_000 });
     await capture(page, '05-kalibrieren.jpg');
-    await menu.getByRole('button', { name: 'Kalibrierung abbrechen', exact: true }).click();
+    await menu.getByRole('button', { name: 'Abbrechen', exact: true }).click();
     await menu.getByRole('tab', { name: 'Bildsammlung & Modelltraining', exact: true }).click();
     await expect(menu.getByRole('heading', { name: 'Sammelsessions', exact: true })).toBeVisible();
     await menu.getByRole('button', { name: 'Neue Session', exact: true }).click();

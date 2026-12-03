@@ -144,3 +144,27 @@ it('keeps bounded transmission measurements on the existing private owner respon
  expect(stranger.last('camera_control_state')).toBeUndefined();
  expect(stranger.received.some(message=>'transmission' in message)).toBe(false);
 });
+
+it('gives each explicit calibration capture its own private upload reference and rejects a prior frame reference',()=>{
+ const {owner,phone,deviceId}=pair();getClient(owner.ws)!.boardKey='b'.repeat(64);
+ owner.send({type:'camera_control',deviceId,requestId:'freeze',action:{kind:'calibration_begin'}});
+ const first=phone.last('camera_control_request')!;expect(first.previewToken).toBe(first.requestId);
+ const image='/api/dartbrain/camera-preview/'+first.previewToken;
+ phone.send({type:'camera_control_result',requestId:first.requestId,state:{...sample,previewFrame:{image,capturedAt:Date.now()}}});
+ expect(owner.last('camera_control_state')).toMatchObject({requestId:'freeze',state:{previewFrame:{image}}});
+ owner.send({type:'camera_control',deviceId,requestId:'refresh-frozen',action:{kind:'calibration_capture'}});
+ const second=phone.last('camera_control_request')!;expect(second.previewToken).toBe(second.requestId);expect(second.previewToken).not.toBe(first.previewToken);
+ phone.send({type:'camera_control_result',requestId:second.requestId,state:{...sample,previewFrame:{image,capturedAt:Date.now()}}});
+ expect(owner.last('camera_control_state')).toMatchObject({requestId:'refresh-frozen',error:'Die Bildreferenz gehört zu einer anderen Kameraanfrage.'});
+});
+
+it('keeps the native private source lease independent of public media and JPEG fallback consumers',()=>{
+ const bridge=new CameraRemoteBridge(),cancel=vi.fn(),setter=vi.fn();
+ const native={video:{} as HTMLVideoElement,zoom:2,width:1280};
+ bridge.register(null,cancel,setter);bridge.registerNativeSource(()=>native);
+ bridge.setNativePreview(true);expect(bridge.nativeSource()).toBe(native);
+ bridge.setControlPreview(true);bridge.setPreview(false);bridge.setControlPreview(false);
+ expect(bridge.preview).toBe(true);expect(cancel).not.toHaveBeenCalled();
+ bridge.setNativePreview(false);expect(bridge.preview).toBe(false);expect(cancel).toHaveBeenCalledOnce();
+ bridge.registerNativeSource(null);expect(bridge.nativeSource()).toBeNull();
+});

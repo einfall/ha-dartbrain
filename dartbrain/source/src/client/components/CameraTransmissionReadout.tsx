@@ -13,7 +13,7 @@ function Sample({ sample }: { sample?: CameraTransmissionSample }) {
   }, [sample?.sampledAt]);
   return <Text size="xs" c="dimmed" role="status" data-testid="camera-transmission"
     data-sampled-at={sample?.sampledAt} data-mode={fresh ? sample?.mode : 'unavailable'}
-    title="Vom Kameragerät gemessene Bild-Nutzdaten. Drei-Sekunden-Fenster; ohne IP-/TLS-Overhead. Bei mehreren Empfängern zählen die gesendeten Bytes je Empfänger, Video-FPS je Bild nur einmal.">
+    title="Vom Kameragerät gemessene Bilddaten bzw. WebRTC-RTP-Nutzdaten. Drei-Sekunden-Fenster; ohne IP-/TLS-Overhead. Bei mehreren Empfängern zählen die gesendeten Bytes je Empfänger, Video-FPS je Bild nur einmal.">
     {!sample ? 'Übertragungswerte werden geladen …' : !fresh ? 'Übertragungswerte nicht aktuell' : cameraTransmissionText(sample)}
   </Text>;
 }

@@ -6,6 +6,7 @@ import type { MediaSourceStateMessage, ServerMessage } from '../shared/protocol'
 import type { Mesh } from './media/mesh';
 import type { ControlMessage, Region } from '../shared/media';
 import { useStillResponder, type StillSource } from './hooks/useStillResponder';
+import {usePrivateCameraSender} from './hooks/usePrivateCameraSender';
 import { useVideoResponder } from './hooks/useVideoResponder';
 import type { VideoFrameSource } from './media/videoPublisher';
 import { useScorerLink } from './hooks/useScorerLink';
@@ -44,6 +45,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   // two be introduced without either owning the other — the same arrangement App.tsx uses.
   const mediaHandler = useRef<((msg: ServerMessage) => void) | null>(null);
   const videoControl = useRef<((from: string, message: ControlMessage) => void) | null>(null);
+  const privatePreviewHandler=useRef<((message:ServerMessage)=>void)|null>(null);
   const sourceControl = useRef<((message: MediaSourceStateMessage) => void) | null>(null);
 
   // The camera lives inside ScorerPage and the mesh lives here, so the two are introduced through
@@ -69,7 +71,8 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   const [remoteCamera] = useState(()=>new CameraRemoteBridge(transmission));
   const [trainingFrames] = useState(() => new TrainingFrames(transmission));
   const link = useScorerLink({ integratedIdentity: embedded, standby, onServerMessage: (msg) => {
-    if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.sendBestEffort(message));}
+    if(msg.type==='camera_preview_request'||msg.type==='camera_preview_signal'){privatePreviewHandler.current?.(msg);}
+    else if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.sendBestEffort(message));}
     else if (msg.type === 'training_frame_request') {
       void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token, msg.beforeToken);
     } else {
@@ -102,6 +105,9 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
     },
     onSourceState: (message) => sourceControl.current?.(message),
   });
+
+  const nativePreview=usePrivateCameraSender({send:link.sendBestEffort,connected:link.connected&&!standby&&link.state?.status==='active',source:remoteCamera,iceServers:mesh.config?.iceServers??[]});
+  privatePreviewHandler.current=nativePreview.handleMessage;
 
   const video = useVideoResponder({
     meshRef,

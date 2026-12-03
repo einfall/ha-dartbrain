@@ -185,22 +185,30 @@ test('scorer entry and its refresh resolve modules beneath ingress', async ({ pa
 });
 
 
-test('native phone previews resolve through the owner ingress prefix in camera controls and the board', async ({ browser, page, app }, info) => {
+for (const cameraInIngress of [false, true]) test('private JPEG fallback preserves strict image references with ingress on the ' + (cameraInIngress ? 'camera' : 'owner'), async ({ browser, page, app }, info) => {
   const camera = await browser.newContext({ baseURL: app.nativeUrl, permissions: ['camera'] });
-  const received: string[] = [];
+  const expectedPrefix = cameraInIngress ? '' : prefix;
+  const received: string[] = [], missingObjectUrls: string[] = [];
+  page.on('requestfailed', request => {
+    if (request.url().startsWith('blob:') && request.failure()?.errorText.includes('ERR_FILE_NOT_FOUND')) missingObjectUrls.push(request.failure()!.errorText);
+  });
   page.on('request', request => { if (request.method() === 'GET' && request.url().includes('/camera-preview/')) received.push(new URL(request.url()).pathname); });
   try {
     await profiles(page, app);
-    await page.goto(app.ingressUrl + '/');
+    await page.goto((cameraInIngress ? app.nativeUrl : app.ingressUrl) + '/');
     await page.getByRole('button', {name:'Spielen', exact:true}).click();
     await page.getByRole('group', {name:'Spieler auswählen'}).getByRole('button', {name:'Ben', exact:true}).click();
     await page.getByRole('button', {name:'Spiel starten', exact:true}).click();
     await page.waitForURL('**/match/**');
     await skipOnboarding(camera);
     const phone = await camera.newPage();
-    await phone.addInitScript(() => Object.defineProperty(globalThis, 'VideoEncoder', {value:undefined, configurable:true}));
+    // Force only the video transport unavailable to verify the JPEG fallback on both production entries.
+    await phone.addInitScript(() => {
+      Object.defineProperty(globalThis, 'VideoEncoder', {value:undefined, configurable:true});
+      Object.defineProperty(globalThis, 'RTCPeerConnection', {value:undefined, configurable:true});
+    });
     await installFakeCamera(phone, {empty: fileURLToPath(new URL('../media/board-empty.jpg', import.meta.url))});
-    await phone.goto('/scorer?e2e=1');
+    await phone.goto((cameraInIngress ? app.ingressUrl : app.nativeUrl) + '/scorer?e2e=1');
     await page.getByRole('button', {name:'Kameras', exact:true}).click();
     const menu = page.getByRole('dialog', {name:'Kameras', exact:true});
     await menu.getByRole('button', {name:'Gerät verbinden', exact:true}).click();
@@ -216,16 +224,26 @@ test('native phone previews resolve through the owner ingress prefix in camera c
     const preview = menu.getByTestId('camera-settings-fallback');
     await expect(preview).toBeVisible({timeout:20000});
     await expect.poll(() => preview.evaluate((image:HTMLImageElement) => image.complete && image.naturalWidth >= 960)).toBe(true);
-    await expect(preview).toHaveAttribute('src', new RegExp('^' + prefix + '/api/dartbrain/camera-preview/'));
+    await expect(preview).toHaveAttribute('src', new RegExp('^' + expectedPrefix + '/api/dartbrain/camera-preview/'));
+    await expect(menu.getByText('Die Bildreferenz gehört zu einer anderen Kameraanfrage.', {exact:true})).toHaveCount(0);
+    await expect(menu.getByRole('button', {name:'Kamera beenden', exact:true})).toBeVisible();
+    await expect(menu.getByText('Die ausgewählte Kamera ist ausgeschaltet.', {exact:true})).toHaveCount(0);
+    await menu.getByRole('button', {name:'Kalibrieren', exact:true}).click();
+    await expect(menu.getByRole('button', {name:'Bild aktualisieren', exact:true})).toBeVisible();
+    await menu.getByRole('button', {name:'Abbrechen', exact:true}).click();
     await menu.getByRole('button', {name:'Kameras schließen', exact:true}).click();
     await page.getByRole('button', {name:'Ansicht wählen', exact:true}).click();
     await page.getByRole('menuitem', {name:'Native iPhone', exact:true}).click();
     const board = page.getByTestId('remote-board-preview');
     await expect(board).toBeVisible({timeout:15000});
     await expect.poll(() => board.evaluate((image:HTMLImageElement) => image.complete && image.naturalWidth >= 960)).toBe(true);
+    const firstBoardSource=await board.getAttribute('data-source');
+    await expect.poll(() => board.getAttribute('data-source'), {timeout:10000}).not.toBe(firstBoardSource);
+    await expect.poll(() => board.evaluate((image:HTMLImageElement) => image.complete && image.naturalWidth >= 960)).toBe(true);
     await expect(page.getByTestId('board-camera-fps')).not.toHaveText('–', {timeout:10000});
+    expect(missingObjectUrls).toEqual([]);
     expect(received.length).toBeGreaterThanOrEqual(2);
-    expect(received.every(path => path.startsWith(prefix + '/api/dartbrain/camera-preview/'))).toBe(true);
+    expect(received.every(path => path.startsWith(expectedPrefix + '/api/dartbrain/camera-preview/'))).toBe(true);
     await info.attach('private-preview-owner-paths', {body:JSON.stringify(received), contentType:'application/json'});
     await page.screenshot({path:info.outputPath('ingress-native-phone-board-pills.png')});
   } finally { await camera.close(); }

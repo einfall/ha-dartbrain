@@ -3,41 +3,48 @@ import { cameraPreviewUrl } from '../lib/cameraPreviewUrl';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Alert, Button, Group, NativeSelect, NumberInput, SimpleGrid, Slider, Stack, Switch, Text } from '@mantine/core';
 import type { CameraControlAction, CameraControlSnapshot, CameraSettingsPatch } from '../../shared/cameraControl';
-import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { startCanvasPreview } from '../lib/canvasPreview';
+import {NativeCameraVideo} from './NativeCameraVideo';
+import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
 
 interface PreviewProps {
   source?: HTMLCanvasElement | null;
   stream?: MediaStream | null;
+  nativeStream?: MediaStream | null;
+  nativeReady?: boolean;
+  onNativeFrame?: () => void;
+  onNativePresentation?: (active: boolean) => void;
+  active: boolean;
   zoom?: number;
   calibration?: CameraControlSnapshot['calibration'];
   fallback?: CameraControlSnapshot['previewFrame'];
 }
 
-function Preview({ source, stream, zoom = 1, calibration, fallback }: PreviewProps) {
+function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onNativePresentation, active, zoom = 1, calibration, fallback }: PreviewProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [fresh, setFresh] = useState(false);
   const [magnifiedAt, setMagnifiedAt] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
-    const remaining = fallback ? Math.max(0, 5000 - (Date.now() - fallback.capturedAt)) : 0;
+    if(calibration?.active&&fallback){setFresh(true);return;}
+    const remaining = active&&fallback ? Math.max(0, 5000 - (Date.now() - fallback.capturedAt)) : 0;
     setFresh(remaining > 0);
     const timer = setTimeout(() => setFresh(false), remaining);
     return () => clearTimeout(timer);
-  }, [fallback]);
+  }, [fallback,calibration?.active,active]);
   useEffect(() => {
-    if (!stream || !video.current) return;
+    if (!active || calibration?.active || !stream || !video.current) return;
     const element = video.current;
     element.srcObject = stream;
     void element.play().catch(() => {});
     return () => { element.srcObject = null; };
-  }, [stream]);
+  }, [stream,active,calibration?.active]);
   useEffect(() => {
-    if (!source || !canvas.current) return;
+    if (!active || !source || !canvas.current) return;
     return startCanvasPreview(source, canvas.current, !calibration?.active);
     // Lens/snapshot updates can also invalidate a reused calibration canvas.
-  }, [source, calibration?.active, calibration?.lens, fallback?.capturedAt]);
+  }, [active,source, calibration?.active, calibration?.lens, fallback?.capturedAt]);
   useEffect(() => {
     setMagnifiedAt(null);
     // On narrow screens the calibration button is below the picture. Bring the whole square
@@ -67,9 +74,14 @@ function Preview({ source, stream, zoom = 1, calibration, fallback }: PreviewPro
     data-magnified={Boolean(magnifiedAt)} onClick={magnify} onKeyDown={magnifyByKey}>
     <div style={{ position: 'absolute', inset: 0, transform: magnifiedAt ? 'scale(4)' : undefined,
       transformOrigin: magnifiedAt ? `${magnifiedAt.x}% ${magnifiedAt.y}%` : undefined }}>
-      {source ? <canvas ref={canvas} style={{ width: '100%', height: '100%' }} />
-        : stream ? <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: calibration?.active ? undefined : `scale(${zoom})` }} />
-        : fresh && fallback ? <img data-testid="camera-settings-fallback" src={cameraPreviewUrl(fallback.image)} alt="Private Vorschau der ausgewählten Kamera" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+      {active&&source ? <canvas ref={canvas} style={{ width: '100%', height: '100%' }} />
+        : active&&nativeStream&&!calibration?.active ? <NativeCameraVideo stream={nativeStream} label="Livevideo der ausgewählten Kamera" testId="camera-settings-native-video"
+            onPresented={onNativeFrame} onPresentationChange={onNativePresentation} ready={nativeReady}
+            fallback={fresh&&fallback ? <img data-testid="camera-settings-fallback" src={cameraPreviewUrl(fallback.image)} alt="Private Einzelbild-Vorschau der ausgewählten Kamera" style={{width:'100%',height:'100%',objectFit:'contain'}} />
+              : <Text c="white" p="md">Warte auf ein aktuelles Bild der ausgewählten Kamera …</Text>}
+            style={{position:'absolute',inset:0}} />
+        : active&&stream&&!calibration?.active ? <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: calibration?.active ? undefined : `scale(${zoom})` }} />
+        : active&&fresh && fallback ? <img data-testid="camera-settings-fallback" src={cameraPreviewUrl(fallback.image)} alt="Private Vorschau der ausgewählten Kamera" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         : <Text c="white" p="md">Warte auf ein aktuelles Bild der ausgewählten Kamera …</Text>}
       {calibration?.active && <svg data-testid="remote-calibration-overlay" viewBox="0 0 1 1" aria-label="Kalibrierung der ausgewählten Kamera"
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} fill="none" stroke="#4ade80" strokeWidth={0.002}>
@@ -87,28 +99,40 @@ export interface CameraControlsProps {
   busy: boolean;
   error?: string;
   online: boolean;
-  feed?: VideoFeedView | null;
+  privatePreview?: PrivateCameraPreviewFeed;
   stream?: MediaStream | null;
   calibrationCanvas?: HTMLCanvasElement | null;
   onAction: (action: CameraControlAction) => void;
   onCamera: (active: boolean) => void;
 }
 
-export function CameraControls({ label, state, busy, error, online, feed, stream, calibrationCanvas, onAction, onCamera }: CameraControlsProps) {
+export function CameraControls({ label, state, busy, error, online, privatePreview, stream, calibrationCanvas, onAction, onCamera }: CameraControlsProps) {
   const [zoom, setZoom] = useState(1);
   const [lens, setLens] = useState(0);
   const settings = state?.settings;
   const calibration = state?.calibration;
+  const [nativePresented, setNativePresented] = useState(false);
+  const active=state?.cameraActive===true;
+  const nativeCandidate=active&&!calibration?.active&&privatePreview?.stream?privatePreview:undefined;
+  const nativeLive=nativeCandidate?.status==='live'&&nativePresented?nativeCandidate:undefined;
+  useEffect(() => setNativePresented(false), [nativeCandidate?.stream]);
+  const previewMode=calibration?.active?'Kalibrierungsbild':nativeLive?'Livevideo':active&&stream?'Lokale Vorschau':active?'Einzelbild-Vorschau':'Kamera ausgeschaltet';
   useEffect(() => { if (settings) setZoom(settings.digitalZoom); }, [settings?.digitalZoom]);
   useEffect(() => { setLens(calibration?.lens ?? settings?.lens ?? 0); }, [calibration?.lens, settings?.lens]);
+  const actionRef = useRef(onAction); actionRef.current = onAction;
+  useEffect(() => {
+    if (!active || calibration?.active || nativeCandidate?.status !== 'live' || nativePresented) return;
+    const timer = setInterval(() => actionRef.current({kind:'preview'}), 1500);
+    return () => clearInterval(timer);
+  }, [active, calibration?.active, nativeCandidate?.status, nativeCandidate?.sessionId, nativePresented]);
   const disabled = busy || !online || !state;
   const settingsDisabled = disabled || Boolean(calibration?.active) || !state?.cameraActive;
   const patch = (change: CameraSettingsPatch) => onAction({ kind: 'settings', patch: change });
 
   return <Stack data-testid="camera-device-controls">
-    {state?.previewError && <Alert color="yellow" role="status">{state.previewError}</Alert>}
+    {state?.previewError&&!nativeLive&&(!stream||calibration?.active) && <Alert color="yellow" role="status">{state.previewError}</Alert>}
     {(!online || error) && <Alert color="orange" role="alert">{!online ? 'Dieses Gerät ist nicht verbunden. Die Einstellungen anderer Kameras bleiben erhalten.' : error}</Alert>}
-    {feed && (feed.status === 'stalled' || feed.status === 'unavailable') && <Alert color="yellow">Das Livebild ist unterbrochen. Der Gerätename kennzeichnet weiterhin die ausgewählte Kamera.</Alert>}
+
     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
       <Stack pos={{ base: 'static', sm: 'sticky' }} top={0} style={{ alignSelf: 'start' }} gap="sm">
         <NativeSelect label="Kamera auf diesem Gerät" disabled={disabled || Boolean(calibration?.active)} value={state?.cameraDeviceId ?? ''}
@@ -116,15 +140,15 @@ export function CameraControls({ label, state, busy, error, online, feed, stream
             ...(state?.cameras.map(camera => ({ value: camera.deviceId, label: camera.label })) ?? [])]}
           onChange={event => patch({ cameraDeviceId: event.currentTarget.value })} />
         <Group>
-          <Button variant="default" disabled={!online || busy} onClick={() => onCamera(!state?.cameraActive)}>{state?.cameraActive ? 'Kamera beenden' : 'Kamera starten'}</Button>
+          <Button variant="default" disabled={!online || busy || !state} onClick={() => onCamera(!state?.cameraActive)}>{!state?'Kamera wird abgefragt …':state.cameraActive ? 'Kamera beenden' : 'Kamera starten'}</Button>
           <Button variant="subtle" disabled={!online || busy} onClick={() => onAction({ kind: 'preview' })}>Aktualisieren</Button>
         </Group>
-        <Preview key={state?.cameraDeviceId ?? 'camera'} source={calibration?.active ? calibrationCanvas ?? null : feed?.status === 'live' ? feed.canvas : null}
+        <Preview key={state?.cameraDeviceId ?? 'camera'} active={active} nativeStream={nativeCandidate?.stream} nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented} source={calibration?.active ? calibrationCanvas ?? null : null}
           stream={calibration?.active ? null : stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame} />
+        <Text size="xs" c="dimmed">Kamera sendet</Text>
         <CameraTransmissionReadout sample={state?.transmission} />
-        <Text size="xs">{calibration?.active
-          ? 'Kalibrierungs-Standbild. Zum Vergrößern auf das Bild tippen; erneut tippen zum Verkleinern.'
-          : state?.previewFrame && !feed?.canvas && !stream ? 'Private Live-Vorschau · regelmäßig aktualisiert' : 'Livebild'} · {label}</Text>
+        <Text size="xs" data-testid="camera-preview-mode">{previewMode} · {label}</Text>
+        {calibration?.active&&<Text size="xs" c="dimmed">Eingefrorene Aufnahme. Zum Vergrößern auf das Bild tippen.</Text>}
         <Text size="xs" c="dimmed">{state?.cameraLabel ?? 'Kamera wird abgefragt'}{state?.cameraResolution ? ' · ' + state.cameraResolution : ''}</Text>
       </Stack>
       <Stack>
@@ -135,15 +159,15 @@ export function CameraControls({ label, state, busy, error, online, feed, stream
           step={state.capabilities.hardwareZoom.step} value={settings!.hardwareZoom} disabled={settingsDisabled}
           onChange={value => typeof value === 'number' && patch({ hardwareZoom: value })} />}
         <Group><Button disabled={disabled || !state?.cameraActive} onClick={() => onAction({ kind: calibration?.active ? 'calibration_capture' : 'calibration_begin' })}>
-          {calibration?.active ? 'Kalibrierungsbild erneuern' : 'Kalibrierung starten'}</Button></Group>
+          {calibration?.active ? 'Bild aktualisieren' : 'Kalibrieren'}</Button></Group>
         {calibration?.active ? <Stack gap="xs">
           <Text fw={700}>Kalibrierung · {label}</Text>
           <Text size="sm">Die grünen Linien auf die Drähte der Scheibe legen. Diese Kamera wertet während der Kalibrierung keine Würfe aus.</Text>
           <div><Text size="sm">Linsenkorrektur · {lens}</Text><Slider aria-label="Linsenkorrektur" thumbLabel="Linsenkorrektur" min={-100} max={100} value={lens}
             disabled={disabled} onChange={setLens} onChangeEnd={value => onAction({ kind: 'calibration_preview', value })} /></div>
           {!calibration.canCompute && <Alert color="yellow">Scheibe nicht ausreichend erkannt. Ausrichtung oder Beleuchtung prüfen und das Kalibrierungsbild erneuern.</Alert>}
-          <Group><Button disabled={disabled || !calibration.canCompute} onClick={() => onAction({ kind: 'calibration_commit' })}>Kalibrierung übernehmen</Button>
-            <Button disabled={disabled} variant="default" onClick={() => onAction({ kind: 'calibration_cancel' })}>Kalibrierung abbrechen</Button></Group>
+          <Group><Button disabled={disabled || !calibration.canCompute} onClick={() => onAction({ kind: 'calibration_commit' })}>Speichern</Button>
+            <Button disabled={disabled} variant="default" onClick={() => onAction({ kind: 'calibration_cancel' })}>Abbrechen</Button></Group>
         </Stack> : <Text size="sm">Gespeicherte Linsenkorrektur: {settings?.lens ?? 0}</Text>}
         <NativeSelect label="Erkennungsmodell dieser Kamera" disabled={settingsDisabled} value={settings?.model ?? 's_960'}
           data={[{ value: 's_960', label: '960 px' }, { value: 's_1280', label: '1280 px' }]}

@@ -1,3 +1,4 @@
+import { PRIVATE_PREVIEW_LEASE_MS, validPrivatePreviewId, validPrivatePreviewSignal } from '../shared/privateCameraPreview';
 import { pendingCheckout, pendingBust } from './match';
 import { logMatchMutation, logSessionEvent, sessionLoggingEnabled } from './sessionLog';
 import { sanitizeSessionDiagnostic } from '../shared/sessionDiagnostics';
@@ -65,6 +66,7 @@ import {
 
 /** Whichever side of the pairing this connection was, let go of it. */
 export function releaseScoringState(client: Client): void {
+  releasePrivateCameraPreviews(client);
   if (client.deviceId) {
     cameraScoringDiagnostic('scorer.disconnect', { camera: client.deviceId.slice(0, 8), active: isCameraActive(client.deviceId) });
     const owner = ownerOf(client.deviceId);
@@ -142,6 +144,8 @@ export function requestMissedTrainingCapture(board:string,kind:'missed'|'empty')
  * as soon as the phone makes one.
  */
 export function publishDevicesState(sessionId: string): void {
+  // An ownership change revokes native tracks immediately, not only the next SDP message.
+  prunePrivateCameraPreviews();
   const ws = findSessionSocket(sessionId);
   if (!ws) return;
   send(ws, { type: 'devices_state', devices: devicesForSession(sessionId) });
@@ -662,8 +666,9 @@ export function handleCameraControl(ws:WebSocket,msg:any):void{
  if([...cameraControlPending.values()].filter(p=>p.owner===client.sessionId&&p.deviceId===msg.deviceId).length>=4){error('Die Kamera bearbeitet noch eine Anfrage.');return;}
  const id=randomUUID();cameraControlPending.set(id,{owner:client.sessionId,ownerSocket:ws,deviceId:msg.deviceId,deviceSocket:socket,requestId:msg.requestId,expires:Date.now()+15000});
  const board=client.boardKey;
- if(msg.action.kind==='preview'&&board)registerCameraPreview(id,board,msg.deviceId,()=>ownerOf(msg.deviceId)===client.sessionId&&deviceSockets.get(msg.deviceId)===socket&&findSessionSocket(client.sessionId)===ws&&socket.readyState===socket.OPEN&&ws.readyState===ws.OPEN&&devicesForSession(client.sessionId).some(d=>d.deviceId===msg.deviceId&&d.online),()=>cameraControlPending.has(id));
- send(socket,{type:'camera_control_request',requestId:id,action:msg.action,...(msg.action.kind==='preview'&&board?{previewToken:id}:{})});
+ const capture=['preview','calibration_begin','calibration_capture'].includes(msg.action.kind);
+ if(capture&&board)registerCameraPreview(id,board,msg.deviceId,()=>ownerOf(msg.deviceId)===client.sessionId&&deviceSockets.get(msg.deviceId)===socket&&findSessionSocket(client.sessionId)===ws&&socket.readyState===socket.OPEN&&ws.readyState===ws.OPEN&&devicesForSession(client.sessionId).some(d=>d.deviceId===msg.deviceId&&d.online),()=>cameraControlPending.has(id));
+ send(socket,{type:'camera_control_request',requestId:id,action:msg.action,...(capture&&board?{previewToken:id}:{})});
 }
 export function handleCameraControlResult(ws:WebSocket,msg:any):void{
  pruneCameraControls();if(typeof msg.requestId!=='string')return;
@@ -676,4 +681,101 @@ export function handleCameraControlResult(ws:WebSocket,msg:any):void{
  if(typeof state?.previewFrame?.image==='string'&&state.previewFrame.image.startsWith('/api/')&&state.previewFrame.image!=='/api/dartbrain/camera-preview/'+msg.requestId){send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,error:'Die Bildreferenz gehört zu einer anderen Kameraanfrage.'});return;}
  if(state!==undefined&&!validCameraControlSnapshot(state)){send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,error:'Die Kamera hat ungültige Einstellungen gemeldet.'});return;}
  send(p.ownerSocket,{type:'camera_control_state',deviceId:p.deviceId,label:device.label,requestId:p.requestId,...(error?{error}:{}),...(state?{state}:{})});
+}
+
+
+/** Private preview sessions never enter a public media roster or match broadcast. */
+const privateCameraPreviews = new Map<
+  string,
+  { owner: string; ownerSocket: WebSocket; deviceId: string; deviceSocket: WebSocket; expires: number }
+>();
+function stopPrivateCameraPreview(id: string, reason?: string) {
+  const entry = privateCameraPreviews.get(id);
+  if (!entry) return;
+  privateCameraPreviews.delete(id);
+  send(entry.deviceSocket, { type: 'camera_preview_request', previewId: id, active: false });
+  send(entry.ownerSocket, {
+    type: 'camera_preview_signal',
+    previewId: id,
+    deviceId: entry.deviceId,
+    error: reason ?? 'Die private Vorschau wurde beendet.',
+  });
+}
+function releasePrivateCameraPreviews(client: Client) {
+  for (const [id, entry] of privateCameraPreviews)
+    if (client.deviceId === entry.deviceId || (!client.deviceId && client.sessionId === entry.owner))
+      stopPrivateCameraPreview(id);
+}
+function prunePrivateCameraPreviews() {
+  for (const [id, entry] of privateCameraPreviews)
+    if (
+      entry.expires < Date.now() ||
+      ownerOf(entry.deviceId) !== entry.owner ||
+      findSessionSocket(entry.owner) !== entry.ownerSocket ||
+      deviceSockets.get(entry.deviceId) !== entry.deviceSocket
+    )
+      stopPrivateCameraPreview(id);
+}
+export function handlePrivateCameraPreview(ws: WebSocket, msg: any): void {
+  prunePrivateCameraPreviews();
+  const client = getClient(ws);
+  if (!client || !validPrivatePreviewId(msg.previewId)) return;
+  if (msg.type === 'camera_preview_start') {
+    if (client.deviceId || findSessionSocket(client.sessionId) !== ws || typeof msg.deviceId !== 'string')
+      return;
+    const device = devicesForSession(client.sessionId).find((d) => d.deviceId === msg.deviceId),
+      socket = deviceSockets.get(msg.deviceId);
+    if (!device || !device.online || ownerOf(msg.deviceId) !== client.sessionId || !socket) {
+      send(ws, {
+        type: 'camera_preview_signal',
+        previewId: msg.previewId,
+        deviceId: msg.deviceId,
+        error: 'Diese Kamera ist nicht für diese Anzeige verfügbar.',
+      });
+      return;
+    }
+    const previous = privateCameraPreviews.get(msg.previewId);
+    if (
+      previous &&
+      (previous.ownerSocket !== ws || previous.deviceSocket !== socket || previous.deviceId !== msg.deviceId)
+    )
+      return;
+    // One camera-to-display stream, even if a stale component requests a second session.
+    for (const [id, entry] of privateCameraPreviews)
+      if (entry.ownerSocket === ws && entry.deviceId === msg.deviceId && id !== msg.previewId)
+        stopPrivateCameraPreview(id);
+    if (
+      !previous &&
+      [...privateCameraPreviews.values()].filter((e) => e.owner === client.sessionId).length >= 4
+    )
+      return;
+    privateCameraPreviews.set(msg.previewId, {
+      owner: client.sessionId,
+      ownerSocket: ws,
+      deviceId: msg.deviceId,
+      deviceSocket: socket,
+      expires: Date.now() + PRIVATE_PREVIEW_LEASE_MS,
+    });
+    send(socket, { type: 'camera_preview_request', previewId: msg.previewId, active: true });
+    return;
+  }
+  const entry = privateCameraPreviews.get(msg.previewId);
+  if (!entry) return;
+  if (msg.type === 'camera_preview_stop') {
+    if (entry.ownerSocket === ws && !client.deviceId && msg.deviceId === entry.deviceId)
+      stopPrivateCameraPreview(msg.previewId);
+    return;
+  }
+  if (!validPrivatePreviewSignal(msg)) return;
+  const source = entry.deviceSocket === ws && client.deviceId === entry.deviceId;
+  const owner = entry.ownerSocket === ws && !client.deviceId && client.sessionId === entry.owner;
+  if (!source && !owner) return;
+  if (msg.description && msg.description.type !== (source ? 'offer' : 'answer')) return;
+  const result = {
+    type: 'camera_preview_signal' as const,
+    previewId: msg.previewId,
+    deviceId: entry.deviceId,
+    ...(msg.description ? { description: msg.description } : { error: msg.error }),
+  };
+  send(source ? entry.ownerSocket : entry.deviceSocket, result);
 }

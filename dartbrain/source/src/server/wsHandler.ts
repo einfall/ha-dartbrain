@@ -75,6 +75,7 @@ import {
   handleDeactivateDevice,
   handlePowerOffDevice,
   handleCameraControl,
+  handlePrivateCameraPreview,
   handleCameraControlResult,
   handleScorerCamera,
   handleScorerHello,
@@ -306,8 +307,9 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
   // a gameplay handler, and every one of them is gated on the sender's roster — which the server
   // computed itself, and which a scoring device has no way to talk itself into.
   const isScorerMessage = msg.type.startsWith('scorer_')||msg.type==='camera_control_result';
+  const isPrivatePreview = msg.type==='camera_preview_signal';
   const isMediaMessage = msg.type.startsWith('media_');
-  if (client?.deviceId && !isScorerMessage && !isMediaMessage) return;
+  if (client?.deviceId && !isScorerMessage && !isMediaMessage && !isPrivatePreview) return;
   if (isScorerMessage && !client?.deviceId && msg.type !== 'scorer_pair' && msg.type !== 'scorer_hello') return;
   if (isMediaMessage && !CONFIG.media.enabled) return;
 
@@ -423,6 +425,10 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
     case 'scorer_name':
       handleScorerName(ws, msg);
       break;
+    case 'camera_preview_start':
+    case 'camera_preview_stop':
+    case 'camera_preview_signal':
+      handlePrivateCameraPreview(ws,msg);break;
     case 'camera_control':
       handleCameraControl(ws,msg);break;
     case 'camera_control_result':

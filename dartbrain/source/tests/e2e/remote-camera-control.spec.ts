@@ -1,6 +1,7 @@
 import {expect,type Browser,type BrowserContext,type Locator,type Page} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
 import {test} from './dartbrain-fixtures';
+import {openCameraMenu} from './cameraMenuHelpers';
 import {installFakeCamera,showScene} from './fakeCamera';
 import {pairingCode,renameScorerDevice,setSwitch,skipOnboarding,startScorerCamera,openScorerSettings,closeScorerSettings} from './appHelpers';
 
@@ -22,8 +23,8 @@ async function openSettings(page:Page,name:string,allowFallback=false){
   const preview=page.locator('[data-grid-item="board"] video');await expect(preview).toBeVisible();
   await expect.poll(()=>preview.evaluate((video:HTMLVideoElement)=>(video.srcObject as MediaStream|null)?.getVideoTracks().find(track=>track.readyState==='live')?.label)).toBe(USB);
  }else if(!allowFallback){
-  const live=page.getByTestId('live-board-feed'),photo=page.getByTestId('remote-board-preview');
-  await expect(live.or(photo)).toBeVisible({timeout:20000});
+  const live=page.getByTestId('live-board-feed'),photo=page.getByTestId('remote-board-preview'),native=page.getByTestId('native-board-video');
+  await expect(live.or(photo).or(native).first()).toBeVisible({timeout:20000});
   if(await live.isVisible()){
    await expect(live).toHaveAttribute('aria-label','Live board video: '+name);
    await expect.poll(()=>live.locator('canvas').evaluate((canvas:HTMLCanvasElement)=>canvas.width>1&&canvas.height>1&&canvas.getContext('2d')!.getImageData(0,0,1,1).data[3]>0)).toBe(true);
@@ -76,7 +77,7 @@ async function globalShareAboveTabs(dialog:Locator){
  expect(shareBox.y+shareBox.height).toBeLessThanOrEqual(tabs.y);
 }
 async function lens(dialog:Locator,value:number,source?:Page,player?:Page){
- await dialog.getByRole('button',{name:'Kalibrierung starten',exact:true}).click();
+ await dialog.getByRole('button',{name:'Kalibrieren',exact:true}).click();
  const slider=dialog.getByRole('slider',{name:'Linsenkorrektur',exact:true});
  await expect(slider).toBeEnabled({timeout:20000});
  const magnifier=dialog.getByTestId('camera-settings-preview');
@@ -85,27 +86,29 @@ async function lens(dialog:Locator,value:number,source?:Page,player?:Page){
  if(source&&player){
   const before=await player.locator('[data-visit-slot]').allTextContents();
   await showScene(source,'darts');
-  await dialog.getByRole('button',{name:'Kalibrierungsbild erneuern',exact:true}).click();
+  await dialog.getByRole('button',{name:'Bild aktualisieren',exact:true}).click();
   await expect(slider).toBeEnabled({timeout:20000});
   expect(await player.locator('[data-visit-slot]').allTextContents()).toEqual(before);
   await showScene(source,'empty');
  }
  const direction=value<0?'ArrowLeft':'ArrowRight';
  for(let n=1;n<=Math.abs(value);n++)await adjust(dialog,'Linsenkorrektur',direction,Math.sign(value)*n);
- await dialog.getByRole('button',{name:'Kalibrierung übernehmen',exact:true}).click();
- await expect(dialog.getByRole('button',{name:'Kalibrierung starten',exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+ await expect(dialog.getByRole('button',{name:'Kalibrieren',exact:true})).toBeVisible();
 }
 async function readLens(dialog:Locator,value:number){
- await dialog.getByRole('button',{name:'Kalibrierung starten',exact:true}).click();
+ await dialog.getByRole('button',{name:'Kalibrieren',exact:true}).click();
  const slider=dialog.getByRole('slider',{name:'Linsenkorrektur',exact:true});
  await expect(slider).toBeEnabled({timeout:20000});
  await expect.poll(async()=>Number(await slider.getAttribute('aria-valuenow'))).toBe(value);
  await adjust(dialog,'Linsenkorrektur','ArrowRight',value+1);
- await dialog.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
+ await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
  await expect(dialog.getByText('Gespeicherte Linsenkorrektur: '+value,{exact:true})).toBeVisible();
 }
 async function addPhone(browser:Browser,page:Page,baseURL:string,name:string,withoutEncoder=false){
- const context=await browser.newContext({baseURL,permissions:['camera']});
+ const context=await browser.newContext({baseURL,permissions:['camera'],userAgent:name.startsWith('Android')
+  ?'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'
+  :'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'});
  if(withoutEncoder)await context.addInitScript(()=>{
   Object.defineProperty(globalThis,'VideoEncoder',{value:undefined,configurable:true});
   const state=window as unknown as {__clearStates:Array<{waiting:boolean;cameras:number}>;__cameraBytes:number};state.__clearStates=[];state.__cameraBytes=0;
@@ -133,8 +136,7 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await installFakeCamera(page,SCENES,{devices:[{deviceId:'tablet-camera',label:'Tablet camera'},{deviceId:'board-usb',label:USB}]});
  expect((await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}})).ok()).toBe(true);
  await page.goto('/');
- await page.getByRole('button',{name:'Kameras',exact:true}).click();
- const cameras=page.getByRole('dialog',{name:'Kameras',exact:true});
+ const cameras=await openCameraMenu(page);
  await cameras.getByRole('button',{name:'USB-Kamera auf diesem iPad verwenden',exact:true}).click();
  await expect(cameras.getByLabel('Kamera auf diesem Gerät',{exact:true})).toBeEnabled({timeout:30000});
  await expect(cameras.getByLabel('Kamera auf diesem Gerät',{exact:true})).toHaveValue('');
@@ -193,7 +195,7 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
   await disconnect.getByRole('button',{name:'Nein',exact:true}).click();
   await expect(disconnect).toBeHidden();
   await closeSettings(page.getByRole('dialog',{name:'Kameras',exact:true}));
-  await expect(page.getByTestId('live-board-feed').or(page.getByTestId('remote-board-preview'))).toBeVisible();
+  await expect(page.getByTestId('live-board-feed').or(page.getByTestId('remote-board-preview')).or(page.getByTestId('native-board-video')).first()).toBeVisible();
   const settingsB=await openSettings(page,'Android rechts');
   await expect(settingsB.getByRole('slider',{name:'Kamera-Zoom',exact:true})).toHaveAttribute('aria-valuenow','1');
   await adjust(settingsB,'Kamera-Zoom','ArrowRight',1.05);await adjust(settingsB,'Kamera-Zoom','ArrowRight',1.1);await lens(settingsB,-2);
@@ -266,27 +268,28 @@ test('recovers a paused inference video, verifies the empty board and refreshes 
  await expect(page.locator('[data-waiting="true"]')).toHaveCount(0,{timeout:15000});
  const slots=await page.locator('[data-visit-slot]').allTextContents();
  const dialog=await openSettings(page,USB_LABEL);
- await dialog.getByRole('button',{name:'Kalibrierung starten',exact:true}).click();
- await expect(dialog.getByText(/Kalibrierungs-Standbild/)).toBeVisible();
+ await dialog.getByRole('button',{name:'Kalibrieren',exact:true}).click();
+ await expect(dialog.getByText(/Eingefrorene Aufnahme/)).toBeVisible();
  const pixels=()=>dialog.getByTestId('camera-settings-preview').locator('canvas').evaluate((c:HTMLCanvasElement)=>c.toDataURL());
  const empty=await pixels();
  await showScene(page,'darts');
- await dialog.getByRole('button',{name:'Kalibrierungsbild erneuern',exact:true}).click();
+ await dialog.getByRole('button',{name:'Bild aktualisieren',exact:true}).click();
  await expect.poll(pixels).not.toBe(empty);
  const darts=await pixels();
  await source.evaluate((v:HTMLVideoElement)=>v.pause());
  await showScene(page,'empty');
- await dialog.getByRole('button',{name:'Kalibrierungsbild erneuern',exact:true}).click();
+ await dialog.getByRole('button',{name:'Bild aktualisieren',exact:true}).click();
  await expect.poll(pixels).not.toBe(darts);
  expect(await page.locator('[data-visit-slot]').allTextContents()).toEqual(slots);
  await dialog.screenshot({path:info.outputPath('fresh-calibration-still.png')});
- await dialog.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
+ await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
  await closeSettings(dialog);
 });
 
 
 test('private iPhone settings work without VideoEncoder and both cameras must freshly confirm an empty board',async({browser,page,context,baseURL},info)=>{
  test.setTimeout(180000);
+ await context.addInitScript(()=>Object.defineProperty(globalThis,'RTCPeerConnection',{value:undefined,configurable:true}));
  await startUsbMatch(page,context);
  const phone=await addPhone(browser,page,baseURL!,'iPhone ohne Encoder',true);
  try{
@@ -295,6 +298,12 @@ test('private iPhone settings work without VideoEncoder and both cameras must fr
   await expect(photo).toBeVisible({timeout:15000});
   await expect.poll(()=>photo.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThanOrEqual(960);
   expect(await phone.page.evaluate(()=>typeof VideoEncoder)).toBe('undefined');
+  await dialog.getByRole('button',{name:'Kamera beenden',exact:true}).click();
+  await expect(dialog.getByRole('button',{name:'Kamera starten',exact:true})).toBeEnabled({timeout:15000});
+  await expect(photo).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Kamera starten',exact:true}).click();
+  await expect(dialog.getByRole('button',{name:'Kamera beenden',exact:true})).toBeEnabled({timeout:20000});
+  await expect(photo).toBeVisible({timeout:15000});
   await adjust(dialog,'Kamera-Zoom','ArrowRight',1.05);
   await lens(dialog,1,phone.page,page);
   await expect(photo).toBeVisible({timeout:15000});
@@ -351,7 +360,7 @@ test('private tabs work with both sharing switches off and persist settings per 
   await openScorerSettings(phone.page);
   await phone.page.getByLabel('Share this view',{exact:true}).selectOption('disabled');
   await closeScorerSettings(phone.page);
-  await expect(menu.getByTestId('camera-settings-fallback')).toBeVisible({timeout:15000});
+  await expect(menu.getByTestId('camera-settings-native-video')).toBeVisible({timeout:20000});
   await adjust(menu,'Kamera-Zoom','ArrowRight',1.05);await lens(menu,1);
   await expect(menu.getByRole('switch',{name:/^Kamerabilder im Spiel teilen/})).not.toBeChecked();
   await menu.getByRole('tab',{name:'iPad',exact:true}).click();
@@ -378,7 +387,7 @@ test('private tabs work with both sharing switches off and persist settings per 
   await menu.screenshot({path:info.outputPath('device-tabs-private-per-camera.png')});
   await closeSettings(menu);
   await expect(page.getByTestId('selected-camera-name')).toContainText('Privates iPhone');
-  await expect(page.getByTestId('remote-board-preview')).toBeVisible({timeout:15000});
+  await expect(page.getByTestId('native-board-video')).toBeVisible({timeout:20000});
   expect(await phone.page.getByTestId('scorer-status').innerText()).toBe('Scoring for a player');
  }finally{await phone.context.close();}
 });
@@ -386,6 +395,7 @@ test('private tabs work with both sharing switches off and persist settings per 
 
 test('camera transmission rates use the same source sample on phone and tablet, tolerate clock skew and expire stopped traffic',async({browser,page,context,baseURL},info)=>{
  test.setTimeout(150000);
+ await context.addInitScript(()=>Object.defineProperty(globalThis,'RTCPeerConnection',{value:undefined,configurable:true}));
  await startUsbMatch(page,context);
  const phone=await addPhone(browser,page,baseURL!,'iPhone Messwerte',true);
  await phone.page.setViewportSize({width:390,height:844});
@@ -422,19 +432,20 @@ test('camera transmission rates use the same source sample on phone and tablet, 
   await page.setViewportSize({width:390,height:844});
   await reopened.getByTestId('camera-transmission').scrollIntoViewIfNeeded();
   await expect(reopened.getByTestId('camera-transmission')).toBeInViewport();
-  await reopened.getByRole('button',{name:'Kalibrierung starten',exact:true}).click();
+  await reopened.getByRole('button',{name:'Kalibrieren',exact:true}).click();
   const preview=reopened.getByTestId('camera-settings-preview');
   await preview.scrollIntoViewIfNeeded();
   await previewVisible(reopened);
   const bounds=await preview.boundingBox();expect(bounds!.width).toBeGreaterThanOrEqual(160);expect(bounds!.width).toBeLessThan(390);
   await preview.press('Enter');await expect(preview).toHaveAttribute('data-magnified','true');
   await preview.press('Enter');await expect(preview).toHaveAttribute('data-magnified','false');
-  await reopened.getByRole('button',{name:'Kalibrierung abbrechen',exact:true}).click();
+  await reopened.getByRole('button',{name:'Abbrechen',exact:true}).click();
  }finally{await phone.context.close();}
 });
 
 test('board pills measure the selected displayed preview, reset on switches and distinguish local from received JPEGs',async({browser,page,context,baseURL},info)=>{
  test.setTimeout(120000);
+ await context.addInitScript(()=>Object.defineProperty(globalThis,'RTCPeerConnection',{value:undefined,configurable:true}));
  await startUsbMatch(page,context);
  await selectCamera(page,USB_LABEL);
  const fps=page.getByTestId('board-camera-fps'),rate=page.getByTestId('board-camera-rate');
@@ -477,4 +488,116 @@ test('board pills measure the selected displayed preview, reset on switches and 
   await page.screenshot({path:info.outputPath('board-local-preview-pills-tablet.png')});
   await info.attach('displayed-fps-modes',{body:JSON.stringify({local,jpeg:received}),contentType:'application/json'});
  }finally{await phone.context.close();}
+});
+
+/** Inspect actual native video-track peers, excluding the existing data-channel mesh. */
+async function recordNativePeers(context:BrowserContext){
+ await context.addInitScript(()=>{
+  const peers:RTCPeerConnection[]=[];
+  (window as unknown as {__nativePeers:RTCPeerConnection[]}).__nativePeers=peers;
+  const Base=RTCPeerConnection;
+  window.RTCPeerConnection=class extends Base{
+   constructor(configuration?:RTCConfiguration){super(configuration);peers.push(this);}
+  };
+ });
+}
+async function nativeReceiverCount(page:Page){
+ return page.evaluate(()=>(window as unknown as {__nativePeers:RTCPeerConnection[]}).__nativePeers.filter(peer=>
+  peer.connectionState!=='closed'&&peer.getReceivers().some(receiver=>receiver.track?.kind==='video')).length);
+}
+
+test.describe('iPad display and iPhone camera',()=>{
+ test.use({userAgent:'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'});
+for(const presentationApi of ['RVFC','playback quality'] as const) test(`native private WebRTC reuses one stream, freezes calibration, falls back on interruption and leaves scoring active (${presentationApi})`,async({browser,page,context,baseURL},info)=>{
+ test.setTimeout(240000);
+ await recordNativePeers(context);
+ if(presentationApi==='playback quality')await context.addInitScript(()=>Object.defineProperty(HTMLVideoElement.prototype,'requestVideoFrameCallback',{value:undefined,configurable:true}));
+ await startUsbMatch(page,context);
+ const phone=await addPhone(browser,page,baseURL!,'iPhone WebRTC',true);
+ let jpegUploads=0;
+ phone.page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/camera-preview/'))jpegUploads++;});
+ try{
+  const menu=await openSettings(page,'iPhone WebRTC');
+  await setSwitch(menu.getByRole('switch',{name:/^Kamerabilder im Spiel teilen/}),false);
+  await openScorerSettings(phone.page);
+  await phone.page.getByLabel('Share this view',{exact:true}).selectOption('disabled');
+  await closeScorerSettings(phone.page);
+  expect(await phone.page.evaluate(()=>typeof VideoEncoder)).toBe('undefined');
+  const live=menu.getByTestId('camera-settings-native-video');
+  try { await expect(menu.getByTestId('camera-preview-mode')).toHaveText('Livevideo · iPhone WebRTC',{timeout:30000}); }
+  catch(error) {
+   const videos=await page.locator('video').evaluateAll(elements=>(elements as HTMLVideoElement[]).map(element=>({testId:element.dataset.testid,ready:element.readyState,paused:element.paused,time:element.currentTime,quality:element.getVideoPlaybackQuality?{total:element.getVideoPlaybackQuality().totalVideoFrames,dropped:element.getVideoPlaybackQuality().droppedVideoFrames}:null,webkitDecoded:(element as unknown as {webkitDecodedFrameCount?:number}).webkitDecodedFrameCount,opacity:getComputedStyle(element).opacity,bounds:element.getBoundingClientRect().toJSON()})));
+   await info.attach('actual-native-video-diagnostics',{body:JSON.stringify(videos),contentType:'application/json'});throw error;
+  }
+  await expect(live).toHaveCSS('opacity','1');
+  await expect(menu.getByRole('button',{name:'Kamera beenden',exact:true})).toBeEnabled();
+  await expect(menu.getByText('Die ausgewählte Kamera ist ausgeschaltet.',{exact:true})).toHaveCount(0);
+  await expect.poll(()=>nativeReceiverCount(page)).toBe(1);
+  const ids=await page.evaluate(()=>[...document.querySelectorAll<HTMLVideoElement>('[data-testid="camera-settings-native-video"], [data-testid="native-board-video"]')].map(video=>(video.srcObject as MediaStream|null)?.id));
+  expect(ids).toHaveLength(2);expect(new Set(ids).size).toBe(1);
+  const originalStream=ids[0];
+  await expect(menu.getByTestId('camera-transmission')).toHaveAttribute('data-mode','live',{timeout:10000});
+  await menu.screenshot({path:info.outputPath('private-webrtc-camera-menu.png')});
+  await page.waitForTimeout(2000);const steady=jpegUploads;
+  await page.waitForTimeout(3200);expect(jpegUploads).toBe(steady);
+  await adjust(menu,'Kamera-Zoom','ArrowRight',1.05);
+  await expect.poll(()=>phone.page.evaluate(()=>(window as unknown as {__scorer:{digitalZoom:number}}).__scorer.digitalZoom)).toBe(1.05);
+  await expect.poll(()=>live.evaluate((video:HTMLVideoElement)=>(video.srcObject as MediaStream|null)?.id)).toBe(originalStream);
+  await menu.getByRole('button',{name:'Kalibrieren',exact:true}).click();
+  const frozen=menu.getByTestId('camera-settings-fallback');
+  await expect(menu.getByTestId('camera-preview-mode')).toHaveText('Kalibrierungsbild · iPhone WebRTC');
+  await expect(frozen).toBeVisible({timeout:20000});
+  await expect.poll(()=>frozen.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThanOrEqual(960);
+  const firstFrame=await frozen.getAttribute('src');
+  const before=await page.locator('[data-visit-slot]').allTextContents();
+  await showScene(phone.page,'darts');await page.waitForTimeout(2000);
+  expect(await frozen.getAttribute('src')).toBe(firstFrame);
+  expect(await page.locator('[data-visit-slot]').allTextContents()).toEqual(before);
+  await menu.getByRole('button',{name:'Bild aktualisieren',exact:true}).click();
+  await expect.poll(()=>frozen.getAttribute('src')).not.toBe(firstFrame);
+  await showScene(phone.page,'empty');
+  await menu.getByRole('button',{name:'Bild aktualisieren',exact:true}).click();
+  const save=menu.getByRole('button',{name:'Speichern',exact:true});
+  await expect(save).toBeEnabled({timeout:20000});await save.click();
+  await expect(menu.getByTestId('camera-preview-mode')).toHaveText('Livevideo · iPhone WebRTC',{timeout:15000});
+  await closeSettings(menu);
+  const boardVideo=page.getByTestId('native-board-video');
+  await expect(page.getByTestId('board-preview-mode')).toHaveText('Livevideo');
+  await expect.poll(async()=>Number((await page.getByTestId('board-camera-fps').innerText()).replace(',','.').replace(/[^\d.]/g,''))).toBeGreaterThan(1);
+  await expect(page.getByTestId('board-camera-rate')).toHaveText(/^\d+,\d{2} MB\/s$/);
+  await expect.poll(()=>boardVideo.evaluate((video:HTMLVideoElement)=>(video.srcObject as MediaStream|null)?.id)).toBe(originalStream);
+  await expect.poll(()=>nativeReceiverCount(page)).toBe(1);
+  // Decoder/connection health is insufficient: a paused actual display must restore JPEG fallback.
+  await boardVideo.evaluate((video:HTMLVideoElement)=>video.pause());
+  await expect(page.getByTestId('board-preview-mode')).toHaveText('Einzelbild-Vorschau',{timeout:7000});
+  await expect(page.getByTestId('remote-board-preview')).toBeVisible({timeout:10000});
+  await boardVideo.evaluate((video:HTMLVideoElement)=>video.play());
+  await expect(page.getByTestId('board-preview-mode')).toHaveText('Livevideo',{timeout:10000});
+  await page.evaluate(()=>{
+   for(const peer of (window as unknown as {__nativePeers:RTCPeerConnection[]}).__nativePeers)
+    if(peer.connectionState!=='closed'&&peer.getReceivers().some(receiver=>receiver.track?.kind==='video'))peer.close();
+  });
+  await expect(page.getByTestId('board-preview-mode')).toHaveText('Einzelbild-Vorschau',{timeout:7000});
+  await expect(page.getByTestId('remote-board-preview')).toBeVisible({timeout:10000});
+  const interrupted=jpegUploads;
+  await expect.poll(()=>jpegUploads,{timeout:10000}).toBeGreaterThan(interrupted);
+  await expect(page.getByTestId('board-preview-mode')).toHaveText('Livevideo',{timeout:25000});
+  await expect.poll(()=>nativeReceiverCount(page)).toBe(1);
+  await page.waitForTimeout(1800);const restored=jpegUploads;
+  await page.waitForTimeout(3200);expect(jpegUploads).toBe(restored);
+  await page.screenshot({path:info.outputPath('private-webrtc-board-restored.png')});
+  await selectCamera(page,'Grafik');
+  await expect.poll(()=>nativeReceiverCount(page)).toBe(0);
+  await expect(page.getByTestId('board-camera-metrics')).toHaveCount(0);
+  await expect(phone.page.getByTestId('camera-transmission')).toHaveText('Verbunden · kein Livestream',{timeout:12000});
+  await phone.page.evaluate(()=>{(window as unknown as {__scorer:{motion:{arm:()=>void}}}).__scorer.motion.arm();});
+  await showScene(phone.page,'darts');
+  await expect(page.locator('[data-visit-slot]').first()).not.toContainText('—',{timeout:30000});
+  await expect(phone.page.getByTestId('scorer-status')).toHaveText('Scoring for a player');
+  await info.attach('private-preview-lifecycle',{body:JSON.stringify({sameBoardMenuStream:originalStream,steadyJpegUploads:steady,interruptedJpegUploads:interrupted,restoredJpegUploads:restored}),contentType:'application/json'});
+ }catch(error){
+  const videos=await page.locator('video').evaluateAll(elements=>(elements as HTMLVideoElement[]).map(element=>({testId:element.dataset.testid,ready:element.readyState,paused:element.paused,time:element.currentTime,quality:element.getVideoPlaybackQuality?{total:element.getVideoPlaybackQuality().totalVideoFrames,dropped:element.getVideoPlaybackQuality().droppedVideoFrames}:null,webkitDecoded:(element as unknown as {webkitDecodedFrameCount?:number}).webkitDecodedFrameCount,opacity:getComputedStyle(element).opacity,bounds:element.getBoundingClientRect().toJSON()})));
+  await info.attach('native-video-state-at-failure',{body:JSON.stringify(videos),contentType:'application/json'});throw error;
+ }finally{await phone.context.close();}
+});
 });

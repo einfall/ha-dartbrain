@@ -1,3 +1,12 @@
+## 1.11.0
+
+- Private WebRTC-Videovorschau für gekoppelte Kameras: Board und Kameramenü verwenden denselben Videostream. Die Vorschau benötigt keine Spielfreigabe, bleibt an das gekoppelte Besitzergerät gebunden und beendet sich nach dem letzten Verbraucher; Wurferkennung und Trefferübermittlung laufen weiter.
+- Einzelbild-Vorschau nur bis zum tatsächlich dargestellten Livebild und bei einer Unterbrechung. Laufendes Video stoppt regelmäßige JPEG-Anfragen; Wiederverbindung erfolgt ohne parallele Videoverbindung. Livevideo und Einzelbild-Vorschau werden gekennzeichnet, Board-Empfangswerte und Kamera-Sendewerte passend erfasst.
+- Kalibrieren friert ein frisches Bild in Modellauflösung mit aktuellem Erkennungsbildausschnitt ein. Nur „Bild aktualisieren“ ersetzt es. Speichern/Abbrechen kehrt zur bewegten Vorschau zurück; veraltete Antworten einer anderen Quelle werden verworfen.
+- Kamera-Zustände werden nach dem Start und der Bildaufnahme frisch gelesen. Strenge Bildreferenzen bleiben beim Zugriff des Kamerageräts über Home Assistant unverändert; Proxy-Adressen werden ausschließlich für HTTP verwendet.
+- Kamera- und Bildsammlungssymbole entfallen auch auf Home und Spielen. Über Einstellungen → Kamera → Kameramenü öffnen bleiben alle Geräte-Tabs und Bildsammlung erreichbar. Das Öffnen startet keine ausgeschaltete Kamera.
+- Bebilderte Spielanleitung und PDF aktualisiert.
+
 ## 1.10.0
 
 - Persönliche Statistik zählt bereits gewertete Aufnahmen einer noch nicht regulär beendeten Partie. Profil- und Match-ID verhindern Doppelzählung beim Fortsetzen; Korrekturen ersetzen den bisherigen Stand. Gewertete Punkte und Darts bleiben nach einem Abbruch gespeichert, vollständige Legs zählen, Siege/Niederlagen entstehen erst nach regulärer Entscheidung.

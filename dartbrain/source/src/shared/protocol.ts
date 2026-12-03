@@ -1,3 +1,4 @@
+import type {PrivateCameraPreviewStart,PrivateCameraPreviewStop,PrivateCameraPreviewSignal,PrivateCameraPreviewRequest,PrivateCameraPreviewRelay} from './privateCameraPreview';
 import type { SessionDiagnosticEvent } from './sessionDiagnostics';
 import type { CameraControlRequest, CameraControlDeviceRequest, CameraControlDeviceResult, CameraControlStateMessage } from './cameraControl';
 import type { DartHitEvent } from './dartEvents';
@@ -329,6 +330,9 @@ export interface MediaSignalMessage {
 export interface ScorerDiagnosticMessage { type: 'scorer_diagnostic'; scoringContextId: string; events: SessionDiagnosticEvent[] }
 
 export type ClientMessage =
+  | PrivateCameraPreviewStart
+  | PrivateCameraPreviewStop
+  | PrivateCameraPreviewSignal
   | ScorerDiagnosticMessage
   | CameraControlRequest
   | CameraControlDeviceResult
@@ -669,6 +673,8 @@ export interface MediaSignalRelayMessage {
 }
 
 export type ServerMessage =
+  | PrivateCameraPreviewRequest
+  | PrivateCameraPreviewRelay
   | CameraControlDeviceRequest
   | CameraControlStateMessage
   | { type: 'game_event'; event: GameEvent }

@@ -85,9 +85,10 @@ export interface DartBrainSettingsProps {
   onClose: () => void;
   ipadCamera?: IpadCameraAction;
   layoutControls?: ReactNode;
+  onOpenCameras?: () => void;
 }
 
-export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layoutControls }: DartBrainSettingsProps) {
+export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layoutControls, onOpenCameras }: DartBrainSettingsProps) {
   const [active, setActive] = useState<SettingsSection>(section);
   const [opened, setOpened] = useState(() => new Set([section]));
   const [model, setModel] = useState(() => loadSettings().model);
@@ -123,7 +124,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
       <Tabs.Panel value="camera"><section className="dartbrain-settings__section">
         <Switch label="Letzte Kamera beim Spielstart verbinden" description={loadSettings().camera || 'Wähle die Kamera einmal am Board aus.'}
           checked={autoCamera} onChange={event => savePlayPreference('autoCamera', event.currentTarget.checked)} />
-        {cameraButton}
+        {onOpenCameras ? <Button variant="default" onClick={() => { onClose(); onOpenCameras(); }}>Kameramenü öffnen</Button> : cameraButton}
       </section></Tabs.Panel>
       <Tabs.Panel value="model"><section className="dartbrain-settings__section">
         <NativeSelect label="Erkennungsmodell" value={model} data={[{ value: 's_960', label: '960 px' }, { value: 's_1280', label: '1280 px' }]}
