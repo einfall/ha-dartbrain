@@ -1,3 +1,10 @@
+## 1.6.7
+
+- Ungenutzte Client-Imports, GithubIcon, ein nicht verwendeter Server-Wrapper sowie die ungenutzte Client-Versionskonstante samt Vite-Verdrahtung entfernt. Dynamische Spielmodi, Vision-Worker und getestete Diagnose-Schnittstellen bleiben erhalten.
+- Client- und Server-Builds prüfen künftig auch ungenutzte lokale Variablen und Parameter. Bereits direkt importierte Mantine-Hooks und Resizable-Styles sind ausdrücklich als direkte Build-Abhängigkeiten deklariert, ohne Versionswechsel installierter Pakete.
+- Ressourcenbereinigung beim endgültigen Entladen der Bewegungserkennung und bei abgebrochenen statischen Downloads; bestehende Kamera-Stop-/Neustart- und Auslieferungswege bleiben erhalten.
+- Lokale Playwright-Konfigurationen aus Git- und Docker-Kontext ausgeschlossen. Detaillierte Prüfung und priorisierte weitere Optimierungsmöglichkeiten in docs/cleanup-audit-1.6.7.md.
+
 ## 1.6.6
 
 - Board-Widget: „Board ist leer“ bei gesperrter Aufnahme mit ausdrücklicher Bestätigung durch den spielberechtigten Besitzer. Nur die eigene Sperre wird aufgehoben, keine Punkte geändert; Bestätigung wird protokolliert. Alte offene Kameraberichte werden verworfen und bekannte statische Spitzen nicht erneut gewertet.

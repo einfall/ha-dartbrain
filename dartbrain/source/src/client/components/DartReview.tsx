@@ -1,5 +1,5 @@
 import { Button, Group, Select, Stack, Text } from '@mantine/core';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BOARD_MAX, scoreFromBoardCoords } from '../../shared/scoring';
 import { trainingImageToBoard, type TrainingFrame } from '../../shared/trainingFrame';
 import type { DartThrow } from '../../shared/types';

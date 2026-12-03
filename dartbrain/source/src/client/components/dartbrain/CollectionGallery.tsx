@@ -1,6 +1,6 @@
 import {CollectionModal as Modal} from './CollectionModal';
 import { useEffect,useState } from 'react';
-import { Alert,Button,Checkbox,Group,Paper,Select,SimpleGrid,Stack,Text,Title } from '@mantine/core';
+import { Alert,Button,Checkbox,Group,Paper,Select,SimpleGrid,Stack,Text } from '@mantine/core';
 import type { CaptureLabel,CollectionImage } from '../../../shared/collection';
 import { trainingImageToBoard } from '../../../shared/trainingFrame';
 import { scoreFromBoardCoords } from '../../../shared/scoring';

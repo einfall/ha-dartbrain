@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     active: false,
     start: vi.fn(), stop: vi.fn(), storedZoom: vi.fn(() => 2), applyZoom: vi.fn(async () => 2),
   },
-  arm: vi.fn(), disarm: vi.fn(), reset: vi.fn(),
+  arm: vi.fn(), disarm: vi.fn(), reset: vi.fn(), dispose: vi.fn(async () => {}),
   loadModel: vi.fn(),
   createBackgroundModel: vi.fn(),
   processPredictions: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('../../src/client/vision/camera', () => ({
 }));
 vi.mock('../../src/client/vision/model', () => ({ loadModel: mocks.loadModel, unloadModel: vi.fn() }));
 vi.mock('../../src/client/vision/backgroundModel', () => ({ createBackgroundModel: mocks.createBackgroundModel }));
-vi.mock('../../src/client/vision/motion', () => ({ createMotionDetector: () => ({ arm: mocks.arm, disarm: mocks.disarm, reset: mocks.reset }) }));
+vi.mock('../../src/client/vision/motion', () => ({ createMotionDetector: () => ({ arm: mocks.arm, disarm: mocks.disarm, reset: mocks.reset, dispose: mocks.dispose }) }));
 vi.mock('../../src/client/vision/postprocess', () => ({ postprocess: () => [[]] }));
 vi.mock('../../src/client/vision/predictionPipeline', async (original) => ({
   ...await original<typeof import('../../src/client/vision/predictionPipeline')>(),
@@ -63,6 +63,15 @@ beforeEach(() => {
 });
 
 describe('camera still warm-up', () => {
+  it('disposes the motion detector only on final runtime unload', async () => {
+    const { runtime } = harness();
+    await runtime.start('camera');
+    await runtime.stop();
+    expect(mocks.dispose).not.toHaveBeenCalled();
+    await runtime.start('camera');
+    await runtime.unload();
+    expect(mocks.dispose).toHaveBeenCalledOnce();
+  });
   it('can report a tip from a verified fit but waits for a new fit to report an empty board', async () => {
     const { runtime, onTips } = harness();
     const tip = { x: 500000, y: 440000, confidence: 0.95 };

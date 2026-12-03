@@ -1,4 +1,4 @@
-import { MAX_BACKUP_BYTES, type BackupManifest, type ZipBackupManifest, type BackupMedia, type DartBrainBackup, type PortableBackup } from '../../../shared/backup';
+import { MAX_BACKUP_BYTES, type ZipBackupManifest, type BackupMedia, type PortableBackup } from '../../../shared/backup';
 
 // ZIP method 0 (stored). Audio, GIF and video are already compressed. Using Blob slices keeps
 // working memory bounded by a stream chunk on both sides of the file picker.

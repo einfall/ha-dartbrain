@@ -221,10 +221,6 @@ export function isCameraActive(deviceId: string): boolean {
   return devices.get(deviceId)?.cameraActive ?? false;
 }
 
-export function isIntegratedCamera(deviceId: string): boolean {
-  return claims.get(deviceId)?.temporary === true;
-}
-
 export function setDeviceName(deviceId: string, name: string): void {
   const device = devices.get(deviceId);
   if (device) device.name = name;

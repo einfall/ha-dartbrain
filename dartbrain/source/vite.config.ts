@@ -1,13 +1,11 @@
-import { cpSync, createReadStream, existsSync, readFileSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { build as bundle } from 'esbuild';
 // The `.ts` is load-bearing: Vite's default config loader bundles this file and would resolve the
 // path without it, but `--configLoader native` hands the file to Node, which does not guess
-// extensions. It also means palette.ts must stay erasable — Node strips types rather than compiling
-// them, so an enum or a parameter property there breaks config loading — and its Mantine import
-// must stay `import type`, or loading this config pulls in the browser bundle.
+// extensions. dartbrainPaths.ts must stay usable directly by Node as well as by the bundler.
 import { checkDartBrainDataDir, devClientRoots } from './src/server/dartbrainPaths.ts';
 
 const projectDir = fileURLToPath(new URL('.', import.meta.url));
@@ -83,22 +81,8 @@ function classicModelWorker(): Plugin {
   };
 }
 
-/**
- * The application's version, from the one place it is declared.
- *
- * Substituted into the client below rather than fetched from the server: a release *is* the source,
- * so the bundle and the server it talks to are built from the same snapshot and a round trip could
- * not tell the page anything the build does not already know.
- */
-const APP_VERSION = JSON.parse(
-  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'),
-).version as string;
-
 export default defineConfig({
   plugins: [react(), classicModelWorker(), litertWasm()],
-  define: {
-    __APP_VERSION__: JSON.stringify(APP_VERSION),
-  },
   resolve: {
     alias: {
       '@shared': new URL('./src/shared', import.meta.url).pathname,

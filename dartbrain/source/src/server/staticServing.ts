@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getEmbeddedAssets, getMimeType, type EmbeddedAsset } from './embeddedAssets';
 import { CLIENT_DIR } from './env';
@@ -180,13 +181,11 @@ function serveDirectory(dir: string): ClientRequestHandler {
     }
 
     await new Promise<void>((done) => {
-      const stream = createReadStream(file);
       // The headers are already out by the time a read can fail, so there is no status left to
       // send. Dropping the response is the only honest ending: a truncated body against a stated
-      // Content-Length is what tells the client it did not get the whole file.
-      stream.on('error', () => { res.destroy(); done(); });
-      stream.on('end', () => done());
-      stream.pipe(res);
+      // Content-Length is what tells the client it did not get the whole file. Pipeline also
+      // closes the file and settles this handler when a browser cancels before the file ends.
+      pipeline(createReadStream(file), res, () => done());
     });
     return true;
   };

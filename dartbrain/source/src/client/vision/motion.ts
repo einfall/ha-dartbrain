@@ -67,6 +67,8 @@ export interface MotionDetector {
   readonly completedAnalyses: number;
   /** Disarms as well; this is how a caller puts the state back as it found it. */
   reset: () => void;
+  /** Final teardown; ordinary camera stops use reset so the detector can be armed again. */
+  dispose: () => Promise<void>;
   /** Remember that a trigger was wanted while an inference was already running. */
   queueTriggerIfArmed: () => void;
   flushQueuedTrigger: () => void;
@@ -98,6 +100,7 @@ export interface MotionDetector {
 interface MotionAnalyzer {
   analyze: (preview: HTMLVideoElement) => Promise<AnalyzeResult>;
   reset?: () => void;
+  dispose?: () => void;
   /** Latched by the WebGPU analyzer when its device goes away. */
   disabled?: boolean;
 }
@@ -314,6 +317,22 @@ export function createMotionDetector({
   // so getActiveAnalyzer doesn't retry — and re-log — every frame.
   let gpuAnalyzerUnavailable = false;
   let forceCpu = false;
+  let disposed = false;
+  let disposal: Promise<void> | null = null;
+  let motionLoopTimer: ReturnType<typeof setTimeout> | null = null;
+  const pendingAnalyses = new Set<Promise<AnalyzeResult>>();
+
+  function analyze(analyzer: MotionAnalyzer): Promise<AnalyzeResult> {
+    const pending = analyzer.analyze(preview);
+    pendingAnalyses.add(pending);
+    void pending.then(() => pendingAnalyses.delete(pending), () => pendingAnalyses.delete(pending));
+    return pending;
+  }
+
+  function clearMotionLoopTimer() {
+    if (motionLoopTimer !== null) clearTimeout(motionLoopTimer);
+    motionLoopTimer = null;
+  }
 
   function updateControls() {
     report();
@@ -321,6 +340,7 @@ export function createMotionDetector({
 
   /** Everything a renderer needs, in one call. Cheap: it is a small object, not a repaint. */
   function report() {
+    if (disposed) return;
     onReport({
       armed: motionArmed,
       canArm: canArm(),
@@ -334,7 +354,8 @@ export function createMotionDetector({
   }
 
   function arm() {
-    if (!canArm()) return;
+    if (disposed || !canArm()) return;
+    clearMotionLoopTimer();
     motionArmed = true;
     completedAnalyses = 0;
     motionQuietFrames = 0;
@@ -352,13 +373,16 @@ export function createMotionDetector({
   }
 
   function disarm() {
+    if (disposed) return;
     motionArmed = false;
     motionLoopToken += 1;
+    clearMotionLoopTimer();
     updateControls();
     onArmedChange(false);
   }
 
   function reset() {
+    if (disposed) return;
     disarm();
     motionPendingTrigger = false;
     pendingQuietScale = 1;
@@ -378,20 +402,20 @@ export function createMotionDetector({
   }
 
   function queueTriggerIfArmed() {
-    if (motionArmed) {
+    if (!disposed && motionArmed) {
       triggerQueued = true;
     }
   }
 
   function flushQueuedTrigger() {
-    if (triggerQueued && !isTriggerBusy() && !motionPendingTrigger) {
+    if (!disposed && triggerQueued && !isTriggerBusy() && !motionPendingTrigger) {
       triggerQueued = false;
       onTrigger();
     }
   }
 
   async function runMotionLoop(token: number) {
-    if (token !== motionLoopToken || !motionArmed) return;
+    if (disposed || token !== motionLoopToken || !motionArmed) return;
 
     const t0 = performance.now();
     if (!motionBusy) {
@@ -403,14 +427,19 @@ export function createMotionDetector({
         checkMotionDebounce();
         flushQueuedTrigger();
       } catch (e) {
+        if (disposed) return;
         cameraDiagnostic('vision.motion-error', () => cameraDiagnosticError(e));
         console.error("[ADPA] Motion error:", e);
       } finally {
         motionBusy = false;
       }
     }
+    if (disposed || token !== motionLoopToken || !motionArmed) return;
     const delay = Math.max(0, t0 + 100 - performance.now());
-    setTimeout(() => runMotionLoop(token), delay);
+    motionLoopTimer = setTimeout(() => {
+      motionLoopTimer = null;
+      void runMotionLoop(token);
+    }, delay);
   }
 
   async function processMotionFrame(token: number) {
@@ -419,17 +448,18 @@ export function createMotionDetector({
     const analyzer = getActiveAnalyzer();
     let result: AnalyzeResult;
     try {
-      result = await analyzer.analyze(preview);
+      result = await analyze(analyzer);
     } catch (e) {
+      if (disposed) return;
       if (analyzer !== gpuAnalyzer) {
         throw e;
       }
       if (!cpuAnalyzer) {
         cpuAnalyzer = createCpuMotionAnalyzer(MOTION_DEFAULTS);
       }
-      result = await cpuAnalyzer.analyze(preview);
+      result = await analyze(cpuAnalyzer);
     }
-    if (token !== motionLoopToken) return;
+    if (disposed || token !== motionLoopToken) return;
     completedAnalyses += 1;
     detectorMode = result.mode;
     if (!result.hasPrevious) {
@@ -475,11 +505,12 @@ export function createMotionDetector({
    * heading. It measures the other path in its own call.
    */
   async function analyzeOnce(): Promise<{ ms: number; mode: string }> {
+    if (disposed) throw new Error('motion: detector has been disposed');
     if (!preview.videoWidth || !preview.videoHeight) {
       throw new Error('motion: nothing to analyze — the preview has no frame yet');
     }
     const started = performance.now();
-    const result = await getActiveAnalyzer().analyze(preview);
+    const result = await analyze(getActiveAnalyzer());
     return { ms: performance.now() - started, mode: result.mode };
   }
 
@@ -490,6 +521,7 @@ export function createMotionDetector({
           gpuAnalyzer = createWebGpuMotionAnalyzer({
             defaults: MOTION_DEFAULTS,
             onModeChange: (mode) => {
+              if (disposed) return;
               detectorMode = mode;
               requestDetectorBadgeUpdate();
             },
@@ -588,6 +620,7 @@ export function createMotionDetector({
   }
 
   function requestDetectorBadgeUpdate() {
+    if (disposed) return;
     const now = performance.now();
     const waitMs = DETECTOR_BADGE_UPDATE_MS - (now - lastDetectorBadgeUpdatedAt);
     if (waitMs <= 0) {
@@ -613,15 +646,36 @@ export function createMotionDetector({
     report();
   }
 
-  setInterval(() => {
+  const badgeInterval = setInterval(() => {
     if (!analyzeTimestamps.length) return;
     trimAnalyzeTimestamps(performance.now());
     requestDetectorBadgeUpdate();
   }, 1000);
 
+  function dispose(): Promise<void> {
+    if (disposal) return disposal;
+    disposed = true;
+    motionArmed = false;
+    motionLoopToken += 1;
+    clearInterval(badgeInterval);
+    clearMotionLoopTimer();
+    clearDetectorBadgeUpdateTimer();
+    // An analyzer may still be mapping its readback buffer. Release only after it has finished;
+    // no new analysis or callbacks can start once disposed is set.
+    disposal = Promise.allSettled([...pendingAnalyses]).then(() => {
+      cpuAnalyzer?.dispose?.();
+      gpuAnalyzer?.dispose?.();
+      cpuAnalyzer = null;
+      gpuAnalyzer = null;
+      analyzeTimestamps = [];
+    });
+    return disposal;
+  }
+
   updateControls();
 
   function setForceCpu(next: boolean) {
+    if (disposed) return;
     const force = Boolean(next);
     if (force === forceCpu) return;
     forceCpu = force;
@@ -643,6 +697,7 @@ export function createMotionDetector({
     arm,
     disarm,
     reset,
+    dispose,
     isArmed,
     get completedAnalyses() { return completedAnalyses; },
     queueTriggerIfArmed,
@@ -684,6 +739,12 @@ function createCpuMotionAnalyzer(defaults: MotionDefaults): MotionAnalyzer {
   return {
     disabled: false,
     reset() {
+      previousGray = null;
+    },
+    dispose() {
+      if (motionCanvas) motionCanvas.width = motionCanvas.height = 0;
+      motionCanvas = null;
+      motionCtx = null;
       previousGray = null;
     },
     async analyze(sourceFrame) {
@@ -965,6 +1026,14 @@ function createWebGpuMotionAnalyzer({ defaults, onModeChange }: { defaults: Moti
       return disabled;
     },
     reset,
+    dispose() {
+      sourceTexture?.destroy();
+      sourceTexture = null;
+      for (const buffer of [currentGrayBuffer, hBlurBuffer, previousBlurredBuffer, currentBlurredBuffer,
+        tileCountsBuffer, readbackBuffer, hBlurParamsBuffer, vBlurParamsBuffer]) buffer.destroy();
+      hBlurBindGroup = null;
+      vBlurDiffAggregateBindGroup = null;
+    },
     analyze,
   };
 }

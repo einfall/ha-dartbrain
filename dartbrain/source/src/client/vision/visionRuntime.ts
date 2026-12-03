@@ -706,7 +706,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
 
     async unload(previousUnload) {
       await this.stop();
-      await Promise.allSettled([previousUnload, pendingModel, inferring?.done, referenceCheck?.done]);
+      await Promise.allSettled([previousUnload, pendingModel, inferring?.done, referenceCheck?.done, motion.dispose()]);
       if (!backgroundInference) await unloadModel();
       model = null;
     },

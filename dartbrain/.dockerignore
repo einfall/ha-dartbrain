@@ -11,3 +11,4 @@ source/*-selfsigned.*
 source/*.config.json
 source/*.config.jsonc
 !source/dartbrain.config.example.jsonc
+source/*.local.config.ts
