@@ -15,7 +15,7 @@ const events = new Set([
 const fields = new Set([
   'scanId', 'reason', 'decision', 'model', 'from', 'to', 'calibrating', 'waitingForClear',
   'hasFreshBoardFit', 'width', 'height', 'phase', 'audioState', 'audioClockMs', 'volume', 'readyState', 'paused', 'videoTime', 'cameraSession',
-  'boardThreshold', 'tipThreshold', 'lensCalibration', 'digitalZoom', 'located',
+  'boardThreshold', 'tipThreshold', 'confirmationFrames', 'lensCalibration', 'digitalZoom', 'located',
   'geometrySource', 'geometryConfirmed', 'failure', 'ms', 'accelerator', 'preprocessMode',
   'confidentBoardPoints', 'emptyBoardVerified', 'name', 'constraint', 'status', 'tips',
   'rings', 'lens', 'dart', 'dartId', 'bytes', 'scoring', 'dropped', 'quietMs', 'quietFrames',
@@ -36,6 +36,7 @@ export function sanitizeSessionDiagnostic(input: unknown): SessionDiagnosticEven
   const details: Record<string, unknown> = {};
   if (row.details && typeof row.details === 'object' && !Array.isArray(row.details)) {
     for (const [key, value] of Object.entries(row.details)) {
+      if (key === 'confirmationFrames' && (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 3)) continue;
       if (key === 'phase' && !['state','unlock','started','skipped','error','recovery','finished'].includes(String(value))) continue;
       if (key === 'audioState' && !['running','suspended','closed','interrupted'].includes(String(value))) continue;
       if (key === 'audioClockMs' && (!finite(value) || value < 0)) continue;

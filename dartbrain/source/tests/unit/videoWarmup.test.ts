@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createVisionRuntime } from '../../src/client/vision/visionRuntime';
+import { createVisionRuntime, type VisionRuntime } from '../../src/client/vision/visionRuntime';
 import { captureCrop, type Capture } from '../../src/client/vision/stillCapture';
 import { stillSize } from '../../src/client/lib/appConfig';
 import { STILL } from '../../src/shared/media';
@@ -9,21 +9,25 @@ const mocks = vi.hoisted(() => ({
     active: false,
     start: vi.fn(), stop: vi.fn(), storedZoom: vi.fn(() => 2), applyZoom: vi.fn(async () => 2),
   },
+  onBoardSample: undefined as ((settled: boolean) => void) | undefined,
+  isArmed: vi.fn(() => false),
   arm: vi.fn(), disarm: vi.fn(), reset: vi.fn(), dispose: vi.fn(async () => {}),
   loadModel: vi.fn(),
   createBackgroundModel: vi.fn(),
   processPredictions: vi.fn(),
+  projectTipKeypoints: vi.fn(),
 }));
 vi.mock('../../src/client/vision/camera', () => ({
   createCamera: () => mocks.camera, listCameras: vi.fn(), preferredCamera: vi.fn(), waitForFreshCameraFrame: vi.fn(async () => {}),
 }));
 vi.mock('../../src/client/vision/model', () => ({ loadModel: mocks.loadModel, unloadModel: vi.fn() }));
 vi.mock('../../src/client/vision/backgroundModel', () => ({ createBackgroundModel: mocks.createBackgroundModel }));
-vi.mock('../../src/client/vision/motion', () => ({ createMotionDetector: () => ({ arm: mocks.arm, disarm: mocks.disarm, reset: mocks.reset, dispose: mocks.dispose }) }));
+vi.mock('../../src/client/vision/motion', () => ({ createMotionDetector: (options: { onBoardSample: (settled: boolean) => void }) => { mocks.onBoardSample = options.onBoardSample; return { arm: mocks.arm, disarm: mocks.disarm, isArmed: mocks.isArmed, reset: mocks.reset, dispose: mocks.dispose }; } }));
 vi.mock('../../src/client/vision/postprocess', () => ({ postprocess: () => [[]] }));
 vi.mock('../../src/client/vision/predictionPipeline', async (original) => ({
   ...await original<typeof import('../../src/client/vision/predictionPipeline')>(),
   processPredictions: mocks.processPredictions,
+  projectTipKeypoints: mocks.projectTipKeypoints,
 }));
 vi.mock('../../src/client/vision/stillCapture', async (original) => ({
   ...await original<typeof import('../../src/client/vision/stillCapture')>(), captureCrop: vi.fn(),
@@ -31,7 +35,7 @@ vi.mock('../../src/client/vision/stillCapture', async (original) => ({
 
 const capture = vi.mocked(captureCrop);
 const result: Capture = { blob: new Blob(['jpeg']), timing: { drawMs: 1, encodeMs: 2 } };
-const boardFit = { homography: [[1e6, 0, 0], [0, 1e6, 0], [0, 0, 1]], geometrySource: 'frame', emptyBoardVerified: true, tips: [] };
+const boardFit = { homography: [[1e6, 0, 0], [0, 1e6, 0], [0, 0, 1]], geometrySource: 'frame', emptyBoardVerified: true, tips: [], imageTips: [[0.5, 0.44]] };
 function expectCenteredStill(still: Capture | null) {
   expect(still?.blob).toBe(result.blob);
   expect(still?.timing).toEqual(result.timing);
@@ -42,15 +46,22 @@ function deferred() {
   const promise = new Promise<Capture | null>((done) => { resolve = done; });
   return { promise, resolve };
 }
-function harness(backgroundInference = false) {
-  const video = { videoWidth: 1280, videoHeight: 720 } as HTMLVideoElement;
+function harness(backgroundInference = false, recoverLostBoard = false) {
+  const video = { videoWidth: 1280, videoHeight: 720, currentTime: 0 } as HTMLVideoElement;
   const onTips = vi.fn();
   const onFrame = vi.fn();
-  return { video, onTips, onFrame, runtime: createVisionRuntime({ video, onTips, onFrame, backgroundInference }) };
+  return { video, onTips, onFrame, runtime: createVisionRuntime({ video, onTips, onFrame, backgroundInference, recoverLostBoard }) };
+}
+
+async function freshFrame(runtime: VisionRuntime, video: HTMLVideoElement) {
+  video.currentTime++;
+  await runtime.infer();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.onBoardSample = undefined;
+  mocks.isArmed.mockReturnValue(false);
   capture.mockReset().mockResolvedValue(result);
   mocks.camera.active = false;
   mocks.camera.start.mockImplementation(async () => {
@@ -60,6 +71,11 @@ beforeEach(() => {
   mocks.camera.stop.mockImplementation(() => { mocks.camera.active = false; });
   mocks.loadModel.mockResolvedValue({ run: async () => ({ outputs: [[], []], preprocessMode: 'test' }) });
   mocks.processPredictions.mockReset().mockReturnValue(boardFit);
+  // These tests replace the geometry pipeline; keep its review projections consistent with the
+  // same synthetic tip output instead of pretending an empty raw model batch contains a dart.
+  mocks.projectTipKeypoints.mockReset().mockImplementation(() => ({
+    tips: mocks.processPredictions.mock.results.at(-1)?.value?.tips ?? [], imageTips: [],
+  }));
 });
 
 describe('camera still warm-up', () => {
@@ -72,25 +88,27 @@ describe('camera still warm-up', () => {
     await runtime.unload();
     expect(mocks.dispose).toHaveBeenCalledOnce();
   });
-  it('can report a tip from a verified fit but waits for a new fit to report an empty board', async () => {
-    const { runtime, onTips } = harness();
+  it('can report a tip from a verified fit but waits for fresh confirmed empty frames', async () => {
+    const { runtime, video, onTips } = harness();
+    runtime.setConfirmationFrames(1); // Exercise the explicitly supported legacy immediate mode.
     const tip = { x: 500000, y: 440000, confidence: 0.95 };
     await runtime.start('camera');
     mocks.processPredictions.mockReturnValueOnce({ ...boardFit, geometrySource: 'verified-cache', tips: [tip] });
-    await runtime.infer();
+    await freshFrame(runtime, video);
     expect(onTips).toHaveBeenLastCalledWith([tip], undefined, undefined);
 
     onTips.mockClear();
     mocks.processPredictions.mockReturnValueOnce({ ...boardFit, geometrySource: 'verified-cache' });
-    await runtime.infer();
+    await freshFrame(runtime, video);
     expect(onTips).not.toHaveBeenCalled();
-
-    await runtime.infer();
-    expect(onTips).toHaveBeenLastCalledWith([], undefined, undefined);
+    await freshFrame(runtime, video);
+    expect(onTips).not.toHaveBeenCalled();
+    await freshFrame(runtime, video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([], undefined, undefined);
     await runtime.stop();
   });
   it('releases a submitted board after two verified empty frames despite using the cached fit', async () => {
-    const { runtime, onTips } = harness();
+    const { runtime, video, onTips } = harness();
     await runtime.start('camera');
     runtime.setAwaitingBoardClear(true);
     onTips.mockClear();
@@ -100,39 +118,122 @@ describe('camera still warm-up', () => {
       .mockReturnValueOnce({ ...verified, emptyBoardVerified: false })
       .mockReturnValue(verified);
 
-    await runtime.infer();
-    await runtime.infer();
-    await runtime.infer();
+    await freshFrame(runtime, video);
+    await freshFrame(runtime, video);
+    await freshFrame(runtime, video);
     expect(onTips).not.toHaveBeenCalled();
-    await runtime.infer();
+    await freshFrame(runtime, video);
     expect(onTips).toHaveBeenCalledExactlyOnceWith([], undefined, undefined);
     await runtime.stop();
   });
-  it('requires a separate agreeing video frame before publishing darts from a weaker board fit', async () => {
-    const { runtime, video, onTips, onFrame } = harness();
+  it('confirms a weaker board fit and then requires the configured fresh tip observations', async () => {
+    const { runtime, video, onTips, onFrame } = harness(false, true);
     await runtime.start('camera');
     const tip = { x: 500000, y: 440000, confidence: 0.95 };
     mocks.processPredictions.mockReturnValue({ ...boardFit, geometrySource: 'supported-frame', tips: [tip] });
     video.currentTime = 1;
     await runtime.infer();
-    await runtime.infer();
+    await runtime.infer(); // The same held picture cannot confirm the weaker fit.
     expect(runtime.located).toBe(false);
     expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ result: null }));
     expect(onTips).not.toHaveBeenCalled();
     video.currentTime = 2;
     await runtime.infer();
     expect(runtime.located).toBe(true);
+    expect(onTips).not.toHaveBeenCalled(); // First usable tip observation, not two yet.
+    video.currentTime = 3;
+    await runtime.infer();
     expect(onTips).toHaveBeenCalledExactlyOnceWith([tip], undefined, undefined);
     await runtime.stop();
   });
-  it('revokes an earlier empty report when fresh tips reappear while waiting for the other camera', async () => {
-    const {runtime,onTips}=harness();await runtime.start('camera');runtime.setAwaitingBoardClear(true);
-    await runtime.infer();await runtime.infer();
+  it('revokes an earlier empty report as soon as fresh tips reappear while waiting for the other camera', async () => {
+    const {runtime,video,onTips}=harness();await runtime.start('camera');runtime.setAwaitingBoardClear(true);
+    await freshFrame(runtime,video);await freshFrame(runtime,video);
     expect(onTips).toHaveBeenLastCalledWith([],undefined,undefined);
     const tip={x:500000,y:440000,confidence:.95};
     mocks.processPredictions.mockReturnValueOnce({...boardFit,emptyBoardVerified:false,tips:[tip]});
-    await runtime.infer();
+    await freshFrame(runtime,video);
     expect(onTips).toHaveBeenLastCalledWith([tip],undefined,undefined);
+    await runtime.stop();
+  });
+  it('does not release a submitted board by reading the same held empty picture twice', async () => {
+    const {runtime,video,onTips}=harness();await runtime.start('camera');runtime.setAwaitingBoardClear(true);
+    await freshFrame(runtime,video);
+    await runtime.infer();
+    expect(onTips).not.toHaveBeenCalled();
+    await freshFrame(runtime,video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([],undefined,undefined);
+    await runtime.stop();
+  });
+  it('expires pending counts with periodic checks off while retaining already confirmed anchors', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const {runtime,video,onTips}=harness();
+    const first={x:500000,y:440000,confidence:.95};
+    const second={x:600000,y:550000,confidence:.96};
+    try {
+      await runtime.start('camera');
+      mocks.processPredictions.mockReturnValue({...boardFit,tips:[first]});
+      await freshFrame(runtime,video);await freshFrame(runtime,video);
+      onTips.mockClear();
+      mocks.processPredictions.mockReturnValue({...boardFit,tips:[{...first,x:first.x+4000},second]});
+      await freshFrame(runtime,video);
+      expect(onTips).not.toHaveBeenCalled();
+      clock.mockReturnValue(4000);
+      mocks.onBoardSample?.(true); // Expiry must run before the disabled-periodic early return.
+      await freshFrame(runtime,video);
+      expect(onTips).not.toHaveBeenCalled();
+      await freshFrame(runtime,video);
+      expect(onTips).toHaveBeenCalledExactlyOnceWith([first,second],undefined,undefined);
+    } finally { await runtime.stop(); clock.mockRestore(); }
+  });
+  it('does not confirm using a late result that outlives the bounded request window', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const {runtime,video,onTips}=harness();
+    const tip={x:500000,y:440000,confidence:.95};
+    const waiting = deferred();
+    const run = vi.fn(async () => ({outputs:[[],[]],preprocessMode:'test'}));
+    mocks.loadModel.mockResolvedValue({run});
+    try {
+      await runtime.start('camera');
+      mocks.processPredictions.mockReturnValue({...boardFit,tips:[tip]});
+      await freshFrame(runtime,video);
+      run.mockImplementationOnce(async () => { await waiting.promise; return {outputs:[[],[]],preprocessMode:'test'}; });
+      video.currentTime++;
+      // A periodic confirmation can begin in time and finish after a slow interpreter stalls.
+      clock.mockReturnValue(700);
+      mocks.onBoardSample?.(true);
+      await vi.waitFor(()=>expect(run).toHaveBeenCalledTimes(2));
+      clock.mockReturnValue(4000);
+      waiting.resolve(result);
+      await vi.waitFor(()=>expect(runtime.inferenceBusy).toBe(false));
+      expect(onTips).not.toHaveBeenCalled();
+      await freshFrame(runtime,video);
+      expect(onTips).not.toHaveBeenCalled();
+      await freshFrame(runtime,video);
+      expect(onTips).toHaveBeenCalledExactlyOnceWith([tip],undefined,undefined);
+    } finally { waiting.resolve(result); await runtime.stop(); clock.mockRestore(); }
+  });
+  it('does not reuse a candidate across distinct motion triggers', async () => {
+    const {runtime,video,onTips}=harness();
+    const tip={x:500000,y:440000,confidence:.95};
+    await runtime.start('camera');
+    mocks.processPredictions.mockReturnValue({...boardFit,tips:[tip]});
+    video.currentTime++;await runtime.infer('motion');
+    video.currentTime++;await runtime.infer('motion');
+    expect(onTips).not.toHaveBeenCalled();
+    await freshFrame(runtime,video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([tip],undefined,undefined);
+    await runtime.stop();
+  });
+  it('automatically confirms a requested fresh scene while the motion detector is paused', async () => {
+    const {runtime,video,onTips}=harness();
+    const tip={x:500000,y:440000,confidence:.95};
+    await runtime.start('camera');
+    mocks.processPredictions.mockReturnValue({...boardFit,tips:[tip]});
+    await freshFrame(runtime,video);
+    expect(onTips).not.toHaveBeenCalled();
+    video.currentTime++;
+    await vi.waitFor(()=>expect(onTips).toHaveBeenCalledExactlyOnceWith([tip],undefined,undefined),{timeout:1500});
     await runtime.stop();
   });
   it('starts the preview before the background model and cancels a pending load on exit', async () => {

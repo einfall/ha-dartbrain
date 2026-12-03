@@ -16,12 +16,13 @@ import { errorText, jsonOptions, settingsRequest } from './settingsApi';
 
 const TrainingEditor = deferredComponent(async () => ({ default: (await import('./TrainingEditor')).TrainingEditor }));
 const EffectsEditor = deferredComponent(async () => ({ default: (await import('./EffectsEditor')).EffectsEditor }));
+const CallerSettings = deferredComponent(async () => ({ default: (await import('./CallerSettings')).CallerSettings }));
 const BackupEditor = deferredComponent(async () => ({ default: (await import('./BackupEditor')).BackupEditor }));
 const SessionLogEditor = deferredComponent(async () => ({ default: (await import('./SessionLogEditor')).SessionLogEditor }));
 
 const tabs = [
   ['play', 'Spiel'], ['camera', 'Kamera'], ['model', 'Modell'], ['training', 'Training'],
-  ['effects', 'Treffer-Effekte'], ['mqtt', 'Home Assistant'], ['appearance', 'Darstellung'], ['logging', 'Log'], ['backup', 'Sicherung'],
+  ['effects', 'Treffer-Effekte'], ['caller', 'Caller'], ['mqtt', 'Home Assistant'], ['appearance', 'Darstellung'], ['logging', 'Log'], ['backup', 'Sicherung'],
 ] as const;
 export type SettingsSection = (typeof tabs)[number][0];
 
@@ -134,6 +135,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
       </section></Tabs.Panel>
       <Tabs.Panel value="training">{opened.has('training') && <TrainingEditor />}</Tabs.Panel>
       <Tabs.Panel value="effects">{opened.has('effects') && <EffectsEditor active={active === 'effects'} />}</Tabs.Panel>
+      <Tabs.Panel value="caller">{opened.has('caller') && <section className="dartbrain-settings__section"><CallerSettings /></section>}</Tabs.Panel>
       <Tabs.Panel value="mqtt">{opened.has('mqtt') && <MqttSettings />}</Tabs.Panel>
       <Tabs.Panel value="appearance"><Stack><section className="dartbrain-settings__section"><AppearanceControl gallery /></section>{layoutControls}</Stack></Tabs.Panel>
       <Tabs.Panel value="logging">{opened.has('logging') && <SessionLogEditor active={active === 'logging'} />}</Tabs.Panel>

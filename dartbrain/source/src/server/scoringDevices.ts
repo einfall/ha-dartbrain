@@ -59,6 +59,7 @@ import {
   releaseDevice,
   releaseSession,
   setCameraActive,
+  setRecognitionUncertain,
   setDeviceName,
   unclaimDevice,
   verifyDevice,
@@ -611,6 +612,20 @@ export function handleScorerCamera(ws: WebSocket, msg: any): void {
     publishDevicesState(owner);
   }
   publishScorerState(client.deviceId);
+}
+
+/** Only this device's live authenticated socket may update its owner's warning. */
+export function handleScorerWarning(ws: WebSocket, msg: any): void {
+  const client = getClient(ws);
+  if (!client?.deviceId || deviceSockets.get(client.deviceId) !== ws || typeof msg.uncertain !== 'boolean') return;
+  if (!setRecognitionUncertain(client.deviceId, msg.uncertain)) return;
+  const owner = ownerOf(client.deviceId);
+  if (!owner) return;
+  const target = resolveScoringTarget(owner);
+  if (target) logSessionEvent(target.match.id, 'vision.uncertain', 'camera', {
+    cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), reason: msg.uncertain ? 'review-required' : 'resolved',
+  });
+  publishDevicesState(owner);
 }
 
 /** One socket per device: a second connection for the same id displaces the first. */

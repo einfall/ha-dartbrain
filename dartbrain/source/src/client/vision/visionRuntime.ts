@@ -16,7 +16,7 @@ import { getCenterSquareCrop, normalizeDigitalZoom } from './frame';
 import { postprocess } from './postprocess';
 import { createMotionDetector, type MotionDetector, type MotionReport } from './motion';
 import { createCamera, waitForFreshCameraFrame, listCameras, preferredCamera, type Camera, type CameraChoice } from './camera';
-import { boardKeypointsAtConfidence, processPredictions, sameBoardImage, type BoardDetectionFailure, type PipelineResult } from './predictionPipeline';
+import { boardKeypointsAtConfidence, processPredictions, projectTipKeypoints, sameBoardImage, type BoardDetectionFailure, type PipelineResult } from './predictionPipeline';
 import { DEFAULT_BOARD_THRESHOLD, DEFAULT_TIP_THRESHOLD } from '../../shared/vision/constants';
 import type { TrainingFrames } from './trainingFrames';
 import type { BoardTip, Keypoint, Matrix3x3 } from '../../shared/vision/types';
@@ -30,6 +30,8 @@ import { createBoardMask } from './boardMask';
 import { validateReferenceBoards } from '../lib/onboarding';
 import { readReferencePhoto, referenceCounts } from '../lib/referenceBoards';
 import { PeriodicBoardChecks } from './periodicChecks';
+import { TipStability, type RecognitionUncertainty } from './tipStability';
+import { DEFAULT_CONFIRMATION_FRAMES, normalizeConfirmationFrames } from '../../shared/vision/recognitionSettings';
 import { publishedBoardGeometry, type BoardGeometry } from '../../shared/vision/feedGeometry';
 
 export type VisionStatus = {
@@ -62,11 +64,12 @@ export interface VisionRuntimeOptions {
   recoverLostBoard?: boolean;
   /**
    * Publishes resolved board observations, including an empty array for takeout. An optional
-   * periodic check needs a confirmed change; manual and motion-triggered scans report immediately.
+   * periodic check needs a confirmed change; new tips use the configured fresh-frame confirmation.
    */
   onTips: (tips: BoardTip[], frameId?: string, scanId?: string) => void;
   trainingFrames?: TrainingFrames;
   onStatus?: (status: VisionStatus) => void;
+  onUncertain?: (info: RecognitionUncertainty | null) => void;
   onFrame?: (frame: FrameInfo) => void;
   /** What the motion gate is doing, for whoever draws it. */
   onReport?: (report: MotionReport) => void;
@@ -91,6 +94,7 @@ export interface VisionRuntime {
   readonly digitalZoom: number;
   readonly inferenceBusy: boolean;
   setOwnerPreview: (active:boolean) => void;
+  setConfirmationFrames: (frames: number) => void;
   setThresholds: (thresholds: { board?: number; tip?: number }) => void;
   setComputeOptions: (options: VisionComputeOptions) => void;
   setPeriodicBoardChecks: (enabled: boolean) => void;
@@ -146,7 +150,7 @@ export const MODELS: Record<string, { url: string; inputSize: number }> = {
   s_1280: { url: '/models/s_1280.tflite', inputSize: 1280 },
 };
 
-export function createVisionRuntime({ video, backgroundInference = false, recoverLostBoard = false, onTips, trainingFrames, onStatus = () => {}, onFrame = () => {}, onReport, onTiles }: VisionRuntimeOptions): VisionRuntime {
+export function createVisionRuntime({ video, backgroundInference = false, recoverLostBoard = false, onTips, trainingFrames, onStatus = () => {}, onUncertain = () => {}, onFrame = () => {}, onReport, onTiles }: VisionRuntimeOptions): VisionRuntime {
   const camera = createCamera({ video });
   let model: ModelRunner | null = null;
   let backgroundModel: ReturnType<typeof createBackgroundModel> | null = null;
@@ -155,6 +159,18 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
   let ownerPreview = false;
   let boardThreshold = DEFAULT_BOARD_THRESHOLD;
   let tipThreshold = DEFAULT_TIP_THRESHOLD;
+  let confirmationFrames = DEFAULT_CONFIRMATION_FRAMES;
+  let tipStability = new TipStability();
+  let confirmationUntil = 0;
+  let confirmationTimer: ReturnType<typeof setTimeout> | null = null;
+  let boardSettled = false;
+  let lastUncertainty = '';
+  function reportUncertainty(info: RecognitionUncertainty | null) {
+    const key = info ? `${info.reason}:${Math.round(info.confidence * 100)}:${info.threshold}` : '';
+    if (key === lastUncertainty) return;
+    lastUncertainty = key;
+    onUncertain(info);
+  }
   let busy = false;
   let referenceCheck: { controller: AbortController; done: Promise<string | null> } | null = null;
   /**
@@ -177,20 +193,58 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
   let periodicReports = new PeriodicBoardChecks();
   const periodicIntervalMs = 500;
 
+  function finishConfirmation() {
+    confirmationUntil = 0;
+    if (confirmationTimer !== null) clearTimeout(confirmationTimer);
+    confirmationTimer = null;
+  }
+
+  function expireConfirmation() {
+    if (confirmationUntil > 0 && performance.now() >= confirmationUntil) {
+      finishConfirmation();
+      cancelPeriodicCheck();
+      return true;
+    }
+    return false;
+  }
+
+  // A requested manual/cold-start observation also needs its confirmation when automatic motion
+  // scanning is paused. This short-lived timer never becomes a permanent quiet-board poll.
+  function scheduleConfirmation() {
+    if (confirmationTimer !== null || confirmationUntil <= performance.now() || !camera.active) return;
+    confirmationTimer = setTimeout(() => {
+      confirmationTimer = null;
+      expireConfirmation();
+      if (!confirmationUntil || !camera.active || keepInputFrame || referenceCheck) return;
+      if (busy || (motion.isArmed() && !boardSettled) || performance.now() < nextPeriodicCheck) {
+        scheduleConfirmation();
+        return;
+      }
+      void infer('periodic', periodicGeneration).finally(scheduleConfirmation);
+    }, periodicIntervalMs);
+  }
+
   function cancelPeriodicCheck() {
     periodicGeneration++;
     periodicReports.clearCandidate();
+    tipStability.clearCandidate();
     nextPeriodicCheck = performance.now() + periodicIntervalMs;
   }
 
   function checkSettledBoard(settled: boolean) {
-    if (keepInputFrame || referenceCheck) return;
-    const recovering = recoverLostBoard && (!hasFreshBoardFit || periodicReports.hasCandidate);
-    if (!awaitingBoardClear && !periodicChecksEnabled && !recovering) return;
+    expireConfirmation();
+    boardSettled = settled;
+    // Movement invalidates pending counts even when the optional periodic mode is off. Keep the
+    // bounded request alive so a cold-start scene can begin fresh confirmation after settling.
     if (!settled) {
       cancelPeriodicCheck();
+      scheduleConfirmation();
       return;
     }
+    if (keepInputFrame || referenceCheck) return;
+    const recovering = recoverLostBoard && !hasFreshBoardFit;
+    const confirming = performance.now() < confirmationUntil;
+    if (!awaitingBoardClear && !periodicChecksEnabled && !recovering && !confirming) return;
     if (busy || performance.now() < nextPeriodicCheck) return;
     const frame = { count: video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0, time: video.currentTime };
     if (frame.count === lastPeriodicFrame?.count && frame.time === lastPeriodicFrame.time) return;
@@ -243,6 +297,10 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
    * frame a still, mask a picture or aim a shot at where the board used to be.
    */
   function forgetBoard(): void {
+    tipStability = new TipStability();
+    finishConfirmation();
+    boardSettled = false;
+    reportUncertainty(null);
     periodicReports = new PeriodicBoardChecks();
     lastPeriodicFrame = null;
     cancelPeriodicCheck();
@@ -326,6 +384,8 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
 
   /** One inference pass over the current frame. Returns the board-plane tips it found. */
   async function infer(reason: ScanReason = 'manual', periodic?: number) {
+    expireConfirmation();
+    if (reason === 'motion') tipStability.clearCandidate();
     const scanId = cameraDiagnosticScanId();
     function skip(decision: string) {
       if (scanId) cameraDiagnostic('vision.scan-skipped', { scanId, reason, decision });
@@ -368,7 +428,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     }
     if (scanId) cameraDiagnostic('vision.scan-start', {
       scanId, reason, cameraSession: session, calibrating, waitingForClear, hasFreshBoardFit, model: modelKey,
-      boardThreshold, tipThreshold, lensCalibration, digitalZoom, width: video.videoWidth, height: video.videoHeight,
+      boardThreshold, tipThreshold, confirmationFrames, lensCalibration, digitalZoom, width: video.videoWidth, height: video.videoHeight,
       readyState: video.readyState, paused: video.paused, videoTime: video.currentTime,
     });
     try {
@@ -381,6 +441,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       const calibratedLens = lensCalibration;
       const zoom = digitalZoom;
       const time = video.currentTime;
+      const frameKey = `${time}:${video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0}`;
       const { videoWidth: width, videoHeight: height } = video;
       const frozen = calibrating ? undefined : trainingFrames?.freeze(video, size, zoom);
       let source: HTMLVideoElement | HTMLCanvasElement = frozen?.canvas ?? video;
@@ -395,7 +456,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (session !== cameraSession) return decision('camera-changed');
       if (zoom !== digitalZoom || (!calibrating && calibratedLens !== lensCalibration)
         || width !== video.videoWidth || height !== video.videoHeight) {
-        hasFreshBoardFit = false;
+        forgetBoard();
         return decision('camera-geometry-changed');
       }
       if (waitingForClear !== awaitingBoardClear) return decision('board-clear-state-changed');
@@ -404,6 +465,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
         if (!calibrating && !keepInputFrame) hasFreshBoardFit = false;
         pendingBoardFit = null;
         periodicReports.clearCandidate();
+        tipStability.clearCandidate();
         return decision('model-outputs-missing');
       }
 
@@ -455,10 +517,12 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       // while the darts are still in it, so nothing is published for such a frame.
       if (!result) {
         periodicReports.clearCandidate();
+        tipStability.clearCandidate();
         return decision('board-not-located');
       }
       if (!confirmed) {
         periodicReports.clearCandidate();
+        tipStability.clearCandidate();
         return decision('awaiting-board-fit-confirmation');
       }
       // Calibration frames are measurements and must never become throws or takeouts.
@@ -466,46 +530,54 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (result.geometrySource !== 'verified-cache') lastBoardFit = { homography: result.homography, width, height };
 
       const tips = result.tips.map((tip) => ({ x: tip.x, y: tip.y, confidence: tip.confidence }));
-      const frameId = frozen && trainingFrames?.remember(frozen, {
+      const rememberFrame = (images: PipelineResult['imageTips'], observed: BoardTip[]) => frozen && trainingFrames?.remember(frozen, {
         homography: result.homography.flat(), lensCalibration: calibratedLens, modelKey: selectedModel, modelSize: size,
         modelVersion: selectedModel === 's_960' ? 'sha256:8bc56422c81db6ae7e929b9624648bda0e1ba4a5738de2cabfbe921cc80faca6' : 'sha256:fbda0a67a728b8f7a7aea605238a7bd9713d3a466ad0400fe620f8fad74f3983',
         keypoints: keypoints.map(point=>[...point]),
-      }, result.imageTips, tips);
-      if(reason==='training')return decision('training-only',tips);
+      }, images, observed);
+      if(reason==='training') { rememberFrame(result.imageTips, tips); return decision('training-only',tips); }
 
       if (!tips.length && (!result.emptyBoardVerified || (result.geometrySource === 'verified-cache' && !waitingForClear))) {
-        // After a submit, weaker landmarks can corroborate an unchanged full view of the board.
-        // A one-sided view is insufficient, and automatic takeout still requires a fresh fit.
+        tipStability.clearCandidate();
         periodicReports.clearCandidate();
         return decision('insufficient-board-evidence-for-empty');
       }
-      // After a manual submit the server has disarmed the board. An obscured board isn't empty,
-      // and one usable frame can still miss a dart. Wait for two valid, agreeing empty frames.
-      if (waitingForClear && tips.length) {
-        periodicReports.clearCandidate();
-        // Refresh this camera's non-empty state too. A previous empty report must not
-        // remain latched while another camera is still confirming the cleared board.
-        onTips(tips, frameId ?? undefined, scanId);
-        return decision('darts-still-on-board', tips);
+      // Review candidates share this frame's geometry but never cross the scoring threshold.
+      const reviewTips = projectTipKeypoints(keypoints, Math.min(0.5, tipThreshold), calibratedLens, result.homography).tips;
+      if (expireConfirmation() && periodic !== undefined) return decision('confirmation-expired');
+      const observation = tipStability.observe(tips, reviewTips, result.emptyBoardVerified,
+        periodic !== undefined ? Math.max(2, confirmationFrames) : confirmationFrames, tipThreshold, frameKey);
+      reportUncertainty(observation.uncertainty);
+      if (periodic === undefined && tipStability.hasCandidate) confirmationUntil = performance.now() + 3000;
+      if (tipStability.hasCandidate) scheduleConfirmation();
+      else finishConfirmation();
+      const stableTips = observation.tips;
+      // While disarmed, retain non-empty evidence even if one existing tip drops below threshold.
+      if (waitingForClear && (stableTips.length || tips.length)) {
+        // A disarmed board must immediately revoke an old empty report, even before a newly
+        // attached camera has confirmed tip identities. These are occupancy reports, not scores.
+        const occupied = stableTips.length ? stableTips : tips;
+        onTips(occupied, undefined, scanId);
+        return decision('darts-still-on-board', occupied);
       }
-      // A normal scan reports immediately. An extra quiet-board scan needs a second agreeing
-      // observation before sending a change, especially an empty board that could end a visit.
-      if ((waitingForClear || periodic !== undefined) && !periodicReports.confirmsChange(tips)) {
-        return decision(periodicReports.hasCandidate ? 'awaiting-confirmation' : 'same-as-last-report', tips);
+      if (!observation.ready) return decision('awaiting-confirmation', tips);
+      if (!waitingForClear && periodic !== undefined && periodicReports.matchesReport(stableTips)) {
+        return decision('same-as-last-report', stableTips);
       }
-      // The clear frame may have been dropped during a reconnect, or another camera may still
-      // owe one. Keep confirming and reporting while the server leaves this board disarmed.
-      if (waitingForClear) periodicReports.clearCandidate();
-      else periodicReports.recordReport(tips);
-      decision('publish', tips);
-      onTips(tips, frameId ?? undefined, scanId);
-      return tips;
+      if (!waitingForClear) periodicReports.recordReport(stableTips);
+      decision('publish', stableTips);
+      // Preserve current frame/index correspondence when anchors retain their earlier coordinates.
+      // Invisible retained tips cannot provide a fresh evidence crop and are never new scores.
+      const frameId = observation.imageIndexes && rememberFrame(observation.imageIndexes.map(index => result.imageTips[index]), stableTips);
+      onTips(stableTips, frameId || undefined, scanId);
+      return stableTips;
     } catch (err) {
       if (scanId) cameraDiagnostic('vision.scan-error', () => ({ scanId, ms: elapsed(), ...cameraDiagnosticError(err) }));
       if (session !== cameraSession) return decision('camera-changed');
       hasFreshBoardFit = false;
       pendingBoardFit = null;
       periodicReports.clearCandidate();
+      tipStability.clearCandidate();
       if (backgroundInference && (!backgroundModel || backgroundModel.failed)) motion.disarm();
       onStatus({ stage: 'error', text: err instanceof Error ? err.message : String(err) });
       return decision('error');
@@ -522,7 +594,9 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     },
     onBoardSample: checkSettledBoard,
     onArmedChange: (armed) => {
+      boardSettled = false;
       cancelPeriodicCheck();
+      scheduleConfirmation();
       onStatus({ stage: 'motion', text: armed ? 'scanning automatically' : 'idle' });
     },
     onReport(report) {
@@ -718,6 +792,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (!MODELS[key] || key === modelKey) return;
       modelKey = key;
       model = null;
+      forgetBoard();
       if (!backgroundInference || !camera.active) return;
 
       const session = ++cameraSession;
@@ -738,6 +813,12 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     setAwaitingBoardClear(waiting) {
       if (waiting === awaitingBoardClear) return;
       awaitingBoardClear = waiting;
+      if (!waiting) {
+        // The server (including an explicit manual clear) is authoritative about a new board.
+        tipStability = new TipStability();
+        finishConfirmation();
+        reportUncertainty(null);
+      }
       periodicReports = new PeriodicBoardChecks();
       lastPeriodicFrame = null;
       cancelPeriodicCheck();
@@ -759,7 +840,23 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (next === 1) zoomedFrame = null;
       forgetBoard();
     },
+    setConfirmationFrames(frames) {
+      const next = normalizeConfirmationFrames(frames);
+      if (next === confirmationFrames) return;
+      confirmationFrames = next;
+      tipStability = new TipStability();
+      finishConfirmation();
+      reportUncertainty(null);
+      cancelPeriodicCheck();
+    },
     setThresholds({ board, tip }: { board?: number; tip?: number }) {
+      if ((typeof board === 'number' && Number.isFinite(board) && board !== boardThreshold)
+        || (typeof tip === 'number' && Number.isFinite(tip) && tip !== tipThreshold)) {
+        tipStability = new TipStability();
+        finishConfirmation();
+        reportUncertainty(null);
+        cancelPeriodicCheck();
+      }
       if (typeof board === 'number' && Number.isFinite(board)) boardThreshold = board;
       if (typeof tip === 'number' && Number.isFinite(tip)) tipThreshold = tip;
     },
@@ -778,7 +875,9 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
 
     /** Keep a copy of each inference's input square (calibration only — it costs a full draw). */
     setKeepInputFrame(on: boolean) {
-      keepInputFrame = Boolean(on);
+      const next = Boolean(on);
+      if (next !== keepInputFrame) cancelPeriodicCheck();
+      keepInputFrame = next;
       if (!keepInputFrame) inputFrame = null;
     },
     /** Paint the last kept input square into a 2D context. False when there is nothing to show. */

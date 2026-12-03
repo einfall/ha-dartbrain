@@ -3,6 +3,7 @@ import type { EffectAsset, EffectRule, GiphyAsset } from '../../shared/dartEffec
 import { exactEffectFields } from '../../shared/dartEffects';
 import { inspectGif, singlePlayGif } from '../../shared/gif';
 import { parseLabel } from '../../shared/scoring';
+import { queueAudio } from './audioQueue';
 
 export const effectEvents = new EventTarget();
 export const effectRefresh = 'refresh';
@@ -26,6 +27,22 @@ export function gameEffect(rules: readonly EffectRule[], triggers: readonly stri
   const priority = triggers.find(trigger => trigger === 'checkout' || trigger === 'bust');
   const candidates = rules.filter(rule => rule.enabled !== false && rule.match.kind === 'game' && (priority ? rule.match.value === priority : triggers.includes(rule.match.value)));
   return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+}
+
+/** Custom sound selection is independent of visual-only rules. It is the caller's priority gate. */
+export function hitEffectWithSound(rules: readonly EffectRule[], label: string, points: number): EffectRule | undefined {
+  const visual = matchEffect(rules, label, points);
+  const sound = matchEffect(rules.filter(rule => rule.sound), label, points);
+  return visual || sound ? { ...(visual ?? sound!), sound: sound?.sound ?? null } : undefined;
+}
+export function gameEffectWithSound(rules: readonly EffectRule[], triggers: readonly string[]): EffectRule | undefined {
+  const visual = gameEffect(rules, triggers);
+  let sound: EffectRule | undefined;
+  for (const trigger of triggers) {
+    sound = gameEffect(rules.filter(rule => rule.sound), [trigger]);
+    if (sound) break;
+  }
+  return visual || sound ? { ...(visual ?? sound!), sound: sound?.sound ?? null } : undefined;
 }
 
 export function chooseEffectVisual(visual: EffectRule['visual'], random = Math.random): EffectAsset | GiphyAsset | null {
@@ -70,6 +87,13 @@ export function effectSoundEnabled(): boolean {
 }
 
 export function playBoardReadySound(): boolean {
+  if (!effectSoundEnabled()) return false;
+  const signal = new AbortController().signal;
+  void queueAudio(async () => { if (startBoardReadySound()) await delay(120, signal); }, signal);
+  return true;
+}
+
+function startBoardReadySound(): boolean {
   if (!audioContext || audioContext.state !== 'running') return false;
   const context = audioContext;
   const now = context.currentTime;
@@ -273,29 +297,43 @@ function delay(duration: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-async function playSound(buffer: AudioBuffer | null, signal: AbortSignal): Promise<void> {
-  // A missing sound is diagnosed at rule selection or decoding, where its cause is known.
-  if (!buffer || signal.aborted) return;
-  if (audioRecovery) await audioRecovery;
-  // Loading a GIF or decoding a sound can outlast an interruption of the camera/audio session.
+export type LocalAudioResult = 'played' | 'blocked' | 'unavailable' | 'aborted';
+
+/** Unqueued primitive shared by the caller lane and effects; gain works on iPadOS too. */
+export async function playLocalSound(url: string, volume: number, signal: AbortSignal): Promise<LocalAudioResult> {
+  if (signal.aborted) return 'aborted';
   await unlockEffectSound();
-  if (signal.aborted) return;
+  if (!effectSoundEnabled()) return 'blocked';
+  try {
+    const buffer = await prepareSound({ kind: 'asset', url }, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+    return await playSound(buffer, signal, Math.max(0, Math.min(1, volume / 100)));
+  } catch { return signal.aborted ? 'aborted' : 'unavailable'; }
+}
+
+async function playSound(buffer: AudioBuffer | null, signal: AbortSignal, volume = 1): Promise<LocalAudioResult> {
+  if (signal.aborted) return 'aborted';
+  if (!buffer) return 'unavailable';
+  if (audioRecovery) await audioRecovery;
+  await unlockEffectSound();
+  if (signal.aborted) return 'aborted';
   const context = audioContext;
   if (!context || !effectSoundEnabled()) {
     cameraDiagnostic('effects.audio', { phase: 'skipped', reason: 'browser-blocked', ...audioDetails(context) });
-    return;
+    return 'blocked';
   }
   for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
     const source = context.createBufferSource();
+    const gain = volume === 1 ? undefined : context.createGain();
     const playing = new AbortController();
     const playbackSignal = AbortSignal.any([signal, playing.signal]);
     source.buffer = buffer;
-    source.connect(context.destination);
+    if (gain) { gain.gain.value = volume; source.connect(gain); gain.connect(context.destination); }
+    else source.connect(context.destination);
     const finished = waitFor(source, 'ended', playbackSignal, buffer.duration * 1000 + 2000);
     const clock = context.currentTime;
     try {
       source.start();
-      cameraDiagnostic('effects.audio', { phase: 'started', ...audioDetails(context) });
+      cameraDiagnostic('effects.audio', { phase: 'started', ...audioDetails(context), volume: Math.round(volume * 100) });
       const result = await Promise.race([
         finished.then(ended => ended ? 'ended' : 'stopped'),
         delay(250, playbackSignal).then(() => !playbackSignal.aborted && context.state === 'running'
@@ -304,25 +342,25 @@ async function playSound(buffer: AudioBuffer | null, signal: AbortSignal): Promi
       if (result === 'clock-stalled') {
         cameraDiagnostic('effects.audio', { phase: 'error', reason: 'clock-stalled', ...audioDetails(context) });
         if (attempt === 0 && !signal.aborted) {
-          playing.abort();
-          source.stop();
+          playing.abort(); source.stop();
           if (await recoverEffectSound('clock-stalled')) continue;
         }
-        return;
+        return signal.aborted ? 'aborted' : 'unavailable';
       }
       const ended = result === 'ended' || result === 'progress' && await finished;
       if (!signal.aborted) cameraDiagnostic('effects.audio', { phase: ended ? 'finished' : 'error',
-        reason: ended ? 'ended' : 'playback-timeout', ...audioDetails(context) });
-      return;
+        reason: ended ? 'ended' : 'playback-timeout', ...audioDetails(context), volume: Math.round(volume * 100) });
+      return signal.aborted ? 'aborted' : ended ? 'played' : 'unavailable';
     } catch {
       if (!signal.aborted) cameraDiagnostic('effects.audio', { phase: 'error', reason: 'playback-failed', ...audioDetails(context) });
-      return;
+      return signal.aborted ? 'aborted' : 'unavailable';
     } finally {
       playing.abort();
       try { source.stop(); } catch { /* A failed start may not have a scheduled source. */ }
-      source.disconnect();
+      source.disconnect(); gain?.disconnect();
     }
   }
+  return signal.aborted ? 'aborted' : 'unavailable';
 }
 
 interface PreparedVisual {
@@ -392,6 +430,12 @@ async function prepareDisplay(host: HTMLElement, visual: Visual, signal: AbortSi
 type EffectPlacement = 'inline' | 'board' | 'overlay';
 
 export async function playEffect(host: HTMLElement, rule: EffectRule, key: string, signal: AbortSignal, placement: EffectPlacement = 'overlay'): Promise<void> {
+  // A silent GIF may accompany an automatic caller; it must not reserve the audio lane.
+  if (!rule.sound) return performEffect(host, rule, key, signal, placement);
+  await queueAudio(() => performEffect(host, rule, key, signal, placement), signal);
+}
+
+async function performEffect(host: HTMLElement, rule: EffectRule, key: string, signal: AbortSignal, placement: EffectPlacement): Promise<void> {
   if (signal.aborted) return;
   if (rule.sound) await unlockEffectSound();
   else cameraDiagnostic('effects.audio', { phase: 'skipped', reason: 'rule-has-no-sound', ...audioDetails() });

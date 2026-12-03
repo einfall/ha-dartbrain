@@ -29,6 +29,8 @@ export class PeriodicBoardChecks {
   private reported: BoardTip[] | null = null;
   private candidate: BoardTip[] | null = null;
 
+  matchesReport(tips: BoardTip[]): boolean { return samePositions(this.reported, tips); }
+
   get hasCandidate(): boolean { return this.candidate !== null; }
 
   clearCandidate(): void {

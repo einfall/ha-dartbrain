@@ -78,6 +78,7 @@ import {
   handlePrivateCameraPreview,
   handleCameraControlResult,
   handleScorerCamera,
+  handleScorerWarning,
   handleScorerHello,
   handleScorerName,
   handleScorerPair,
@@ -435,6 +436,9 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
       handleCameraControlResult(ws,msg);break;
     case 'scorer_camera':
       handleScorerCamera(ws, msg);
+      break;
+    case 'scorer_warning':
+      handleScorerWarning(ws, msg);
       break;
     case 'scorer_tips':
       handleScorerTips(ws, msg);

@@ -1,4 +1,5 @@
 import { CameraTransmission } from './media/cameraTransmission';
+import { AppNotification } from './components/AppNotifications';
 import {CameraRemoteBridge} from './lib/cameraRemoteBridge';
 import { TrainingFrames } from './vision/trainingFrames';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -67,6 +68,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
   // Held here rather than read off the link, because the responder has to stop a feed the moment the
   // camera goes — including when power management is what turned it off.
   const [cameraActive, setCameraActive] = useState(false);
+  const [recognitionWarning, setRecognitionWarning] = useState<string | null>(null);
 
   const [remoteCamera] = useState(()=>new CameraRemoteBridge(transmission));
   const [trainingFrames] = useState(() => new TrainingFrames(transmission));
@@ -129,12 +131,18 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
     setCameraActive(active);
     link.setCameraActive(active, error);
   };
-  if (embedded) return <IpadCamera
+  useEffect(() => {
+    if (link.connected) link.sendBestEffort({ type: 'scorer_warning', uncertain: Boolean(cameraActive && recognitionWarning) });
+  }, [link.connected, cameraActive, recognitionWarning, link.sendBestEffort]);
+  if (embedded) return <>
+    <AppNotification message={cameraActive ? recognitionWarning : null} title="Wurferkennung" />
+    <IpadCamera
     remoteCamera={remoteCamera} link={link} trainingFrames={trainingFrames} stillSource={stillSource}
     onCameraActive={reportCamera} onStop={onStop} awaitingBoardClear={awaitingBoardClear}
     settingsRequest={settingsRequest} cameraOptions={cameraOptions} onRequestDisconnect={onRequestDisconnect}
     onBoardCameraChange={onBoardCameraChange}
-  />;
+    onRecognitionWarning={setRecognitionWarning}
+  /></>;
 
   if (!link.identity) {
     return (
@@ -150,6 +158,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
 
   return (
     <>
+      <AppNotification message={cameraActive ? recognitionWarning : null} title="Wurferkennung" />
       <ScorerPage
         remoteCamera={remoteCamera}
         status={link.status}
@@ -165,6 +174,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
         onTips={link.sendTips}
         trainingFrames={trainingFrames}
         onCameraActive={reportCamera}
+        onRecognitionWarning={setRecognitionWarning}
         onMediaChange={setWantsMedia}
         stillSource={stillSource}
         videoSource={videoSource}

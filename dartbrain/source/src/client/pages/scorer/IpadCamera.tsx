@@ -1,4 +1,5 @@
 import { CameraTransmissionReadout } from '../../components/CameraTransmissionReadout';
+import { RecognitionSettings } from '../../components/RecognitionSettings';
 import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
 import {useRemoteCameraRuntime} from '../../hooks/useRemoteCameraRuntime';
 import { Alert, Box, Button, Divider, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
@@ -29,6 +30,7 @@ interface Props {
   trainingFrames: TrainingFrames;
   stillSource: RefObject<StillSource | null>;
   onCameraActive: (active: boolean, error?: string) => void;
+  onRecognitionWarning?: (message: string | null) => void;
   onStop?: () => void;
   awaitingBoardClear: boolean;
   settingsRequest: number;
@@ -49,7 +51,7 @@ function cameraMessage(reason: string): string {
   return 'Die Kameraerkennung konnte nicht gestartet werden. ' + reason;
 }
 
-export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onCameraActive, onStop, awaitingBoardClear, settingsRequest,
+export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onCameraActive, onRecognitionWarning, onStop, awaitingBoardClear, settingsRequest,
   cameraOptions, onRequestDisconnect, onBoardCameraChange }: Props) {
   // iPads can identify as desktop Safari. The touch count distinguishes them from a Mac.
   const backgroundInference = /AppleWebKit/.test(navigator.userAgent) &&
@@ -127,6 +129,10 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
     identity: () => vision.videoElement()?.srcObject ?? null,
   };
   useScreenWakeLock(cameraActive);
+  useEffect(() => {
+    onRecognitionWarning?.(vision.recognitionWarning);
+  }, [onRecognitionWarning, vision.recognitionWarning]);
+  useEffect(() => () => onRecognitionWarning?.(null), [onRecognitionWarning]);
   useEffect(() => {
     runtimeRef.current?.setPeriodicBoardChecks(vision.settings.periodicBoardChecks);
   }, [ready, runtimeRef, vision.settings.periodicBoardChecks]);
@@ -408,6 +414,9 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
           <Switch label="Regelmäßige Kontrollbilder" description="Prüft die ruhende Scheibe zusätzlich zur Bewegungserkennung."
             checked={vision.settings.periodicBoardChecks}
             onChange={event => vision.setPeriodicBoardChecks(event.currentTarget.checked)} />
+          <RecognitionSettings boardThreshold={vision.settings.boardThreshold} tipThreshold={vision.settings.tipThreshold}
+            confirmationFrames={vision.settings.confirmationFrames} onThresholds={vision.setThresholds}
+            onConfirmationFrames={vision.setConfirmationFrames} disabled={busy || testing} />
           {!cameraActive && !busy && <Button disabled={!ready || link.status !== 'active'} onClick={() => {
             void unlockEffectSound();
             void openCamera(selectedId || undefined);

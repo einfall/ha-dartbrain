@@ -43,7 +43,7 @@ function parseRule(input: unknown, asset: typeof existingEffectAsset): EffectRul
   const visualInput = row.visual === null ? null : record(row.visual);
   if (!soundInput && !visualInput) throw new InputError('Bitte mindestens eine Bild- oder Tonquelle auswählen.');
   if (soundInput && soundInput.kind !== 'asset') throw new InputError('Ungültige Tonquelle.');
-  if (soundInput?.myinstants !== undefined && soundInput.voicy !== undefined) throw new InputError('Mehrere Tonquellen hinterlegt.');
+  if ([soundInput?.myinstants, soundInput?.voicy, soundInput?.caller].filter(source => source !== undefined).length > 1) throw new InputError('Mehrere Tonquellen hinterlegt.');
   let sound = soundInput && asset(soundInput.url, 'sound');
   if (sound && soundInput?.myinstants !== undefined) {
     const myinstants = parseMyinstantsSound(soundInput.myinstants);
@@ -54,6 +54,15 @@ function parseRule(input: unknown, asset: typeof existingEffectAsset): EffectRul
     const voicy = parseVoicySound(soundInput.voicy);
     if (!voicy) throw new InputError('Ungültige Voicy-Quelle.');
     sound = { ...sound, voicy };
+  }
+  if (sound && soundInput?.caller !== undefined) {
+    const caller = record(soundInput.caller);
+    if (typeof caller.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(caller.id)
+      || typeof caller.fileId !== 'string' || !/^[a-f0-9]{64}\.(?:mp3|wav)$/.test(caller.fileId)
+      || typeof caller.name !== 'string' || !caller.name.trim() || caller.name.length > 120
+      || typeof caller.fileName !== 'string' || !caller.fileName.trim() || caller.fileName.length > 250
+      || /[\x00-\x1f]/.test(caller.name + caller.fileName)) throw new InputError('Ungültige Caller-Quelle.');
+    sound = { ...sound, caller: { id: caller.id, name: caller.name.trim(), fileId: caller.fileId, fileName: caller.fileName.trim() } };
   }
   let visual: EffectRule['visual'] = null;
   if (visualInput?.kind === 'giphy') {

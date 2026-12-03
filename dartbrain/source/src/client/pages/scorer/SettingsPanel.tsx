@@ -15,6 +15,7 @@ import {
 } from '@mantine/core';
 import { AppearanceControl } from '../../components/AppearanceControl';
 import type { useVisionRuntime } from '../../hooks/useVisionRuntime';
+import { RecognitionSettings } from '../../components/RecognitionSettings';
 import type { MediaTier } from '../../../shared/media';
 import { resetSettings, saveSettings, type ScorerSettings } from '../../lib/scorerStorage';
 import { GRACE_MINUTES, STANDBY_MINUTES, type MinuteBounds } from '../../lib/scorerPower';
@@ -132,6 +133,10 @@ export function SettingsPanel({
             checked={vision.settings.periodicBoardChecks}
             onChange={(event) => vision.setPeriodicBoardChecks(event.currentTarget.checked)}
           />
+
+          <RecognitionSettings boardThreshold={vision.settings.boardThreshold} tipThreshold={vision.settings.tipThreshold}
+            confirmationFrames={vision.settings.confirmationFrames} onThresholds={vision.setThresholds}
+            onConfirmationFrames={vision.setConfirmationFrames} />
 
           {vision.cameraActive && !vision.zoomRange && (
             <Text fz="sm" c="dimmed">This camera does not expose a zoom control.</Text>

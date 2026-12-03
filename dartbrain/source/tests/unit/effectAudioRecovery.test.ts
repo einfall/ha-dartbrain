@@ -27,6 +27,8 @@ class Context {
   state = 'running';
   frozen = false;
   sounds = 0;
+  gains: { gain: { value: number }; connect: () => void; disconnect: () => void }[] = [];
+  createGain() { const gain = { gain: { value: 1 }, connect() {}, disconnect() {} }; this.gains.push(gain); return gain; }
   neverResume = false;
   remainFrozen = false;
   private clock = 0;
@@ -138,4 +140,14 @@ describe('effect audio recovery', () => {
     expect(cameraDiagnostic).toHaveBeenCalledWith('effects.audio', expect.objectContaining({ phase: 'error', reason: 'sound-load-or-decode' }));
     expect(vi.mocked(cameraDiagnostic).mock.calls.some(([, details]) => (details as { reason?: string })?.reason === 'no-decoded-sound')).toBe(false);
   });
+});
+
+
+it('applies caller volume with WebAudio gain rather than unsupported iPad element volume', async () => {
+  const { unlockEffectSound, playLocalSound } = await import('../../src/client/effects/playback');
+  await unlockEffectSound();
+  const playing = playLocalSound('/api/dartbrain/callers/test/files/' + 'a'.repeat(64) + '.wav', 80, new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(await playing).toBe('played');
+  expect(Context.instances[0].gains.map(gain => gain.gain.value)).toEqual([0.8]);
 });

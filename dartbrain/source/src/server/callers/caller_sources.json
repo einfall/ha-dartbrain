@@ -1,0 +1,64 @@
+{
+  "callers": [
+    {
+      "id": "russ_bray",
+      "name": "Russ Bray",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/russ_bray/"
+    },
+    {
+      "id": "shorty",
+      "name": "Shorty Seyler",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/shorty/"
+    },
+    {
+      "id": "bayrisch",
+      "name": "Bayrisch",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/bayrisch/"
+    },
+    {
+      "id": "lothar",
+      "name": "Lothar",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/lothar/"
+    },
+    {
+      "id": "georgeno",
+      "name": "Georgeno",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/georgeno/"
+    },
+    {
+      "id": "haulpinks",
+      "name": "Haulpinks",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/haulpinks/"
+    },
+    {
+      "id": "male_english",
+      "name": "Male English",
+      "type": "url",
+      "baseUrl": "https://autodarts.x10.mx/1_male_eng/"
+    },
+    {
+      "id": "daniel_de",
+      "name": "Daniel – Deutsch",
+      "type": "zip",
+      "downloadUrl": "https://add.arnes-design.de/ADC/de-DE-Daniel-Male-v5.zip"
+    },
+    {
+      "id": "vicki_de",
+      "name": "Vicki – Deutsch",
+      "type": "zip",
+      "downloadUrl": "https://add.arnes-design.de/ADC/de-DE-Vicki-Female-v5.zip"
+    },
+    {
+      "id": "hannah_at",
+      "name": "Hannah – Österreichisch",
+      "type": "zip",
+      "downloadUrl": "https://add.arnes-design.de/ADC/de-AT-Hannah-Female-v2.zip"
+    }
+  ]
+}

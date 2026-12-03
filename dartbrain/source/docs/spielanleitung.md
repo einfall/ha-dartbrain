@@ -1,6 +1,6 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.13 · Stand: Dezember 2026
+DartBrain 1.14 · Stand: Dezember 2026
 
 Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
@@ -104,6 +104,18 @@ MB/s sind dezimale Megabyte pro Sekunde der gesendeten Bild-Nutzdaten; bei nativ
 
 *Kameramenü mit einem Tab je Gerät und Übertragungswerten der ausgewählten iPhone-Kamera.*
 
+### Erkennung einstellen und unsichere Würfe prüfen
+
+Unter **Kameras → Geräte-Tab** findest du die **Spitzenerkennung – Mindestkonfidenz (%)**. Standard ist **80 %**. Kleinere Werte lassen schwächere Spitzen zu, können aber zusätzliche Fehlzählungen auslösen. Die getrennte Scheibenkonfidenz betrifft die erkannten Scheibenmarkierungen.
+
+**Bestätigungsbilder** speichert je Kamera, wie viele passende frische Bilder einen neuen Treffer bestätigen müssen: **1 Bild** übernimmt den bisherigen schnellen Weg nach Bewegung, **2 Bilder** ist die empfohlene Voreinstellung, **3 Bilder** prüft länger. Regelmäßige Kontrollbilder und eine leere Scheibe benötigen weiterhin mindestens zwei passende Bilder. Eine höhere Zahl verzögert die Anzeige etwas und kann kurz sichtbare Spitzen zurückhalten.
+
+Bekannte Darts werden bei schwankender Sicherheit weiter zugeordnet. Ein wiederholt unsicherer zusätzlicher Punkt wird nicht automatisch als Wurf gezählt: **Wurf unsicher – bitte prüfen** erscheint als schließbare Notifikation auf dem Kameragerät und seiner Spielanzeige. Prüfe die Dart-Einträge und ergänze oder korrigiere sie. Die Meldung verschwindet, wenn die Situation aufgelöst ist. Kameraabbrüche werden auch bei grafischer Board-Ansicht gemeldet; bei wieder laufender Kamera erscheint kurz eine Bestätigung. Würfe während des Ausfalls bitte manuell ergänzen.
+
+Diese Prüfung kann keine unsichtbare Spitze rekonstruieren und nicht jedes dauerhaft falsch erkannte Objekt unterscheiden. Bei verdeckten Darts helfen Ausrichtung, Licht und die manuelle Korrektur. Alle genannten Erkennungswerte bleiben für die gewählte Kamera gespeichert und lassen sich auch vom gekoppelten iPad ändern.
+
+![Erkennungseinstellungen mit Prozentwerten und Bestätigungsbildern.](../src/client/public/spielanleitung/bilder/10-erkennung.png)
+
 <a id="kalibrieren"></a>
 
 ## 5. Zoom und Kalibrierung je Kamera
@@ -169,6 +181,30 @@ Treffer und Effekte geben Ton automatisch mit der Lautstärke des Geräts wieder
 ![Rundensieg mit Gewinner, wählbaren Spieler-Tabs, Heatmap und dauerhaft sichtbaren Aktionen.](../src/client/public/spielanleitung/bilder/08-rundenuebersicht.jpg)
 
 *Rundensieg mit Gewinner, wählbaren Spieler-Tabs, Heatmap und dauerhaft sichtbaren Aktionen.*
+
+### Caller · lokal gespeicherte Sprachausgabe
+
+Unter **Einstellungen → Caller** findest du die **Stimmenbibliothek**. Die zehn angebotenen Quellen sind Russ Bray, Shorty Seyler, Bayrisch, Lothar, Georgeno, Haulpinks, Male English, Daniel, Vicki und Hannah. Mit dem Download-Symbol lädst du ein Paket auf den DartBrain-Server. Du kannst auch alle Quellen in eine Warteschlange aufnehmen oder ein eigenes ZIP importieren. Dateizahl und Größe stammen aus dem tatsächlich installierten Paket, nicht aus Beispielwerten. Identische Audiodateien werden nur einmal gespeichert.
+
+Während des Downloads erscheinen Fortschritt, geprüfte und geladene Dateien sowie Hinweise auf fehlende Dateien. Fehlende einzelne Nummern brechen einen URL-Download nicht ab. ZIP-Stimmen können eine innere ZIP-Datei und eine CSV-Zuordnung enthalten; DartBrain übernimmt diese Zuordnung. **Erneut herunterladen** ersetzt ein vorhandenes Paket erst nach erfolgreicher Prüfung. Bei einem Fehler bleibt das funktionierende Paket nutzbar. Fehlgeschlagene manuelle Importe lassen sich aus der Liste entfernen.
+
+Wähle eine **lokal verfügbare aktive Stimme** und aktiviere den Caller. **Zufällige Stimme** verwendet nur installierte Pakete und hält zusammengesetzte Ansagen in derselben Stimme. **Lautstärke** steuert die Caller-Verstärkung, die Gerätelautstärke bleibt maßgeblich. Einzelwurfansagen, Aufnahmesummen, Checkout-Hinweise, Spielereignisse und Spielerwechsel lassen sich getrennt wählen. Ein Checkout-Hinweis verwendet die vom Spiel vorgegebene Checkout-Möglichkeit und setzt bei vorhandenen Dateien beispielsweise **You require** und **120** zusammen. **Hörprobe abspielen** prüft die gewählte lokale Stimme.
+
+**Bestehende Sounds unter Treffer und Effekte haben für dasselbe Ereignis Vorrang.** Gibt es dort einen passenden individuellen Sound, entfällt die automatische Caller-Ansage dafür. Eine rein visuelle Regel verhindert den Caller nicht. Verschiedene Tonereignisse teilen eine begrenzte Warteschlange und werden nacheinander abgespielt. Bereits gespeicherte Würfe werden nach Neuladen oder Wiederverbindung nicht erneut vorgelesen.
+
+Unter **Treffer und Effekte → Sound → Caller** kannst du ein installiertes Paket und eine einzelne vorhandene Datei suchen, vorhören und zuordnen. Bei großen Paketen wird die Dateiliste gefiltert angezeigt. Die Auswahl wird als eigener lokaler Effektsound gespeichert: Das spätere Löschen des Caller-Pakets zerstört diese Trefferregel nicht.
+
+**Caller exportieren** sichert die globalen Einstellungen als JSON; optional lassen sich ausgewählte lokale Pakete in eine ZIP-Sicherung aufnehmen. **Caller-Sicherung importieren** stellt sie wieder her. Fehlt bei einem reinen Einstellungsimport die ausgewählte lokale Stimme, bleibt sie deaktiviert, bis eine verfügbare Stimme gewählt wird. Für große Bibliotheken wähle mehrere kleinere Exporte. Die Einstellungen gelten installationsweit; das Wiederherstellen eines Browserlayouts überschreibt sie nicht.
+
+Die Audiodateien liegen persistent im DartBrain-Datenverzeichnis unter **sounds/callers** und überstehen Updates oder Container-Neubauten. Beim Spielen und Vorhören werden ausschließlich Dateien des DartBrain-Servers geladen; Internet wird nur zum bewussten Herunterladen benötigt. Es gibt keine direkte externe Wiedergabe und keinen Rückfall auf eine entfernte Sprachquelle. Fehlt eine Ansage im gewählten Paket, meldet DartBrain dies, statt eine fremde Stimme zu laden. Ein nicht erreichbarer DartBrain-Server kann ohne lokale Verbindung keine neuen Audiodateien liefern.
+
+Die Umsetzung unterstützt Dateinamen und CSV-Zuordnungen aus [Tools for Autodarts](https://github.com/creazy231/tools-for-autodarts) und [Autodarts Caller](https://greasyfork.org/en/scripts/487034-autodarts-caller/code), ohne fremde Erweiterungen einzubinden oder Sprachdateien mit DartBrain weiterzuverteilen. Die Nutzungsrechte der Stimmenpakete richten sich nach dem jeweiligen Anbieter. Safari kann die erste Wiedergabe bis zu einer Berührung blockieren; nutze die Hörprobe direkt auf deinem iPad. Die Caller-Lautstärke verwendet denselben Web-Audio-Pfad mit Verstärkungsregler wie die vorhandene Tonwiedergabe.
+
+![Caller mit lokaler Stimmenbibliothek und getrennten Ansageoptionen.](../src/client/public/spielanleitung/bilder/11-caller.png)
+
+![Stimmenbibliothek mit tatsächlich lokal geladenem Russ-Bray-Paket.](../src/client/public/spielanleitung/bilder/12-caller-bibliothek.png)
+
+![Lokal importiertes Daniel-Paket mit 8.540 eindeutigen Dateien.](../src/client/public/spielanleitung/bilder/13-caller-daniel.png)
 
 <a id="themes"></a>
 

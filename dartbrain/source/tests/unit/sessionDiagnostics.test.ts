@@ -7,6 +7,14 @@ import { cameraDiagnostic, cameraDiagnosticScanId } from '../../src/client/lib/c
 afterEach(() => vi.useRealTimers());
 
 describe('session camera diagnostics', () => {
+  it('records only valid confirmation frame counts alongside camera thresholds', () => {
+    expect(sanitizeSessionDiagnostic({ event: 'vision.scan-start', details: {
+      confirmationFrames: 2, tipThreshold: 0.8,
+    } })?.details).toEqual({ confirmationFrames: 2, tipThreshold: 0.8 });
+    for (const confirmationFrames of ['2', true, 0, 4, 1.5, NaN]) {
+      expect(sanitizeSessionDiagnostic({ event: 'vision.scan-start', details: { confirmationFrames } })?.details).toEqual({});
+    }
+  });
   it('keeps bounded prediction coordinates and confidence but excludes credentials, URLs and frames', () => {
     const result = sanitizeSessionDiagnostic({ event: 'vision.scan-result', sequence: 3, details: {
       scanId: 'scan/3', located: true, ms: 73, model: 's_960',

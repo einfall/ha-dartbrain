@@ -53,6 +53,7 @@ interface DeviceRecord {
    * successful start, so it never outlives the condition it describes.
    */
   cameraError?: string;
+  recognitionUncertain?: boolean;
   /**
    * How much of its view this phone is willing to share. Its own answer, kept here beside the name
    * and the camera state because it describes the device rather than the pairing.
@@ -214,6 +215,16 @@ export function setCameraActive(deviceId: string, active: boolean, error?: strin
   device.cameraActive = active;
   // A camera that is on cannot also have failed to start, so success is what clears the reason.
   device.cameraError = active ? undefined : error;
+  if (!active) device.recognitionUncertain = undefined;
+}
+
+/** Kept only for a running camera; callers must authenticate its current socket. */
+export function setRecognitionUncertain(deviceId: string, uncertain: boolean): boolean {
+  const device = devices.get(deviceId);
+  if (!device?.connected || !device.cameraActive) return false;
+  if (Boolean(device.recognitionUncertain) === uncertain) return false;
+  device.recognitionUncertain = uncertain || undefined;
+  return true;
 }
 
 /** Whether this device last reported a running camera. False for a device the registry forgot. */
@@ -244,6 +255,7 @@ export function releaseDevice(deviceId: string): void {
   // A device that is gone is not a device that refused: an offline row should not also carry the
   // last thing its camera complained about.
   device.cameraError = undefined;
+  device.recognitionUncertain = undefined;
   // Willingness travels with the connection: a phone that comes back says again what it will share,
   // and one that never does must not leave a stale promise behind for its owner to nominate.
   device.mediaTier = 'disabled';
@@ -367,6 +379,7 @@ export interface DeviceView {
   cameraActive: boolean;
   online: boolean;
   cameraError?: string;
+  recognitionUncertain?: boolean;
   /** What this device is willing to share, so its owner's picker can offer it — or say why not. */
   media: MediaTier;
 }
@@ -391,6 +404,7 @@ export function devicesForSession(sessionId: string): DeviceView[] {
       online,
       media: online ? device!.mediaTier : 'disabled',
       ...(online && device!.cameraError ? { cameraError: device!.cameraError } : {}),
+      ...(online && device!.cameraActive && device!.recognitionUncertain ? { recognitionUncertain: true } : {}),
     });
   }
   return owned;

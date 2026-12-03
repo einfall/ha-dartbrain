@@ -58,6 +58,7 @@ interface ScorerPageProps {
   onTips: (tips: BoardTip[], ms: number, frameId?: string, scanId?: string) => void;
   trainingFrames?: TrainingFrames;
   onCameraActive: (active: boolean, error?: string) => void;
+  onRecognitionWarning?: (message: string | null) => void;
   /**
    * Told when this phone changes how much of its view it will share. The answer itself lives in the
    * settings blob like every other; this exists because the mesh above acts on it, and narrowing it
@@ -103,6 +104,7 @@ export function ScorerPage({
   onTips,
   trainingFrames,
   onCameraActive,
+  onRecognitionWarning,
   onMediaChange,
   stillSource,
   videoSource,
@@ -173,6 +175,10 @@ export function ScorerPage({
   videoSource.current = { grab: vision.grabVideoFrame, element: vision.videoElement };
   directVideo.current = vision.directVideo;
   const [settings, setSettings] = useState(() => loadSettings());
+  useEffect(() => {
+    onRecognitionWarning?.(vision.recognitionWarning);
+  }, [onRecognitionWarning, vision.recognitionWarning]);
+  useEffect(() => () => onRecognitionWarning?.(null), [onRecognitionWarning]);
   useEffect(() => {
     vision.runtimeRef.current?.setPeriodicBoardChecks(vision.settings.periodicBoardChecks);
   }, [vision.settings.periodicBoardChecks, vision.ready, vision.runtimeRef]);

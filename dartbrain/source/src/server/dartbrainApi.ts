@@ -8,6 +8,7 @@ import { dartbrainDataDir, initializeOperatorKey, loadCameraDebugKey, validOpera
 import { boardBinding, MAX_BACKUP_BYTES } from '../shared/backup';
 import { applyBackup, backupCatalog, exportSelectedManifest, exportBackup, exportManifest, finishBackupImport, previewBackup } from './backup';
 import { handleCameraPreview } from './cameraPreview';
+import { handleCallerApi } from './callerApi';
 import { handleTrainingFrame } from './trainingApi';
 import {handleCollectionApi} from './trainingCollectionApi';
 import {onCollectionChanged,migrateOriginalArchive} from './trainingCollection';
@@ -193,6 +194,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
       json(res, 200, settings, tag(settings));
       return true;
     }
+    if (await handleCallerApi(req, res, path, url, false)) return true;
     const collectionRoute = /^\/training\/(status|sessions|images|datasets|capture)(?:\/|$)/.test(path);
     if (collectionRoute && isCollectionController(req)) {
       if (await handleCollectionApi(req, res, path, url)) return true;
@@ -214,6 +216,7 @@ export async function handleDartBrain(req: IncomingMessage, res: ServerResponse)
     if (!isTrustedSettingsBrowser(req) && !validOperatorKey(req.headers.authorization)) {
       throw new InputError('Einstellungen sind nur auf freigegebenen Geräten verfügbar.', 401);
     }
+    if (await handleCallerApi(req, res, path, url, true)) return true;
     if (await handleSessionLogApi(req, res, path, url, refreshTrainingScorers)) return true;
     if(await handleCollectionApi(req,res,path,url))return true;
     if (path === '/backup/catalog' || path === '/backup' || path === '/backup/manifest' || path === '/backup/preview' || path === '/backup/apply') {

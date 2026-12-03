@@ -139,20 +139,7 @@ export function processPredictions(
     return null;
   }
 
-  const tips: TipProjection[] = [];
-  const imageTips: Point2D[] = [];
-  for (const d of tipKps) {
-    const originalImage: Point2D = [d[0], d[1]];
-    const correctedImage = useLensCorrection ? undistortNormalizedPoint(originalImage, lensK1) : originalImage;
-    const proj = transformPoint(correctedImage, homography);
-    if (!proj) continue;
-    imageTips.push(originalImage);
-    tips.push({
-      x: clampToBoard(proj[0]),
-      y: clampToBoard(proj[1]),
-      confidence: d[2],
-    });
-  }
+  const { tips, imageTips } = projectTipKeypoints(tipKps, tipThreshold, lensCalibrationValue, homography);
 
   let emptyBoardVerified = Boolean(fresh || supported) && tipKps.length === 0;
   if (inverse && tipKps.length === 0) {
@@ -170,6 +157,23 @@ export function processPredictions(
     boardKeypoints: boardKps.length,
     tipKeypoints: tipKps.length,
   };
+}
+
+/** Project extra review candidates with the same verified geometry, without fitting it again. */
+export function projectTipKeypoints(data: Keypoint[], threshold: number, lensCalibrationValue: number, homography: Matrix3x3): { tips: TipProjection[]; imageTips: Point2D[] } {
+  const lensK1 = sliderValueToLensK1(lensCalibrationValue);
+  const tips: TipProjection[] = [];
+  const imageTips: Point2D[] = [];
+  for (const point of deduplicateKeypoints(data.filter(d => d[3] === 8 && d[2] >= threshold
+    && Number.isFinite(d[0]) && Number.isFinite(d[1]) && Number.isFinite(d[2])))) {
+    const image: Point2D = [point[0], point[1]];
+    const corrected = Math.abs(lensK1) >= 1e-12 ? undistortNormalizedPoint(image, lensK1) : image;
+    const projected = transformPoint(corrected, homography);
+    if (!projected) continue;
+    imageTips.push(image);
+    tips.push({ x: clampToBoard(projected[0]), y: clampToBoard(projected[1]), confidence: point[2] });
+  }
+  return { tips, imageTips };
 }
 
 function clampToBoard(value: number): number {

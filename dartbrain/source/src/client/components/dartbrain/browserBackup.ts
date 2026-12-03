@@ -8,6 +8,9 @@ import {
 import { loadMediaEnabled, loadStraightenVideo, STRAIGHTEN_VIDEO_KEY } from '../../lib/mediaStorage';
 import { GRACE_MINUTES, STANDBY_MINUTES } from '../../lib/scorerPower';
 import { loadSettings } from '../../lib/scorerStorage';
+import { DEFAULT_CONFIRMATION_FRAMES } from '../../../shared/vision/recognitionSettings';
+import { defaultCallerSettings, validateCallerSettings } from '../../../shared/callerSettings';
+import { callerSettings } from '../../effects/callerPreferences';
 
 const MEDIA_KEY = 'dartbrain_media';
 const SCORER_KEY = 'dartbrain_scorer_settings';
@@ -51,12 +54,22 @@ function scorer(value: unknown) {
     periodicBoardChecks: bool(input.periodicBoardChecks, 'periodicBoardChecks'),
     boardThreshold: number(input.boardThreshold, 0, 1, 'boardThreshold', false),
     tipThreshold: number(input.tipThreshold, 0, 1, 'tipThreshold', false),
+    confirmationFrames: input.confirmationFrames === undefined ? DEFAULT_CONFIRMATION_FRAMES
+      : number(input.confirmationFrames, 1, 3, 'confirmationFrames'),
     screensaver: bool(input.screensaver, 'screensaver'),
     cameraOffAfterMinutes: number(input.cameraOffAfterMinutes, GRACE_MINUTES.min, GRACE_MINUTES.max, 'cameraOffAfterMinutes'),
     standbyAfterMinutes: number(input.standbyAfterMinutes, STANDBY_MINUTES.min, STANDBY_MINUTES.max, 'standbyAfterMinutes'),
     boardMask: bool(input.boardMask, 'boardMask'),
     motionAnimations: bool(input.motionAnimations, 'motionAnimations'),
   };
+}
+
+function caller(value: unknown) {
+  if (value === undefined) return { ...defaultCallerSettings };
+  const input = record(value, 'Caller');
+  // Old device/URL caller documents are retained as a disabled migration, never replayed remotely.
+  if (input.source === 'device' || input.source === 'url') return { ...defaultCallerSettings };
+  try { return validateCallerSettings(input); } catch { return invalid('Caller'); }
 }
 
 type ProfileMap<T> = Partial<Record<MatchLayoutProfile, Partial<Record<FrontendBreakpoint, T>>>>;
@@ -113,6 +126,7 @@ export interface BrowserBackup {
   layout: ReturnType<typeof layout>;
   media: { enabled: boolean; straightenVideo: boolean };
   scorer: ReturnType<typeof scorer>;
+  caller: ReturnType<typeof caller>;
 }
 
 export function parseBrowserBackup(value: unknown): BrowserBackup {
@@ -126,6 +140,7 @@ export function parseBrowserBackup(value: unknown): BrowserBackup {
     layout: layout(data.layout),
     media: { enabled: bool(media.enabled, 'Medien'), straightenVideo: bool(media.straightenVideo, 'Video entzerren') },
     scorer: scorer(data.scorer),
+    caller: caller(data.caller),
   };
 }
 
@@ -138,6 +153,7 @@ export function readBrowserBackup(): BrowserBackup {
     layout: parseStoredMatchLayouts(savedLayout),
     media: { enabled: loadMediaEnabled(), straightenVideo: loadStraightenVideo() },
     scorer: loadSettings(),
+    caller: callerSettings(),
   });
 }
 
@@ -153,6 +169,8 @@ export function applyBrowserBackup(parsed: BrowserBackup): void {
   writes.set(STRAIGHTEN_VIDEO_KEY, data.media.straightenVideo ? '1' : '0');
   writes.set(MATCH_LAYOUT_STORAGE_KEY, data.layout === null ? null : JSON.stringify(data.layout));
   writes.set(SCORER_KEY, JSON.stringify({ ...loadSettings(), ...data.scorer }));
+  // Caller is installation-wide. Only the authenticated server caller restore changes it;
+  // restoring one browser's layout cannot overwrite settings for every other display.
 
   const previous = new Map<string, string | null>();
   const write = (key: string, value: string | null) => {

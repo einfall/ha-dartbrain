@@ -1,4 +1,5 @@
 import { AppNotification } from './components/AppNotifications';
+import { CameraRecognitionNotifications } from './components/CameraRecognitionNotifications';
 import { LobbyWrapper,MatchWrapper,SpectateWrapper } from './components/AppRoutes';
 import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import {useCameraControl} from './hooks/useCameraControl';
@@ -479,6 +480,7 @@ export function App() {
         connectionGeneration={connectionGeneration} boardHost={boardEffectHost} checkout={checkout}
         onCheckoutComplete={setCheckoutEffectComplete} />
       <AppNotification message={cameraInBoard && boardCameraState.status === 'error' ? boardCameraState.message : null} title="Wurferkennung" />
+      <CameraRecognitionNotifications devices={devices.devices} enabled={cameraInBoard && connected && devices.claimsReady} />
       <AppNotification message={error} title="Spielmeldung" onClose={dismissError} />
       <AppNotification message={notice} title="Partie" color="yellow" role="status" />
       <AppShell.Main>

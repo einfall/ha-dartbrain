@@ -54,3 +54,26 @@ it('resets camera profiles with camera calibration but retains device sharing an
   setLensForCamera('A', 25);
   expect(resetSettings()).toMatchObject({ profilesByCamera: {}, lensByCamera: {}, deviceName: 'Phone', media: 'disabled', periodicBoardChecks: true });
 });
+
+it('migrates existing cameras to two confirmations and remembers an explicit fast setting per camera', () => {
+  entries.set('dartbrain_scorer_settings', JSON.stringify({ tipThreshold: .8, profilesByCamera: {
+    USB: { model: 's_960', boardThreshold: .85, tipThreshold: .8, periodicBoardChecks: false },
+  } }));
+  expect(loadSettings().confirmationFrames).toBe(2);
+  expect(settingsForCamera(loadSettings(), 'USB').confirmationFrames).toBe(2);
+  saveSettingsForCamera('USB', { confirmationFrames: 1 });
+  saveSettingsForCamera('Phone', { confirmationFrames: 3, tipThreshold: .75 });
+  expect(settingsForCamera(loadSettings(), 'USB')).toMatchObject({ confirmationFrames: 1, tipThreshold: .8 });
+  expect(settingsForCamera(loadSettings(), 'Phone')).toMatchObject({ confirmationFrames: 3, tipThreshold: .75 });
+  expect(settingsForCamera(loadSettings(), 'New camera').confirmationFrames).toBe(2);
+});
+
+it('rejects malformed saved confirmation counts without discarding valid calibration settings', () => {
+  for (const value of [0, 4, 1.5, '1', null]) {
+    entries.set('dartbrain_scorer_settings', JSON.stringify({ confirmationFrames: value, profilesByCamera: {
+      USB: { model: 's_1280', boardThreshold: .9, tipThreshold: .7, periodicBoardChecks: true, confirmationFrames: value },
+    } }));
+    expect(loadSettings().confirmationFrames).toBe(2);
+    expect(settingsForCamera(loadSettings(), 'USB')).toMatchObject({ model: 's_1280', tipThreshold: .7, confirmationFrames: 2 });
+  }
+});

@@ -256,6 +256,9 @@ export interface ScorerCameraMessage {
   error?: string;
 }
 
+/** Camera-only status: an uncertain tip is never a scored dart or a game mutation. */
+export interface ScorerWarningMessage { type: 'scorer_warning'; uncertain: boolean }
+
 /**
  * Scoring device: one inference's dart tips, already projected into board space by the device.
  *
@@ -366,6 +369,7 @@ export type ClientMessage =
   | ScorerUnpairMessage
   | ScorerNameMessage
   | ScorerCameraMessage
+  | ScorerWarningMessage
   | ScorerTipsMessage
   | MediaReadyMessage
   | MediaLeaveMessage
@@ -535,6 +539,8 @@ export interface DevicesStateMessage {
     media: MediaTier;
     /** The device's last reason for not having a camera on, if it tried and failed. */
     cameraError?: string;
+    /** A repeated, unresolved tip that did not satisfy recognition checks. */
+    recognitionUncertain?: boolean;
   }[];
 }
 

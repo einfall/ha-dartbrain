@@ -64,7 +64,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    const projection=active?computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),s.boardThreshold,true):null;
    return {transmission:bridge.transmission?.getSnapshot(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId??v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
     cameras:v.cameras.map(c=>({deviceId:c.deviceId,label:c.label})),settings:{model:r.modelKey==='s_1280'?'s_1280':'s_960',digitalZoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),
-     lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask},
+     lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,confirmationFrames:s.confirmationFrames,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask},
     capabilities:{hardwareZoom:r.camera.zoomRange(),digitalZoomMax:MAX_DIGITAL_ZOOM},
     calibration:active?{active:true,lens:active.lens,originalLens:active.originalLens,canCompute:projection!.canCompute,
      rings:projection!.rings.map(p=>simplify(p,32)),radials:projection!.radials.map(p=>simplify(p,4)),keypoints:active.keypoints.slice(0,32).map(k=>k.map(rounded))}:null};
@@ -156,6 +156,7 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
     if(p.digitalZoom!==undefined)v.updateDigitalZoom(p.digitalZoom);
     if(p.hardwareZoom!==undefined){if(!r.camera.zoomRange())throw new Error('Das Gerät unterstützt keinen optischen Zoom.');await v.applyZoom(p.hardwareZoom);ensureCurrent();}
     if(p.boardThreshold!==undefined||p.tipThreshold!==undefined)v.setThresholds({board:p.boardThreshold,tip:p.tipThreshold});
+    if(p.confirmationFrames!==undefined)v.setConfirmationFrames(p.confirmationFrames);
     if(p.periodicBoardChecks!==undefined)v.setPeriodicBoardChecks(p.periodicBoardChecks);
     if(p.model!==undefined)await v.setModel(p.model);
    }else if(action.kind==='calibration_begin'){

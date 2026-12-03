@@ -6,6 +6,7 @@
 
 import type { MediaTier } from '../../shared/media';
 import { DEFAULT_BOARD_THRESHOLD, DEFAULT_TIP_THRESHOLD } from '../../shared/vision/constants';
+import { DEFAULT_CONFIRMATION_FRAMES, normalizeConfirmationFrames } from '../../shared/vision/recognitionSettings';
 import { clampMinutes, GRACE_MINUTES, STANDBY_MINUTES } from './scorerPower';
 
 const DEVICE_KEY = 'dartbrain_scorer_device';
@@ -25,6 +26,8 @@ export interface ScorerSettings {
   periodicBoardChecks: boolean;
   boardThreshold: number;
   tipThreshold: number;
+  /** Number of consecutive matching images required for a new dart, per physical camera. */
+  confirmationFrames: number;
   /**
    * Which camera this phone scores with, by **label**.
    *
@@ -92,7 +95,8 @@ export interface ScorerSettings {
   didOnboard: boolean;
 }
 
-export type CameraRecognitionSettings = Pick<ScorerSettings, 'model' | 'boardThreshold' | 'tipThreshold' | 'periodicBoardChecks'>;
+export type CameraRecognitionSettings = Pick<ScorerSettings, 'model' | 'boardThreshold' | 'tipThreshold' | 'periodicBoardChecks'>
+  & Partial<Pick<ScorerSettings, 'confirmationFrames'>>;
 
 // The remembered camera and its zoom are NOT here: they live in vision/camera.js, which is the
 // module that knows a camera by its label and applies the zoom to the track.
@@ -105,6 +109,7 @@ const SETTINGS_DEFAULTS: ScorerSettings = {
   periodicBoardChecks: false,
   boardThreshold: DEFAULT_BOARD_THRESHOLD,
   tipThreshold: DEFAULT_TIP_THRESHOLD,
+  confirmationFrames: DEFAULT_CONFIRMATION_FRAMES,
   camera: '',
   lensByCamera: {},
   zoomByCamera: {},
@@ -192,6 +197,7 @@ export function loadSettings(): ScorerSettings {
       zoomByCamera: { ...stored.zoomByCamera },
       digitalZoomByCamera: { ...stored.digitalZoomByCamera },
       profilesByCamera: readCameraProfiles(stored.profilesByCamera),
+      confirmationFrames: normalizeConfirmationFrames(stored.confirmationFrames),
       // Clamped on the way out rather than on the way in, so a value hand-edited into storage — or
       // left behind by an older build — cannot switch off a limit that exists to protect a battery.
       cameraOffAfterMinutes: clampMinutes(stored.cameraOffAfterMinutes, GRACE_MINUTES),
@@ -236,7 +242,8 @@ function readCameraProfiles(value: unknown): Record<string, CameraRecognitionSet
       || ![profile.boardThreshold, profile.tipThreshold].every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1)
       || typeof profile.periodicBoardChecks !== 'boolean') continue;
     Object.defineProperty(profiles, label, { value: { model: profile.model, boardThreshold: profile.boardThreshold,
-      tipThreshold: profile.tipThreshold, periodicBoardChecks: profile.periodicBoardChecks }, enumerable: true, configurable: true, writable: true });
+      tipThreshold: profile.tipThreshold, periodicBoardChecks: profile.periodicBoardChecks,
+      confirmationFrames: normalizeConfirmationFrames(profile.confirmationFrames) }, enumerable: true, configurable: true, writable: true });
   }
   return profiles;
 }
@@ -244,7 +251,7 @@ function readCameraProfiles(value: unknown): Record<string, CameraRecognitionSet
 /** A device-wide legacy/default value is used until this camera gets its own profile. */
 export function settingsForCamera(settings: ScorerSettings, cameraLabel: string): ScorerSettings {
   const profile = Object.hasOwn(settings.profilesByCamera, cameraLabel) ? settings.profilesByCamera[cameraLabel] : undefined;
-  return profile ? { ...settings, ...profile } : settings;
+  return profile ? { ...settings, ...profile, confirmationFrames: normalizeConfirmationFrames(profile.confirmationFrames) } : settings;
 }
 
 export function saveSettingsForCamera(cameraLabel: string, patch: Partial<CameraRecognitionSettings>): ScorerSettings {
@@ -252,7 +259,7 @@ export function saveSettingsForCamera(cameraLabel: string, patch: Partial<Camera
   const settings = loadSettings(), effective = settingsForCamera(settings, cameraLabel);
   return saveSettings({ profilesByCamera: { ...settings.profilesByCamera, [cameraLabel]: {
     model: effective.model, boardThreshold: effective.boardThreshold, tipThreshold: effective.tipThreshold,
-    periodicBoardChecks: effective.periodicBoardChecks, ...patch,
+    periodicBoardChecks: effective.periodicBoardChecks, confirmationFrames: effective.confirmationFrames, ...patch,
   } } });
 }
 

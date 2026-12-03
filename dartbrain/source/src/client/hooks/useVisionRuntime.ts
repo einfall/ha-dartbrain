@@ -7,6 +7,7 @@ import type { BoardTip } from '../../shared/vision/types';
 import type { Region } from '../../shared/media';
 import { enumerateCameras } from '../vision/camera';
 import { normalizeDigitalZoom } from '../vision/frame';
+import { normalizeConfirmationFrames } from '../../shared/vision/recognitionSettings';
 import { cameraDiagnostic, cameraDiagnosticError, traceCameraStep } from '../lib/cameraDiagnostics';
 
 /** How long changed tiles stay lit in the preview before fading out. */
@@ -61,6 +62,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const [zoom, setZoom] = useState(1);
   const [digitalZoom, setDigitalZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [recognitionWarning, setRecognitionWarning] = useState<string | null>(null);
   const [motion, setMotion] = useState<MotionReport>(
     { armed: false, canArm: false, canTrigger: false, dot: 'idle', fps: null, mode: 'cpu' },
   );
@@ -96,6 +98,11 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       // homography, and reporting one of those as an empty tip list would read as a takeout and
       // submit the visit while the darts are still in the board.
       onTips: (tips, frameId, scanId) => onTipsRef.current(tips, lastMs.current, frameId, scanId),
+      onUncertain: info => setRecognitionWarning(info
+        ? info.reason === 'ambiguous'
+          ? 'Wurf unsicher – bitte prüfen. Erkannte Spitze lässt sich nicht eindeutig von vorhandenen Darts unterscheiden.'
+          : `Wurf unsicher – bitte prüfen. Eine wiederholt erkannte Spitze erreicht die eingestellte Mindestkonfidenz (${Math.round(info.threshold * 100)} %) nicht.`
+        : null),
       onStatus: (next) => {
         setStatus(next);
         if (next.stage === 'model') cameraDiagnostic('vision.model-status', { text: next.text });
@@ -136,6 +143,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     });
     void runtime.setModel(stored.model);
     runtime.setThresholds({ board: stored.boardThreshold, tip: stored.tipThreshold });
+    runtime.setConfirmationFrames(stored.confirmationFrames);
     runtime.setPeriodicBoardChecks(stored.periodicBoardChecks);
     runtime.setComputeOptions(stored);
     runtime.setBoardMask(stored.boardMask);
@@ -199,6 +207,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     if (!runtime) return;
     const current = ++cameraOperation.current;
     setError(null);
+    setRecognitionWarning(null);
     try {
       await traceCameraStep('vision.wait-for-previous', () => previousRuntimeUnload);
       if (current !== cameraOperation.current) return;
@@ -211,6 +220,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       // which one opened.
       const saved = settingsForCamera(loadSettings(), info.label);
       runtime.setThresholds({ board: saved.boardThreshold, tip: saved.tipThreshold });
+      runtime.setConfirmationFrames(saved.confirmationFrames);
       runtime.setPeriodicBoardChecks(saved.periodicBoardChecks);
       runtime.setLensCalibration(lensForCamera(saved, info.label));
       const zoom = normalizeDigitalZoom(saved.digitalZoomByCamera[info.label] ?? 1);
@@ -276,6 +286,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     setFrame(null);
     setCameraResolution(null);
     setCameraActive(false);
+    setRecognitionWarning(null);
     onCameraActiveRef.current(false);
   }, []);
 
@@ -303,7 +314,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const setModel = useCallback(async (model: string) => {
     const runtime = runtimeRef.current;
     if (!runtime || !MODELS[model]) return;
-    const label = runtime.camera.active ? runtime.camera.label : '';
+    const label = runtime.camera.label || loadSettings().camera;
     setSettings(settingsForCamera(saveSettingsForCamera(label, { model }), label));
     if (backgroundInference) {
       setError(null);
@@ -326,12 +337,25 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const setThresholds = useCallback((next: { board?: number; tip?: number }) => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
-    const stored = settingsForCamera(saveSettingsForCamera(runtime.camera.active ? runtime.camera.label : '', {
+    const label = runtime.camera.label || loadSettings().camera;
+    const stored = settingsForCamera(saveSettingsForCamera(label, {
       ...(next.board !== undefined ? { boardThreshold: next.board } : {}),
       ...(next.tip !== undefined ? { tipThreshold: next.tip } : {}),
-    }), runtime.camera.label);
+    }), label);
     setSettings(stored);
+    setRecognitionWarning(null);
     runtime.setThresholds({ board: stored.boardThreshold, tip: stored.tipThreshold });
+  }, []);
+
+  const setConfirmationFrames = useCallback((value: number) => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    const label = runtime.camera.label || loadSettings().camera;
+    const frames = normalizeConfirmationFrames(value);
+    const stored = settingsForCamera(saveSettingsForCamera(label, { confirmationFrames: frames }), label);
+    setSettings(stored);
+    setRecognitionWarning(null);
+    runtime.setConfirmationFrames(stored.confirmationFrames);
   }, []);
 
   const setComputeOptions = useCallback((patch: Partial<VisionComputeOptions>): ScorerSettings => {
@@ -349,7 +373,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   }, []);
 
   const setPeriodicBoardChecks = useCallback((enabled: boolean) => {
-    const runtime = runtimeRef.current, label = runtime?.camera.active ? runtime.camera.label : '';
+    const runtime = runtimeRef.current, label = runtime?.camera.label || loadSettings().camera;
     setSettings(settingsForCamera(saveSettingsForCamera(label, { periodicBoardChecks: enabled }), label));
     runtimeRef.current?.setPeriodicBoardChecks(enabled);
   }, []);
@@ -380,6 +404,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     zoom,
     digitalZoom,
     error,
+    recognitionWarning,
     listCameras,
     start,
     startPreferred,
@@ -388,6 +413,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     updateDigitalZoom,
     setModel,
     setThresholds,
+    setConfirmationFrames,
     setComputeOptions,
     setBoardMask,
     setPeriodicBoardChecks,

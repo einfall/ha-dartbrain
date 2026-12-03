@@ -4,6 +4,7 @@ import { giphyIds, giphySelection, type EffectVisual } from '../../../shared/dar
 import type { OnlineSound, SoundProvider } from '../../../shared/onlineSounds';
 import { GiphySearch } from './GiphySearch';
 import { OnlineSoundSearch } from './OnlineSoundSearch';
+import { CallerSoundPicker } from './CallerSoundPicker';
 import { errorText, jsonOptions, settingsRequest } from './settingsApi';
 
 interface Props {
@@ -19,6 +20,7 @@ export function MediaSourcePicker({ kind, active = true, giphyKey, asset, onChan
   const localAsset = asset?.kind === 'asset' ? asset : undefined;
   const [source, setSource] = useState(() => {
     if (kind === 'sound') {
+      if (localAsset?.caller) return 'caller';
       if (localAsset?.voicy) return 'voicy';
       return !asset || localAsset?.myinstants ? 'myinstants' : 'upload';
     }
@@ -37,6 +39,7 @@ export function MediaSourcePicker({ kind, active = true, giphyKey, asset, onChan
     ...(kind === 'visual' ? [{ value: 'giphy', label: 'GIPHY durchsuchen' }] : [
       { value: 'myinstants', label: 'Myinstants durchsuchen' },
       { value: 'voicy', label: 'Voicy durchsuchen' },
+      { value: 'caller', label: 'Caller' },
     ]),
   ];
 
@@ -90,6 +93,8 @@ export function MediaSourcePicker({ kind, active = true, giphyKey, asset, onChan
         <OnlineSoundSearch key={source} provider={source} disabled={processing} selected={localAsset?.[source]} pendingSlug={pending?.slug}
           failedImport={error?.slug ? error : undefined} onChoose={sound => void importMedia(sound.sound, { provider: source, sound })} />
       )}
+      {source === 'caller' && active && <CallerSoundPicker asset={localAsset ?? null} disabled={processing}
+        onChange={onChange} onBusy={onBusy} />}
       {source === 'url' && (
         <Group align="end" gap="xs">
           <TextInput label={'Medien-URL für ' + label} type="url" value={url} style={{ flex: 1 }}
@@ -104,7 +109,7 @@ export function MediaSourcePicker({ kind, active = true, giphyKey, asset, onChan
           setError(null);
         }} />}
       {processing && !pending?.slug && <Text size="xs" role="status">Medium wird importiert …</Text>}
-      {!processing && asset && !localAsset?.myinstants && !localAsset?.voicy && source !== 'giphy' &&
+      {!processing && asset && !localAsset?.myinstants && !localAsset?.voicy && source !== 'giphy' && source !== 'caller' &&
         <Text size="xs" c="dimmed" role="status">{label} ist hinterlegt.</Text>}
       {error && !error.slug && <Alert role="alert" color="red">{error.message}</Alert>}
     </Stack>

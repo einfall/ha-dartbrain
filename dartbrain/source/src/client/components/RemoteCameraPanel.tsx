@@ -8,6 +8,8 @@ import type { CameraControlAction, CameraControlSnapshot, CameraSettingsPatch } 
 import { startCanvasPreview } from '../lib/canvasPreview';
 import {NativeCameraVideo} from './NativeCameraVideo';
 import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
+import { RecognitionSettings } from './RecognitionSettings';
+import { DEFAULT_BOARD_THRESHOLD, DEFAULT_TIP_THRESHOLD } from '../../shared/vision/constants';
 
 interface PreviewProps {
   source?: HTMLCanvasElement | null;
@@ -185,10 +187,12 @@ export function CameraControls({ label, state, busy, error, online, privatePrevi
           onChange={event => patch({ model: event.currentTarget.value as 's_960' | 's_1280' })} />
         <Switch label="Regelmäßige Scheibenprüfung" checked={settings?.periodicBoardChecks ?? false} disabled={settingsDisabled}
           onChange={event => patch({ periodicBoardChecks: event.currentTarget.checked })} />
-        <NumberInput label="Scheibenerkennung – Mindestkonfidenz" min={0} max={1} step={0.05} value={settings?.boardThreshold ?? 0}
-          disabled={settingsDisabled} onChange={value => typeof value === 'number' && patch({ boardThreshold: value })} />
-        <NumberInput label="Spitzenerkennung – Mindestkonfidenz" min={0} max={1} step={0.05} value={settings?.tipThreshold ?? 0}
-          disabled={settingsDisabled} onChange={value => typeof value === 'number' && patch({ tipThreshold: value })} />
+        <RecognitionSettings boardThreshold={settings?.boardThreshold ?? DEFAULT_BOARD_THRESHOLD}
+          tipThreshold={settings?.tipThreshold ?? DEFAULT_TIP_THRESHOLD} confirmationFrames={settings?.confirmationFrames}
+          disabled={settingsDisabled} onThresholds={value => patch({
+            ...(value.board !== undefined ? { boardThreshold: value.board } : {}),
+            ...(value.tip !== undefined ? { tipThreshold: value.tip } : {}),
+          })} onConfirmationFrames={confirmationFrames => patch({ confirmationFrames })} />
       </Stack>
     </SimpleGrid>
   </Stack>;

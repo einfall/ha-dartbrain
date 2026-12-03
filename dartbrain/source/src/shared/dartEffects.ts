@@ -11,6 +11,8 @@ export interface EffectAsset {
   /** Source metadata for locally stored sounds. Playback uses url. */
   myinstants?: OnlineSound;
   voicy?: OnlineSound;
+  /** Descriptive origin only; playback stays on the copied immutable local asset URL. */
+  caller?: { id: string; name: string; fileId: string; fileName: string };
 }
 
 export interface GiphyAsset {

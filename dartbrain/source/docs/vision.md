@@ -330,13 +330,27 @@ worse than before. If the edge is too tight in practice, `MASK_RADIUS` in
 
 ### Motion gating, in the real world
 
-**Settings → Camera and AI → Periodic board checks** optionally runs the model on a settled
-board up to twice a second, even when a small change missed the motion threshold. Motion-triggered
-and manual scans keep their usual timing. The extra checks run only while automatic scanning is
-active. They pause during movement, and skip a frame when inference is busy. Two successive
-checks of distinct frames must agree on a changed set of tip positions before the camera sends it.
-This also applies to an empty board after takeout. The setting defaults to off and is saved on
-the camera device. It uses more processing time and adds no video recording.
+**Camera menu → device tab → recognition settings** stores confidence thresholds and
+**confirmation frames (1–3, default 2)** per camera. Thresholds are displayed as percentages;
+internal values remain 0..1, with the tip default unchanged at 0.8. The private control channel
+applies the same profile when configuring a paired camera from another display.
+
+New tips must match across distinct fresh video frames. One frame preserves the previous fast
+motion-triggered path; two is recommended, three adds another check. Quiet periodic checks and
+empty-board observations retain at least two-frame confirmation. When periodic checks are off,
+a pending motion observation can request a bounded follow-up while the board settles. No
+confirmation is accumulated across movement, camera changes, invalid geometry or calibration.
+
+`tipStability.ts` associates tips one to one and anchors published coordinates. Lower-confidence
+observations can help recognise an existing tip or ask for review, but cannot create a score.
+An unresolved repeated candidate produces a private camera warning, relayed only to its owner.
+Camera disconnect/recovery notices do not depend on the selected preview. Explicit board-clear
+transitions reset temporal memory; calibration and training captures never publish throws.
+
+**Periodic board checks** optionally runs the model on a settled board up to twice a second,
+even when a small change missed the motion threshold. It defaults to off, pauses during motion
+and skips busy frames. Confirmation adds latency and cannot distinguish every stable visual
+artefact or recover a dart the model never locates. Physical camera/lighting tests remain necessary.
 
 The unit tests pin the arithmetic on synthetic pixels. Whether the tuning behaves as expected in a
 real room, against real movement and real light, is not something they can answer — the gate weighs

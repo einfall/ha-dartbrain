@@ -109,6 +109,7 @@ function validation(draft: DraftRule): string | null {
 }
 
 function SoundDetails({ sound, editing }: { sound: EffectRule['sound']; editing: boolean }) {
+  if (sound?.caller) return <Text size="sm" fw={600} role="status">Caller lokal hinterlegt · {sound.caller.name} · {sound.caller.fileName}</Text>;
   const source = sound?.myinstants ?? sound?.voicy;
   if (!source) return sound && !editing ? <Text size="xs" c="dimmed">♫ Ton hinterlegt</Text> : null;
   return (

@@ -1,3 +1,14 @@
+## 1.14.0
+
+- Neue Treffer benötigen pro Kamera wahlweise 1, 2 oder 3 frische Bestätigungsbilder; Standard 2. Die Leerprüfung bleibt mindestens zweifach abgesichert. Einstellungen funktionieren auch für gekoppelte Kameras vom iPad aus und bleiben je Kamera gespeichert.
+- Spitzen- und Scheibenkonfidenz werden verständlich als Prozentwerte angezeigt; die Spitzenschwelle bleibt standardmäßig bei 80 %. Bekannte Dartpositionen werden gegen schwankende Modellpunkte stabilisiert, ohne den Abstand für benachbarte echte Darts pauschal zu vergrößern.
+- Wiederholte unsichere Treffer erzeugen eine private Prüfmeldung statt automatisch Punkte. Kameraausfälle und Wiederverbindung erscheinen unabhängig von der Board-Ansicht als Notifikationen.
+- Installationsweiter Caller mit dauerhaft lokalen Stimmenpaketen. Zehn zentrale Downloadquellen, sichere ZIP-/ADC-CSV-Importe, URL-Einzeldateien, Fortschritt, Hörprobe, Austausch nach Validierung und Löschung. Keine externen Wiedergabe-URLs oder Geräte-TTS im Spiel.
+- Lokale Stimme oder Zufallsauswahl, Caller-Lautstärke, Einzelwürfe, Aufnahmesummen, Checkout-Hinweise und Spielereignisse. Zusammengesetzte Ansagen bleiben in derselben Stimme; alte Würfe werden nach Neuladen nicht erneut vorgelesen.
+- Individuelle Treffer-Sounds haben für dasselbe Ereignis Vorrang; visuelle Regeln lassen den Caller zu. Gemeinsame Tonwarteschlange und Web-Audio-Verstärkung für Safari/iPadOS.
+- Caller-Dateien als neue Soundquelle unter Treffer und Effekte. Eine zugeordnete Datei bleibt als eigener Effektsound erhalten, wenn das Stimmenpaket gelöscht wird.
+- Einstellungen als JSON und ausgewählte Stimmenpakete als ZIP exportieren/importieren. Vorschau, Suche und Wiedergabe arbeiten lokal; große Dateilisten werden nur bei Bedarf geladen. Anleitung aktualisiert.
+
 ## 1.13.0
 
 - Hell · Studio als Voreinstellung ab dem ersten Rendern, auch für die Kameraansicht und bei gesperrtem oder ungültigem Webspeicher. Explizite gespeicherte Auswahlen bleiben erhalten.

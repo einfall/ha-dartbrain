@@ -1,0 +1,10 @@
+.caller-library__row { padding: .9rem 0; border-bottom: 1px solid var(--dartbrain-border, var(--mantine-color-default-border)); }
+.caller-library__row:last-child { border-bottom: 0; }
+.caller-library__line { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.caller-library__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.caller-library__actions { display: flex; gap: .2rem; flex-shrink: 0; }
+.caller-library__state { display: flex; color: var(--mantine-color-dimmed); flex-shrink: 0; }
+.caller-library__state[data-local='true'] { color: var(--mantine-color-green-8); }
+.caller-library__progress { margin: .55rem 0 0 1.8rem; }
+.caller-library__error { margin: .4rem 0 0 1.8rem; overflow-wrap: anywhere; }
+@media (max-width: 430px) { .caller-library__actions { gap: 0; } .caller-library__line { gap: .4rem; } }

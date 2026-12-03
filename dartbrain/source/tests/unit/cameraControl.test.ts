@@ -78,6 +78,23 @@ it('validates controls and bounds camera geometry and numeric capabilities',()=>
  for(const action of [{kind:'settings',patch:{digitalZoom:Infinity}},{kind:'calibration_preview',value:101},{kind:'settings',patch:{media:'video'}}])expect(validCameraControlAction(action)).toBe(false);
  expect(validCameraControlAction({kind:'settings',patch:{digitalZoom:2,tipThreshold:.7}})).toBe(true);
 });
+
+it('validates and relays the selected confirmation count on the private camera settings channel',()=>{
+ const {owner,phone,deviceId}=pair();
+ for(const count of [1,2,3]){
+  expect(validCameraControlAction({kind:'settings',patch:{confirmationFrames:count}})).toBe(true);
+  expect(validCameraControlSnapshot({...sample,settings:{...sample.settings,confirmationFrames:count}})).toBe(true);
+ }
+ for(const count of [0,4,1.5,'2',null,Infinity]){
+  expect(validCameraControlAction({kind:'settings',patch:{confirmationFrames:count}})).toBe(false);
+  expect(validCameraControlSnapshot({...sample,settings:{...sample.settings,confirmationFrames:count}})).toBe(false);
+ }
+ owner.send({type:'camera_control',deviceId,requestId:'confirmations',action:{kind:'settings',patch:{confirmationFrames:3,tipThreshold:.75}}});
+ const request=phone.last('camera_control_request')!;
+ expect(request.action).toEqual({kind:'settings',patch:{confirmationFrames:3,tipThreshold:.75}});
+ phone.send({type:'camera_control_result',requestId:request.requestId,state:{...sample,settings:{...sample.settings,confirmationFrames:3,tipThreshold:.75}}});
+ expect(owner.last('camera_control_state')).toMatchObject({requestId:'confirmations',state:{settings:{confirmationFrames:3,tipThreshold:.75}}});
+});
 it('cancels queued commands and late responses when a preview or connection is revoked',async()=>{
  const bridge=new CameraRemoteBridge(),send=vi.fn();let finish!:(s:CameraControlSnapshot)=>void;
  const handler=vi.fn(()=>new Promise<CameraControlSnapshot>(resolve=>{finish=resolve;}));

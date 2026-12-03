@@ -25,6 +25,7 @@ export interface DeviceView extends PairedDevice {
   cameraActive: boolean;
   /** The device's own reason its camera is not on. Only it knows why one refused to open. */
   cameraError?: string;
+  recognitionUncertain?: boolean;
   /**
    * How much of its view this device is willing to share, as the phone itself decided. Only a device
    * offering live video may be nominated as the board camera — and this is the phone's answer, which
@@ -147,6 +148,7 @@ export function useScoringDevices(send: (msg: object) => void, connected: boolea
           next[d.deviceId] = {
             label: d.name ? d.label : '',
             online: d.online, cameraActive: d.cameraActive, cameraError: d.cameraError, media: d.media,
+            recognitionUncertain: d.recognitionUncertain,
           };
         }
         setStatus(next);
@@ -304,6 +306,7 @@ export function useScoringDevices(send: (msg: object) => void, connected: boolea
       online,
       cameraActive: live?.cameraActive ?? false,
       cameraError: live?.cameraError,
+      recognitionUncertain: live?.recognitionUncertain,
       media: live?.media ?? 'disabled',
       cameraPending: device.deviceId in pending,
       // Only worth saying while it is actually away; a device that came back on its own is just back.
@@ -334,5 +337,6 @@ interface DeviceStatus {
   online: boolean;
   cameraActive: boolean;
   cameraError?: string;
+  recognitionUncertain?: boolean;
   media: MediaTier;
 }

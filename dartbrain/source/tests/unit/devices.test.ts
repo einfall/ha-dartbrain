@@ -549,6 +549,46 @@ describe('scoring devices and frontends are different kinds of client', () => {
  * so without a per-session cap a client can name new ids for as long as it stays connected. It was
  * measured doing exactly that: 5000 claims from one session, released only on disconnect.
  */
+describe('private recognition warnings', () => {
+  it('only accepts a running authenticated camera and informs only its current owner', () => {
+    const owner = connect(), stranger = connect();
+    const { scorer, deviceId } = pair(owner);
+    const row = () => owner.last('devices_state')!.devices.find(d => d.deviceId === deviceId)!;
+    scorer.send({ type: 'scorer_warning', uncertain: true });
+    expect(row().recognitionUncertain).toBeUndefined();
+    scorer.send({ type: 'scorer_camera', active: true });
+    const strangerCount = stranger.count('devices_state');
+    stranger.send({ type: 'scorer_warning', uncertain: true });
+    expect(row().recognitionUncertain).toBeUndefined();
+    scorer.send({ type: 'scorer_warning', uncertain: 'true' });
+    expect(row().recognitionUncertain).toBeUndefined();
+    scorer.send({ type: 'scorer_warning', uncertain: true });
+    expect(row().recognitionUncertain).toBe(true);
+    expect(stranger.count('devices_state')).toBe(strangerCount);
+    const count = owner.count('devices_state');
+    scorer.send({ type: 'scorer_warning', uncertain: true });
+    expect(owner.count('devices_state')).toBe(count);
+    scorer.send({ type: 'scorer_warning', uncertain: false });
+    expect(row().recognitionUncertain).toBeUndefined();
+  });
+
+  it('clears stale uncertainty when the camera stops or disconnects', () => {
+    const owner = connect();
+    const { scorer, deviceId } = pair(owner);
+    const row = () => owner.last('devices_state')!.devices.find(d => d.deviceId === deviceId)!;
+    scorer.send({ type: 'scorer_camera', active: true });
+    scorer.send({ type: 'scorer_warning', uncertain: true });
+    scorer.send({ type: 'scorer_camera', active: false });
+    expect(row().recognitionUncertain).toBeUndefined();
+    scorer.send({ type: 'scorer_camera', active: true });
+    expect(row().recognitionUncertain).toBeUndefined();
+    scorer.send({ type: 'scorer_warning', uncertain: true });
+    scorer.disconnect();
+    expect(row().recognitionUncertain).toBeUndefined();
+    expect(row().online).toBe(false);
+  });
+});
+
 describe('what one user may hold', () => {
   const someId = () => randomBytes(16).toString('base64url');
   const someHash = () => createHash('sha256').update(randomBytes(8)).digest('hex');

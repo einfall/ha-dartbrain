@@ -7,14 +7,16 @@ import type { PendingCheckout } from '../../shared/types';
 import type { GameEvent } from '../../shared/gameEvents';
 import { effectDisplay, playPreference } from '../lib/playPreferences';
 import type { ServerMessage } from '../../shared/protocol';
+import { Caller, handleCallerMessage } from './Caller';
 import {
   effectAudioState, effectEvents, effectRefresh, effectSoundEnabled, installAutomaticEffectSound,
-  gameEffect, matchEffect, playEffect, refreshEffectSettings,
+  gameEffectWithSound, hitEffectWithSound, playEffect, refreshEffectSettings,
 } from './playback';
 
 const hitEvent = 'live-hit';
 
 export function handleEffectMessage(message: ServerMessage): void {
+  handleCallerMessage(message);
   if (message.type === 'effects_changed') refreshEffectSettings();
   if (message.type === 'dart_hit') {
     effectEvents.dispatchEvent(new CustomEvent<DartHitEvent>(hitEvent, { detail: message.hit }));
@@ -105,8 +107,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
         queue = queue.then(async () => {
           await pendingSettings.current;
           if (page.signal.aborted || !host.current) return;
-          const triggers = ['checkout', 'leg_won', ...(checkout.setFinished ? ['set_won'] : []), ...(checkout.matchFinished ? ['match_won'] : [])];
-          const rule = gameEffect(config.current.rules, triggers);
+          const rule = gameEffectWithSound(config.current.rules, ['checkout', 'leg_won']);
           if (rule) {
             const inBoard = effectDisplay() === 'board';
             await playEffect(inBoard ? boardHost : host.current, playPreference('effects')?rule:{...rule,visual:null}, config.current.giphyApiKey, page.signal, inBoard ? 'board' : 'overlay');
@@ -119,7 +120,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
       if (hit.match_id !== matchId || !owners.current.includes(hit.player_id)) return;
       if (hit.event_type === 'dart_hit' && (hit.checkout || hit.bust)) return;
       if (hit.event_type !== 'dart_hit' && hit.leg && rounds.current.has(`${hit.match_id}/${hit.leg}`)
-        && ['leg_won', 'set_won', 'match_won'].includes(hit.event_type)) return;
+        && hit.event_type === 'leg_won') return;
       if (hit.event_type === 'dart_hit') {
         if (seen.has(hit.dart_id)) return;
         seen.add(hit.dart_id);
@@ -137,7 +138,7 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
         if (signal.aborted || !host.current) return;
         const triggers = hit.event_type === 'leg_won' && hit.reason === 'checkout'
           ? ['checkout', 'leg_won'] : [hit.event_type];
-        const rule = hit.event_type === 'dart_hit' ? matchEffect(rules, hit.label, hit.points) : gameEffect(rules, triggers);
+        const rule = hit.event_type === 'dart_hit' ? hitEffectWithSound(rules, hit.label, hit.points) : gameEffectWithSound(rules, triggers);
         if (!rule || signal.aborted || !host.current) return;
         const inBoard = effectDisplay() === 'board';
         await playEffect(inBoard ? boardHost : host.current, playPreference('effects')?rule:{...rule,visual:null}, giphyApiKey, signal, inBoard ? 'board' : 'overlay');
@@ -157,6 +158,8 @@ export function HitEffects({ matchId, ownPlayerIds, connectionGeneration, boardH
   }, [matchId, boardHost, checkout?.key, ownPlayerIds.length]);
 
   return createPortal(<>
+    <Caller matchId={matchId} ownPlayerIds={ownPlayerIds} connectionGeneration={connectionGeneration}
+      getEffectRules={async () => { await pendingSettings.current; return config.current.rules; }} />
     <div ref={host} />
     {!enabledSound && matchId && ownPlayerIds.length > 0 && rules.some(rule => rule.enabled !== false && rule.sound) &&
       <Text role="status" className="dart-effect-enable" size="xs">Für Ton einmal den Bildschirm berühren. Lautstärke am Gerät steuern.</Text>}
