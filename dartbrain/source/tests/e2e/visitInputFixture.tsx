@@ -25,6 +25,7 @@ export interface VisitFixtureOptions {
 declare global {
   interface Window {
     reviewResult?: { label: string; tip?: [number, number] };
+    deletedDart?: { visitId: string; dartId: string; expected: string };
     renderVisitFixture: (options: VisitFixtureOptions) => void;
   }
 }
@@ -42,6 +43,9 @@ window.renderVisitFixture = ({ width = 600, height = 300, count = 3, thrown = 0,
           visitId={reviewable ? 'test-visit' : undefined}
           onCorrectDart={reviewable ? (_visit, _dart, replacement, tip) => {
             window.reviewResult = { label: replacement.score.label, tip };
+          } : undefined}
+          onDeleteDart={reviewable ? (visitId, dartId, expected) => {
+            window.deletedDart = { visitId, dartId, expected };
           } : undefined}
           dartsPerVisit={count}
           slots={slots}

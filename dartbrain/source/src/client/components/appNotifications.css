@@ -12,4 +12,5 @@
 }
 .app-notifications .mantine-Notification-root { flex-shrink: 0; }
 
-.app-notifications .mantine-Notification-closeButton { pointer-events: auto; }
+.app-notifications .mantine-Notification-closeButton,
+.app-notifications__action { pointer-events: auto; }

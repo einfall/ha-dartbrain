@@ -7,7 +7,7 @@ import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
 import type { BoardCameraControl,IpadCameraAction } from './IpadCameraPanel';
 import { SpectateStatus } from './SpectateStatus';
 import { LobbyPage } from '../pages/LobbyPage';
-import { MatchScreen } from '../pages/MatchScreen';
+import { MatchScreen, type ManualInputControl } from '../pages/MatchScreen';
 import { useNavigationGuard } from '../hooks/useNavigationGuard';
 import { loadReconnectInfo } from '../lib/ws';
 import { selectVideoFeed,type VideoFeedView } from '../hooks/useVideoFeed';
@@ -26,6 +26,7 @@ interface LobbyWrapperProps {
   /** Whether this user created the lobby — the server's answer, sent to this connection alone. */
   isHost: boolean;
   startMatch: () => void;
+  onOpenCameraCheck?: () => void;
   joinLobby: (code: string) => void;
   leaveMatch: () => void;
   updateSettings: (settings: any) => void;
@@ -36,7 +37,7 @@ interface LobbyWrapperProps {
   error: string | null;
 }
 
-export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMatch, joinLobby, leaveMatch, ipadCamera, updateSettings, addLocalPlayer, removePlayer, reorderPlayer, navigate, error }: LobbyWrapperProps) {
+export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMatch, onOpenCameraCheck, joinLobby, leaveMatch, ipadCamera, updateSettings, addLocalPlayer, removePlayer, reorderPlayer, navigate, error }: LobbyWrapperProps) {
   useNavigationGuard(lobby, error, navigate);
 
   if (!lobby) return <LoadingRoute label="Loading lobby…" />;
@@ -49,6 +50,7 @@ export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, 
       ownPlayerIds={ownPlayerIds}
       isSpectator={isSpectator}
       onStartGame={startMatch}
+      onOpenCameraCheck={onOpenCameraCheck}
       onJoinPlayer={joinLobby}
       error={null}
       onLeave={() => { leaveMatch(); navigate('/'); }}
@@ -61,6 +63,7 @@ export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, 
 }
 
 interface MatchWrapperProps {
+  manualInput?: ManualInputControl;
   cameraPicker?:ReactNode;
   cameraSelection?:string|null;
   cameraSourceKey?:string;
@@ -98,7 +101,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory }: MatchWrapperProps) {
+export function MatchWrapper({ manualInput, cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -109,6 +112,7 @@ export function MatchWrapper({ cameraPicker,cameraSelection,cameraSourceKey,remo
       <div inert={!connected} data-pending-checkout={view?.checkout ? 'true' : undefined}>
         <MatchScreen
           key={match.id}
+          manualInput={manualInput}
           cameraPicker={cameraPicker}
           cameraSelection={cameraSelection}
           cameraSourceKey={cameraSourceKey}

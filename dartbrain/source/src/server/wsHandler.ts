@@ -86,6 +86,7 @@ import {
   handleScorerDiagnostic,
   handleScorerUnpair,
   handleSetDeviceCamera,
+  setManualScoring,
   publishScorerStateFor,
   publishMatchStarted,
   releaseScoringState,
@@ -365,6 +366,19 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
       if(msg.expectedTurn!==turnKeyOf(match)||!holdsPlayer(client,match.players[match.currentPlayerIndex]?.id)||!confirmManualEmpty(match,client.sessionId,playersOf(client)))send(ws,{type:'error',message:'Diese Leerbestätigung ist nicht mehr verfügbar.'});
       break;
     }
+    case 'set_manual_scoring': {
+      const request = requireMatch(ws);
+      if (!request) break;
+      const { client, match } = request;
+      if (typeof msg.manual !== 'boolean' || msg.expectedTurn !== turnKeyOf(match)
+        || !holdsPlayer(client, match.players[match.currentPlayerIndex]?.id)) {
+        send(ws, { type: 'error', message: 'Der Eingabemodus kann nur für deine aktuelle Aufnahme geändert werden.' });
+        break;
+      }
+      const error = setManualScoring(match, client.sessionId, playersOf(client), msg.manual);
+      if (error) send(ws, { type: 'error', message: error });
+      break;
+    }
     case 'delete_dart_slot':
       handleSetDartSlot(ws,{type:'set_dart_slot',target:msg.target,dart:{x:0,y:0,score:{label:'miss',points:0,mult:0,base:0}}},true);
       break;
@@ -546,7 +560,7 @@ const MANAGED_LOCKED_TYPES = new Set([
 /** Message types that count as input for the idle timeout. */
 const INPUT_TYPES = new Set([
   'create_lobby', 'join_lobby', 'add_local_player', 'remove_player', 'set_player_name',
-  'update_settings', 'reorder_player', 'start_match',
+  'update_settings', 'reorder_player', 'start_match', 'set_manual_scoring',
   'confirm_board_empty', 'delete_dart_slot', 'add_dart', 'correct_dart', 'set_dart_slot', 'delete_dart', 'undo_dart', 'submit_visit', 'rematch_vote',
 ]);
 

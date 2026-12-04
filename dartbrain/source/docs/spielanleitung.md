@@ -1,6 +1,6 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.14 · Stand: Dezember 2026
+DartBrain 1.15 · Stand: Dezember 2026
 
 Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
@@ -40,7 +40,8 @@ Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, 
 1. Tippe auf die gewünschten Profile. Erneutes Tippen entfernt eine Auswahl. Die Auswahlreihenfolge bestimmt die Startreihenfolge; längeres Drücken auf ein ausgewähltes Profil öffnet die Reihenfolge-Einstellung.
 2. Wähle die Spielart und ihre Optionen. Bei X01 legst du etwa 301 oder 501 sowie Double In und Double Out fest.
 3. Stelle Legs und Gewinnsätze ein. **Best of 5 Legs** bedeutet: drei gewonnene Legs entscheiden einen Satz. **3 Gewinnsätze** bedeutet: Zum Matchsieg werden drei Sätze benötigt.
-4. Tippe unten auf **Spiel starten**. Die Leiste bleibt beim Scrollen sichtbar; auch die letzte Spieloption lässt sich darüber vollständig ansehen.
+4. Öffne bei Bedarf **Kamera-Check**. Wähle eine Kamera, warte auf ihre Vorschau und prüfe, ob die ganze Scheibe sichtbar, gleichmäßig ausgeleuchtet und leer ist. Schließe den Check, um zur Spielvorbereitung zurückzukehren.
+5. Tippe unten auf **Spiel starten**. Die Leiste bleibt beim Scrollen sichtbar; auch die letzte Spieloption lässt sich darüber vollständig ansehen.
 
 Änderungen an Spielart und Spieloptionen werden direkt im Browser dieses Geräts gespeichert. Beim nächsten Öffnen sind sie vorausgewählt, auch nach einem Browser-Neustart. Die Speicherung gehört zur verwendeten Adresse und zum Browserprofil: Home-Assistant-Ingress und Direktlink können getrennte Werte haben. Privates Surfen, gelöschte Websitedaten oder ein anderer Browser übernehmen diese Werte nicht.
 
@@ -110,7 +111,7 @@ Unter **Kameras → Geräte-Tab** findest du die **Spitzenerkennung – Mindestk
 
 **Bestätigungsbilder** speichert je Kamera, wie viele passende frische Bilder einen neuen Treffer bestätigen müssen: **1 Bild** übernimmt den bisherigen schnellen Weg nach Bewegung, **2 Bilder** ist die empfohlene Voreinstellung, **3 Bilder** prüft länger. Regelmäßige Kontrollbilder und eine leere Scheibe benötigen weiterhin mindestens zwei passende Bilder. Eine höhere Zahl verzögert die Anzeige etwas und kann kurz sichtbare Spitzen zurückhalten.
 
-Bekannte Darts werden bei schwankender Sicherheit weiter zugeordnet. Ein wiederholt unsicherer zusätzlicher Punkt wird nicht automatisch als Wurf gezählt: **Wurf unsicher – bitte prüfen** erscheint als schließbare Notifikation auf dem Kameragerät und seiner Spielanzeige. Prüfe die Dart-Einträge und ergänze oder korrigiere sie. Die Meldung verschwindet, wenn die Situation aufgelöst ist. Kameraabbrüche werden auch bei grafischer Board-Ansicht gemeldet; bei wieder laufender Kamera erscheint kurz eine Bestätigung. Würfe während des Ausfalls bitte manuell ergänzen.
+Bekannte Darts werden bei schwankender Sicherheit weiter zugeordnet. Ein wiederholt unsicherer zusätzlicher Punkt wird nicht automatisch als Wurf gezählt: **Wurf unsicher – bitte prüfen** erscheint als schließbare Notifikation auf dem Kameragerät und seiner Spielanzeige. Prüfe die Dart-Einträge und ergänze oder korrigiere sie. Die Meldung verschwindet, wenn die Situation aufgelöst ist. Kameraabbrüche werden auch bei grafischer Board-Ansicht gemeldet; bei wieder laufender Kamera erscheint kurz eine Bestätigung. Wechsle bei einem Kameraausfall auf **Manuell werten** und spiele dieselbe Partie per Board oder Dartkarten weiter. Schließe die laufende Aufnahme ab, bevor du zur Kamera-Wertung zurückkehrst. Die Kamera wartet dann auf eine leere Scheibe.
 
 Diese Prüfung kann keine unsichtbare Spitze rekonstruieren und nicht jedes dauerhaft falsch erkannte Objekt unterscheiden. Bei verdeckten Darts helfen Ausrichtung, Licht und die manuelle Korrektur. Alle genannten Erkennungswerte bleiben für die gewählte Kamera gespeichert und lassen sich auch vom gekoppelten iPad ändern.
 
@@ -158,6 +159,8 @@ Die App sammelt und prüft Trainingsmaterial. Ein tatsächlicher Modelltrainings
 
 Tippe auf **Dart 1**, **Dart 2** oder **Dart 3**, um genau diesen Wurf zu prüfen. Je nach vorhandenem Kamerabild kannst du den Treffer im Bild anpassen oder über **Punkte eingeben** das Feld auswählen.
 
+Mit **Wurf prüfen** an einer Dartkarte öffnest du den erkannten Wert und das Trefferbild, sofern eines vorliegt. Bestätige den angezeigten Wert, öffne die Korrektur oder entferne eine Doppelzählung.
+
 **Miss** ist ein tatsächlich geworfener Dart ohne Punkte. **Wurf löschen** entfernt dagegen einen fälschlich erfassten Wurf; spätere Würfe derselben Aufnahme rücken nach und der Spielstand wird neu berechnet. Die Löschoption gibt es auch bei der Punkteauswahl früherer Aufnahmen nach **Zurück**.
 
 Gespeicherte Wurfbilder stehen bei der Prüfung früherer Aufnahmen wieder zur Verfügung, soweit Bilder erfasst und weiterhin vorhanden sind. Beim Löschen eines Wurfs bleiben archivierte Originalbilder erhalten; die Beschriftung des gelöschten Darts wird aus der weiteren Verwendung ausgeschlossen.
@@ -170,7 +173,7 @@ Gespeicherte Wurfbilder stehen bei der Prüfung früherer Aufnahmen wieder zur V
 
 ## 8. Checkout, Rundenübersicht und Ton
 
-Ein Checkout löst seine Trefferregel sofort aus. **Checkout** und **Bust** haben Vorrang vor Regeln für Double, Triple oder andere Treffer. Sind für einen Effekt mehrere GIFs hinterlegt, wird eines zufällig ausgewählt. Bei längerem Ton bleibt das letzte GIF-Bild bis zum Tonende sichtbar.
+Unter **Einstellungen → Spiel → Kamera-Checkout zuerst prüfen** kannst du lokale X01-Finishes vor dem Siegereffekt prüfen. **Checkout bestätigen** öffnet nach dem Effekt die Rundenübersicht. Über **Würfe korrigieren** gelangst du zuerst zu den Dartkarten zurück. Bei deaktivierter Option löst ein Checkout seine Trefferregel sofort aus. **Checkout** und **Bust** haben Vorrang vor Regeln für Double, Triple oder andere Treffer. Sind für einen Effekt mehrere GIFs hinterlegt, wird eines zufällig ausgewählt. Bei längerem Ton bleibt das letzte GIF-Bild bis zum Tonende sichtbar.
 
 Nach den Checkout-Effekten erscheint die Rundenübersicht mit **🏆 Ben ist der Gewinner!** beziehungsweise dem Namen des Rundensiegers. Der Gewinner steht mit Profilbild, Pokalsymbol und hervorgehobener Überschrift im aktiven DartBrain-Theme; Farben und Kartenflächen passen sich auch beim Wechsel zwischen hell und dunkel an. Wähle die Spieler-Tabs mit Profilbild, Namen und Restpunkten, um die jeweilige Runden-Heatmap und die getroffenen Felder anzusehen. Die Heatmap zeigt Kameratreffer und im Trefferbild bestätigte Positionen; reine Punkteingaben haben keine gemessene Position. Die zusätzliche Trefferverteilungs-Grafik erscheint hier nicht.
 

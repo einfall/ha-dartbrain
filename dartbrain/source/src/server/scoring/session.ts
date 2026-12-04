@@ -100,6 +100,14 @@ export class ScoringSession {
     this.windows.stop();
   }
 
+  resetForInputMode(): void {
+    this.windows.stop();
+    this.tracker.reset();
+    this.emptyCameras.clear();
+    this.latestReports.clear();
+    this.manualSightings.clear();
+  }
+
   get cameraCount(): number {
     return this.cameras.size;
   }
@@ -321,6 +329,7 @@ export class ScoringSession {
     const match = this.opts.getMatch();
     if (!match || match.status !== 'in_progress') return null;
     if (match.players.length === 0) return null;
+    if (match.manualScoringBoards?.includes(this.opts.ownerPlayerIds[0])) return null;
     return match;
   }
 

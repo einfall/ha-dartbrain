@@ -2,6 +2,7 @@ import { AppNotification } from './components/AppNotifications';
 import { CameraRecognitionNotifications } from './components/CameraRecognitionNotifications';
 import { LobbyWrapper,MatchWrapper,SpectateWrapper } from './components/AppRoutes';
 import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
+import { CameraCheckoutDialog } from './components/CameraCheckoutDialog';
 import {useCameraControl} from './hooks/useCameraControl';
 import {usePrivateCameraPreview} from './hooks/usePrivateCameraPreview';
 import {BoardCameraPicker} from './components/BoardCameraPicker';
@@ -36,12 +37,13 @@ import { PlayerProfiles, PlayerStatisticsPage } from './components/profiles/Play
 import { CameraDeviceOptions, DeviceBox } from './components/CameraDeviceOptions';
 import { IpadCameraPanel, type BoardCameraControl, type BoardCameraState, type IpadCameraAction } from './components/IpadCameraPanel';
 import { loadSettings } from './lib/scorerStorage';
-import { playPreference } from './lib/playPreferences';
+import { playPreference, usePlayPreference } from './lib/playPreferences';
 import { loadReconnectInfo } from './lib/ws';
 import { cameraDiagnostic } from './lib/cameraDiagnostics';
 import type { ServerMessage } from '../shared/protocol';
 import type { ControlMessage } from '../shared/media';
 import { boardCount } from '../shared/types';
+import { turnKeyOf } from '../shared/matchFormat';
 import { modeBans } from '../shared/settings';
 import { CONFIG_DEFAULTS } from '../shared/config';
 
@@ -55,6 +57,7 @@ export function App() {
   const [cameraRequested, setCameraRequested] = useState(false);
   const [boardCameraState, setBoardCameraState] = useState<BoardCameraState>(CAMERA_OFF);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
+  const [cameraCheck, setCameraCheck] = useState(false);
   const [disconnectCamera, setDisconnectCamera] = useState<{ deviceId: string | null; label: string } | null>(null);
   const [visitHistoryMatchId, setVisitHistoryMatchId] = useState<string | null>(null);
   // Keep the playback layer when the board is remounted for the match result or a layout change.
@@ -78,6 +81,7 @@ export function App() {
   const cameraControlHandler=useRef<((message:CameraControlStateMessage)=>void)|null>(null);
   const privatePreviewHandler=useRef<((message:ServerMessage)=>void)|null>(null);
   const mediaHandler = useRef<((msg: ServerMessage) => void) | null>(null);
+  const localCheckoutMatchId = useRef<string | null>(null);
 
   const {
     lobby,
@@ -122,8 +126,12 @@ export function App() {
     privatePreviewHandler.current?.(msg);
     devicesHandler.current?.(msg);
     mediaHandler.current?.(msg);
-    handleEffectMessage(msg);
+    // Let the committed leg event announce a camera checkout after the player's review.
+    const deferCaller = msg.type === 'dart_hit' && msg.hit.checkout && msg.hit.source === 'camera'
+      && msg.hit.match_id === localCheckoutMatchId.current && playPreference('confirmCameraCheckout');
+    handleEffectMessage(msg, Boolean(deferCaller));
   });
+  localCheckoutMatchId.current = match?.localMatch && match.settings.mode === 'x01' ? match.id : null;
 
   const devices = useScoringDevices(send, connected);
   devicesHandler.current = devices.handleMessage;
@@ -191,6 +199,22 @@ export function App() {
   const currentPlayer = match?.players[match.currentPlayerIndex];
   const isThrower = !isSpectator && match?.status === 'in_progress'
     && ownPlayerIds.includes(currentPlayer?.id ?? '');
+  const manualTurn = isThrower && match ? turnKeyOf(match) : null;
+  const ownPlayer = match?.players.find(player => ownPlayerIds.includes(player.id));
+  const manualBoard = ownPlayer?.boardId ?? ownPlayer?.id;
+  const manualScoring = Boolean(manualBoard && match?.manualScoringBoards?.includes(manualBoard));
+  const [manualEntryTurn, setManualEntryTurn] = useState<string | null>(null);
+  useEffect(() => { setManualEntryTurn(null); }, [manualTurn]);
+  const openManualEntry = () => {
+    if (!connected || !manualTurn) return;
+    setManualEntryTurn(manualTurn);
+    if (!manualScoring) send({ type: 'set_manual_scoring', manual: true, expectedTurn: manualTurn });
+  };
+  const resumeCameraScoring = () => {
+    if (!connected || !manualTurn || !manualScoring) return;
+    setManualEntryTurn(null);
+    send({ type: 'set_manual_scoring', manual: false, expectedTurn: manualTurn });
+  };
 
   const evidenceHandler = useRef<((from: string, message: ControlMessage, payload?: Uint8Array) => void) | null>(null);
   const feedHandler = useRef<((from: string, message: ControlMessage) => void) | null>(null);
@@ -307,7 +331,11 @@ export function App() {
   const hideMatchExit = !!visibleMatch?.localMatch && visibleMatch.status === 'in_progress' && !isSpectator;
   const [checkoutEffectComplete, setCheckoutEffectComplete] = useState<string | null>(null);
   const [reviewedCheckout, setReviewedCheckout] = useState<string | null>(null);
+  const [confirmedCheckout, setConfirmedCheckout] = useState<string | null>(null);
   const checkout = visibleMatch && !isSpectator && ownPlayerIds.includes(view?.checkout?.winnerId ?? '') ? view?.checkout : undefined;
+  const confirmCameraCheckout = usePlayPreference('confirmCameraCheckout');
+  const needsCheckoutConfirmation = Boolean(confirmCameraCheckout && checkout && confirmedCheckout !== checkout.key
+    && checkout.visit.darts.some(dart => dart.id === checkout.winningDartId && dart.detection));
   const finishAfterCheckout = useRef<{ matchId: string; leg: number } | null>(null);
   useEffect(() => { if (error || !connected) finishAfterCheckout.current = null; }, [error, connected]);
   useEffect(() => {
@@ -413,6 +441,7 @@ export function App() {
   const closeCameras=()=>{
     if(settingsCameraId)cameraControl.request(settingsCameraId,{kind:'calibration_cancel'});
     setDeviceSettingsOpen(false);
+    setCameraCheck(false);
   };
   const selectSettingsCamera=(id:string)=>{
     if(id===settingsCameraKey)return;
@@ -421,8 +450,18 @@ export function App() {
   };
   const openCameras=()=>{
     setSettingsCameraKey(selectedCameraKey??(cameraAllowed?'local':devices.devices[0]?.deviceId??'local'));
+    setCameraCheck(false);
     setDeviceSettingsOpen(true);
   };
+  const openCameraCheck = () => {
+    const activeRemote = activeCameras.find(device => device.deviceId !== integrated.identity?.deviceId);
+    setSettingsCameraKey(ipadEnabled ? 'local' : activeRemote?.deviceId ?? 'local');
+    setCameraCheck(true);
+    setDeviceSettingsOpen(true);
+  };
+  useEffect(() => {
+    if (cameraCheck && (!localLobby || !pathname.startsWith('/lobby/'))) closeCameras();
+  }, [cameraCheck, localLobby, pathname]);
   const selectCamera=(id:string|null|undefined)=>{
     setSelectedCameraKey(id);
     if(id==='local'&&!ipadEnabled)setCameraRequested(true);
@@ -477,10 +516,12 @@ export function App() {
         onStraightenVideoChange={(next) => setStraightenVideo(saveStraightenVideo(next))}
       />
       <HitEffects matchId={visibleMatch?.id ?? null} ownPlayerIds={isSpectator ? [] : ownPlayerIds}
-        connectionGeneration={connectionGeneration} boardHost={boardEffectHost} checkout={checkout}
+        connectionGeneration={connectionGeneration} boardHost={boardEffectHost} checkout={needsCheckoutConfirmation ? undefined : checkout}
         onCheckoutComplete={setCheckoutEffectComplete} />
-      <AppNotification message={cameraInBoard && boardCameraState.status === 'error' ? boardCameraState.message : null} title="Wurferkennung" />
-      <CameraRecognitionNotifications devices={devices.devices} enabled={cameraInBoard && connected && devices.claimsReady} />
+      <AppNotification message={cameraInBoard && !manualScoring && boardCameraState.status === 'error' ? boardCameraState.message : null}
+        title="Wurferkennung" actionLabel={manualTurn && connected ? 'Manuell werten' : undefined} onAction={openManualEntry} />
+      <CameraRecognitionNotifications devices={devices.devices} enabled={cameraInBoard && connected && devices.claimsReady}
+        manual={manualScoring} onManual={manualTurn && !manualScoring ? openManualEntry : undefined} />
       <AppNotification message={error} title="Spielmeldung" onClose={dismissError} />
       <AppNotification message={notice} title="Partie" color="yellow" role="status" />
       <AppShell.Main>
@@ -497,7 +538,7 @@ export function App() {
         onStop={stopIpadCamera}
       />}
       {checkout && reviewedCheckout === checkout.key && <Group p="xs" justify="center">
-        <Button onClick={() => setReviewedCheckout(null)}>Rundenübersicht öffnen</Button>
+        <Button onClick={() => setReviewedCheckout(null)}>{needsCheckoutConfirmation ? 'Checkout prüfen' : 'Rundenübersicht öffnen'}</Button>
       </Group>}
       <Routes>
         <Route path="/" element={
@@ -557,6 +598,7 @@ export function App() {
             isSpectator={isSpectator}
             isHost={isHost}
             startMatch={() => { void unlockEffectSound(); startMatch(); }}
+            onOpenCameraCheck={localLobby ? openCameraCheck : undefined}
             joinLobby={joinLobby}
             leaveMatch={leaveWithCamera}
             ipadCamera={ipadAction}
@@ -571,6 +613,14 @@ export function App() {
 
         <Route path="/match/:id" element={
           <MatchWrapper
+            manualInput={{
+              active: manualScoring,
+              cameraAvailable: activeCameras.length > 0,
+              requestedTurn: manualEntryTurn,
+              open: openManualEntry,
+              close: () => setManualEntryTurn(null),
+              resume: resumeCameraScoring,
+            }}
             cameraPicker={boardCameraPicker}
             cameraSelection={selectedCameraKey}
             privatePreview={remoteActive?selectedPrivatePreview:undefined}
@@ -618,6 +668,7 @@ export function App() {
       </AppShell.Main>
       {deviceSettingsOpen && <CamerasMenu
         tabs={cameraMenuTabs}
+        preflight={cameraCheck}
         selected={settingsCameraKey} onSelect={selectSettingsCamera} onClose={closeCameras}
         collection={<CollectionTrainingPanel devices={devices.devices}/>}
         media={media.config?.enabled ? wantsMedia : null} onMediaChange={next=>setWantsMedia(saveMediaEnabled(next))}
@@ -628,10 +679,12 @@ export function App() {
           onRelease={()=>devices.release(settingsDevice.deviceId)} onForget={()=>devices.forget(settingsDevice.deviceId)}
           onSetCamera={active=>devices.setCamera(settingsDevice.deviceId,active)} onPowerOff={()=>devices.powerOff(settingsDevice.deviceId)}/>:undefined}>
         {settingsCameraKey==='local'&&!ipadEnabled?<Stack>
-          <Text>Die Kamera dieses iPads ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
+          <Text role={cameraCheck ? 'status' : undefined}>Die Kamera dieses iPads ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
           <Button disabled={!connected||!cameraAllowed} onClick={()=>{void unlockEffectSound();setCameraRequested(true);}}>USB-Kamera auf diesem iPad verwenden</Button>
         </Stack>:<CameraControls key={settingsCameraId??'local'} label={settingsLabel} state={settingsEntry?.state} busy={settingsEntry?.busy??false}
-          error={settingsEntry?.error} online={settingsOnline} privatePreview={settingsPrivatePreview}
+          preflight={cameraCheck}
+          error={settingsEntry?.error ?? (cameraCheck && settingsCameraKey === 'local' && boardCameraState.status === 'error'
+            ? boardCameraState.message : undefined)} online={settingsOnline} privatePreview={settingsPrivatePreview}
           stream={settingsCameraKey==='local'?boardCameraState.stream:undefined}
           calibrationCanvas={settingsCameraKey==='local'?boardCameraState.calibrationCanvas:undefined}
           onAction={action=>settingsCameraId&&cameraControl.request(settingsCameraId,action)}
@@ -655,7 +708,10 @@ export function App() {
           </Group>
         </Stack>
       </Modal>}
-      {checkout && visibleMatch && checkoutEffectComplete === checkout.key && reviewedCheckout !== checkout.key &&
+      {checkout && needsCheckoutConfirmation && reviewedCheckout !== checkout.key &&
+        <CameraCheckoutDialog checkout={checkout} connected={connected} onReview={() => setReviewedCheckout(checkout.key)}
+          onConfirm={() => setConfirmedCheckout(checkout.key)} />}
+      {checkout && visibleMatch && !needsCheckoutConfirmation && checkoutEffectComplete === checkout.key && reviewedCheckout !== checkout.key &&
         <CheckoutRoundDialog match={visibleMatch} checkout={checkout} pending={submitPending || !connected}
           onReview={() => setReviewedCheckout(checkout.key)} onNext={submitVisit}
           onEnd={() => { finishAfterCheckout.current = { matchId: visibleMatch.id, leg: checkout.leg }; submitVisit(); }} />}

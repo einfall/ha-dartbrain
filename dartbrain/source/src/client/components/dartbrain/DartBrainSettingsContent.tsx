@@ -94,6 +94,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
   const [opened, setOpened] = useState(() => new Set([section]));
   const [model, setModel] = useState(() => loadSettings().model);
   const autoAdvance = usePlayPreference('advance');
+  const confirmCameraCheckout = usePlayPreference('confirmCameraCheckout');
   const [delay, setDelay] = useState<number | string>(advanceSeconds);
   const autoCamera = usePlayPreference('autoCamera');
   const cameraButton = ipadCamera && <Button variant="default" disabled={ipadCamera.disabled} onClick={() => { onClose(); ipadCamera.onClick(); }}>
@@ -121,6 +122,10 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
             setDelay(value);
             if (typeof value === 'number') saveAdvanceSeconds(value);
           }} onBlur={() => setDelay(advanceSeconds())} />
+        <Switch label="Kamera-Checkout zuerst prüfen"
+          description="Bei lokalen X01-Partien vor dem Siegereffekt nachfragen."
+          checked={confirmCameraCheckout}
+          onChange={event => savePlayPreference('confirmCameraCheckout', event.currentTarget.checked)} />
       </section></Tabs.Panel>
       <Tabs.Panel value="camera"><section className="dartbrain-settings__section">
         <Switch label="Letzte Kamera beim Spielstart verbinden" description={loadSettings().camera || 'Wähle die Kamera einmal am Board aus.'}

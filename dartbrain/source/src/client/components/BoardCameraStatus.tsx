@@ -28,11 +28,11 @@ function StatusIcon({ status, waiting }: { status: BoardCameraControl['status'];
 }
 
 /** One icon belongs to the whole status block, including its second line. */
-export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear }: {
-  camera: BoardCameraControl; visit: CurrentVisit | null | undefined; dartsPerVisit: number; awaitingClear: boolean;
+export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear, manual }: {
+  camera: BoardCameraControl; visit: CurrentVisit | null | undefined; dartsPerVisit: number; awaitingClear: boolean; manual?: boolean;
 }) {
   const waiting = awaitingClear && Boolean(camera.stream || camera.scoring) && camera.status !== 'error';
-  const label = waiting ? 'Scheibe nicht leer' : cameraLabels[camera.status];
+  const label = manual ? 'Manuelle Eingabe' : waiting ? 'Scheibe nicht leer' : cameraLabels[camera.status];
   const dartCount = visit?.darts.length ?? 0;
   const last = visit?.darts.at(-1);
   const recorded = last
@@ -41,7 +41,8 @@ export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear 
   const skipped = visit?.darts.findIndex(dart => dart.unfilled) ?? -1;
   const next = skipped < 0 && (visit?.locked || dartCount >= dartsPerVisit) ? 'Aufnahme komplett'
     : `Dart ${(skipped < 0 ? dartCount : skipped) + 1} noch nicht erkannt${visit?.confirmCameraMisses ? ' · Fehlwürfe prüfen' : ''}`;
-  const detail = camera.status === 'error' && camera.message ? camera.message
+  const detail = manual ? 'Kamera-Wertung pausiert'
+    : camera.status === 'error' && camera.message ? camera.message
     : waiting ? 'Warte auf leere Scheibe'
     : camera.scoring ? recorded + next : 'Keine automatische Erkennung';
 

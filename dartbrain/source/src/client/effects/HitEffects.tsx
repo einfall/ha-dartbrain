@@ -15,8 +15,8 @@ import {
 
 const hitEvent = 'live-hit';
 
-export function handleEffectMessage(message: ServerMessage): void {
-  handleCallerMessage(message);
+export function handleEffectMessage(message: ServerMessage, deferCaller = false): void {
+  if (!deferCaller) handleCallerMessage(message);
   if (message.type === 'effects_changed') refreshEffectSettings();
   if (message.type === 'dart_hit') {
     effectEvents.dispatchEvent(new CustomEvent<DartHitEvent>(hitEvent, { detail: message.hit }));

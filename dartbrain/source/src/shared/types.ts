@@ -275,6 +275,8 @@ export interface MatchState {
   currentVisit?: CurrentVisit;
   /** These boards ended a turn before their cameras saw the darts removed. */
   cameraBoardsAwaitingClear?: string[];
+  /** Automatic scoring is paused on these boards until their owner enables it again. */
+  manualScoringBoards?: string[];
   /**
    * Participants who have left. Leaving is final: they cannot rejoin, and it counts as declining a
    * re-match, so a match anybody has left can never start one.

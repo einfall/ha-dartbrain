@@ -351,6 +351,7 @@ export type ClientMessage =
   | UndoDartMessage
   | {type:'delete_dart_slot';target:import('./visitEdits').DartSlotTarget}
   | {type:'confirm_board_empty';expectedTurn:string}
+  | { type: 'set_manual_scoring'; manual: boolean; expectedTurn: string }
   | DeleteDartMessage
   | SubmitVisitMessage
   | StartMatchMessage

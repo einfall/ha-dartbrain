@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-type BooleanPreference = 'advance' | 'autoCamera' | 'effects' | 'currentPlayerFirst';
+type BooleanPreference = 'advance' | 'autoCamera' | 'effects' | 'currentPlayerFirst' | 'confirmCameraCheckout';
 type EffectDisplay = 'board' | 'fullscreen';
 const change = 'dartbrain-play-preferences';
 const effectDisplayKey = 'dartbrain.play.effectDisplay';
@@ -27,8 +27,11 @@ export function saveAdvanceSeconds(value: number): void {
 }
 
 export function playPreference(key: BooleanPreference): boolean {
-  try { return localStorage.getItem('dartbrain.play.' + key) !== 'off'; }
-  catch { return true; }
+  const defaultValue = key !== 'confirmCameraCheckout';
+  try {
+    const stored = localStorage.getItem('dartbrain.play.' + key);
+    return stored === 'on' ? true : stored === 'off' ? false : defaultValue;
+  } catch { return defaultValue; }
 }
 
 export function savePlayPreference(key: BooleanPreference, enabled: boolean): void {

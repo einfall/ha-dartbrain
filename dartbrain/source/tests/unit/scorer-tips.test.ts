@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { handleMessage, registerClient, removeClient } from '../../src/server/wsHandler';
 import { resetDeviceRegistry } from '../../src/server/devices';
@@ -146,6 +146,62 @@ afterEach(() => {
 // ============================================================
 
 describe('camera darts', () => {
+  it('switches to manual input without counting queued or recovering camera tips', () => {
+    vi.useFakeTimers();
+    try {
+      const { frontend, scorer, match } = setup();
+      const other = pairTo(frontend).scorer;
+      other.send({ type: 'scorer_camera', active: true });
+      tips(scorer, T20);
+      expect(visitLabels(match())).toEqual([]);
+
+      const setManual = (manual: boolean) => frontend.send({
+        type: 'set_manual_scoring', manual, expectedTurn: turnKeyOf(match()),
+      });
+      setManual(true);
+      vi.advanceTimersByTime(800);
+      expect(visitLabels(match())).toEqual([]);
+      expect(match().manualScoringBoards).toEqual([match().players[0].id]);
+
+      // Enter a dart while both cameras are producing reports again.
+      frontend.send({ type: 'add_dart', dart: { x: T20[0], y: T20[1] } });
+      tips(scorer, ...T20_GROUP);
+      tips(other, ...T20_GROUP);
+      expect(visitLabels(match())).toEqual(['T20']);
+      setManual(false);
+      expect(frontend.last('error')?.message).toContain('laufende Aufnahme');
+      expect(match().manualScoringBoards).toHaveLength(1);
+
+      frontend.send({ type: 'submit_visit', expectedTurn: turnKeyOf(match()) });
+      expect(match().visits).toHaveLength(1);
+      expect(match().cameraBoardsAwaitingClear).toEqual([]);
+      setManual(false);
+      expect(match().manualScoringBoards).toEqual([]);
+      expect(match().cameraBoardsAwaitingClear).toHaveLength(1);
+      tips(scorer, T20);
+      tips(other, T20);
+      expect(visitLabels(match())).toEqual([]);
+      tips(scorer);
+      tips(other);
+      expect(match().cameraBoardsAwaitingClear).toEqual([]);
+
+      tips(scorer, T20);
+      tips(other, T20);
+      expect(visitLabels(match())).toEqual(['T20']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not change input mode for another board or an obsolete turn', () => {
+    const { frontend, opponent, match } = setup({ oneBoard: false });
+    opponent!.send({ type: 'set_manual_scoring', manual: true, expectedTurn: turnKeyOf(match()) });
+    expect(match().manualScoringBoards).toBeUndefined();
+    expect(opponent!.last('error')?.message).toContain('aktuelle Aufnahme');
+    frontend.send({ type: 'set_manual_scoring', manual: true, expectedTurn: 'stale turn' });
+    expect(match().manualScoringBoards).toBeUndefined();
+  });
+
   it('a throw the camera sees becomes darts in the visit', () => {
     const { scorer, match } = setup();
     tips(scorer, ...T20_GROUP);

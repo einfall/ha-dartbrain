@@ -7,6 +7,7 @@ import { PlayerList } from '../components/PlayerList';
 import { LocalProfileSelection } from '../components/profiles/LocalProfileSelection';
 import { CreatePlayerProfileDialog } from '../components/profiles/PlayerProfiles';
 import { PageHeader } from '../components/PageHeader';
+import { CameraIcon } from '../components/AppIcons';
 import type { IpadCameraAction } from '../components/IpadCameraPanel';
 import { MatchFormatFields, ModeSettingsFields } from '../components/MatchSettingsPanel';
 import { InvitePanel } from '../components/InvitePanel';
@@ -62,6 +63,7 @@ interface LobbyPageProps {
   ownPlayerIds: string[];
   isSpectator: boolean;
   onStartGame: () => void;
+  onOpenCameraCheck?: () => void;
   onJoinPlayer?: (code: string) => void;
   error?: string | null;
   onLeave: () => void;
@@ -78,6 +80,7 @@ export function LobbyPage({
   ownPlayerIds,
   isSpectator,
   onStartGame,
+  onOpenCameraCheck,
   onJoinPlayer,
   error,
   onLeave,
@@ -98,7 +101,10 @@ export function LobbyPage({
 
   if (kind === 'local' && !isSpectator) return (
     <Stack className="app-page local-match-setup" gap="md">
-      <PageHeader title="Spielen" onBack={onLeave} />
+      <PageHeader title="Spielen" onBack={onLeave}>
+        {canEdit && onOpenCameraCheck && <Button variant="default" size="sm" leftSection={<CameraIcon />}
+          onClick={onOpenCameraCheck}>Kamera-Check</Button>}
+      </PageHeader>
       {error && <Alert color="red" role="alert">{error}</Alert>}
       <AppCard title="Spieler auswählen" badge={<Badge variant="light" color="gray">{lobby.players.length}/{lobby.maxPlayers}</Badge>}>
         <LocalProfileSelection players={lobby.players} maxPlayers={lobby.maxPlayers} revision={String(profileRevision)}

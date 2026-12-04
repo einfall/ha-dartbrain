@@ -96,6 +96,41 @@ test('shows the final-round overview with effects disabled and saves a natural m
   await expect(page.getByText(/Ben wins!/)).toBeVisible();
 });
 
+test('asks for confirmation before celebrating a camera checkout', async ({ page }) => {
+  // Use the real match server for scoring and submission. Only mark the pending winning
+  // dart as camera-sourced, so this test isolates the checkout UI from vision inference.
+  await page.routeWebSocket('**/ws', socket => {
+    const server = socket.connectToServer();
+    server.onMessage(raw => {
+      const message = JSON.parse(String(raw));
+      const checkout = message.view?.checkout;
+      if (checkout) checkout.visit.darts.at(-1).detection = {};
+      if (message.type === 'dart_hit' && message.hit.checkout) message.hit.source = 'camera';
+      socket.send(JSON.stringify(message));
+    });
+  });
+  await page.addInitScript(() => localStorage.setItem('dartbrain.play.advance', 'off'));
+  await setupLocalMatch(page, ['Ben'], 501);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('switch', { name: 'Kamera-Checkout zuerst prüfen' }).check();
+  await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+  for (let visit = 0; visit < 2; visit++) {
+    await clickT20(page); await clickT20(page); await clickT20(page); await submitVisit(page);
+  }
+  await clickT20(page); await clickT19(page); await clickD12(page);
+  const review = page.getByRole('dialog', { name: 'Kamera-Checkout prüfen' });
+  const round = page.getByRole('dialog', { name: '🏆 Ben ist der Gewinner!', exact: true });
+  await expect(review.getByText('Dart 3 · D12')).toBeVisible();
+  await expect(round).toBeHidden();
+  await review.getByRole('button', { name: 'Würfe korrigieren' }).click();
+  await expect(review).toBeHidden();
+  await page.getByRole('button', { name: 'Checkout prüfen', exact: true }).click();
+  await review.getByRole('button', { name: 'Checkout bestätigen' }).click();
+  await expect(round).toBeVisible();
+  await round.getByRole('button', { name: 'Spiel abschließen', exact: true }).click();
+  await expect(page.getByText(/Ben wins!/)).toBeVisible();
+});
+
 test('creates and resumes an own collection from a non-admin LAN playing display and keeps its grant after restart',async({browser,baseURL,dartbrainServer},info)=>{
   const address=Object.values(networkInterfaces()).flat().find(a=>a?.family==='IPv4'&&!a.internal)?.address;
   test.skip(!address,'No separate LAN interface for the real non-admin browser case');

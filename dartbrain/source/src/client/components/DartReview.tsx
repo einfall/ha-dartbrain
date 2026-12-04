@@ -59,8 +59,8 @@ function asDart(point: Point2D, frame: TrainingFrame): DartThrow | undefined {
   return { x, y, score: scoreFromBoardCoords(x, y) };
 }
 
-function ExactReview({ sample, imageUrl, onError, onAccept }: {
-  sample: Sample; imageUrl: string; onError: () => void; onAccept: (dart: DartThrow, tip: Point2D) => void;
+function ExactReview({ sample, imageUrl, onError, onAccept, preview }: {
+  sample: Sample; imageUrl: string; onError: () => void; onAccept: (dart: DartThrow, tip: Point2D) => void; preview: boolean;
 }) {
   const [marked, setMarked] = useState<Point2D | null>(null);
   const [whole, setWhole] = useState(false);
@@ -99,12 +99,12 @@ function ExactReview({ sample, imageUrl, onError, onAccept }: {
   const showAim = (x: number, y: number, rect: DOMRect) => setAim({ x: Math.max(35, Math.min(rect.width - 35, x - 62)),
     y: Math.max(20, Math.min(rect.height - 20, y)), score: toBoard(pointAt(x, y, rect))?.score.label ?? '—' });
   return <>
-    <Text size="sm">Der gelbe Ring zeigt die erkannte Spitze im Modellbild. Tippe auf die tatsächliche Eintrittsstelle.</Text>
-    <div className="dart-review__photo dart-review__photo--exact" data-testid="dart-review-exact"
-      role="group" tabIndex={0}
-      aria-label="Eintrittsstelle markieren. Mit den Pfeiltasten um einen Bildpunkt verschieben."
+    {!preview && <Text size="sm">Der gelbe Ring zeigt die erkannte Spitze im Modellbild. Tippe auf die tatsächliche Eintrittsstelle.</Text>}
+    <div className={preview ? 'dart-review__photo' : 'dart-review__photo dart-review__photo--exact'} data-testid="dart-review-exact"
+      role={preview ? undefined : 'group'} tabIndex={preview ? undefined : 0}
+      aria-label={preview ? undefined : 'Eintrittsstelle markieren. Mit den Pfeiltasten um einen Bildpunkt verschieben.'}
       onPointerDown={event => {
-        if (!loaded || event.button !== 0 || !event.isPrimary) return;
+        if (preview || !loaded || event.button !== 0 || !event.isPrimary) return;
         const rect = event.currentTarget.getBoundingClientRect();
         const x = event.clientX - rect.left;
         const y = event.clientY - rect.top;
@@ -123,7 +123,7 @@ function ExactReview({ sample, imageUrl, onError, onAccept }: {
         const rect = event.currentTarget.getBoundingClientRect();
         setTip(pointAt(event.clientX - rect.left, event.clientY - rect.top, rect));
         endHold();
-      }} onPointerCancel={endHold} onLostPointerCapture={endHold} onKeyDown={adjust}>
+      }} onPointerCancel={endHold} onLostPointerCapture={endHold} onKeyDown={preview ? undefined : adjust}>
       <img src={imageUrl} alt="Originalbild der Erkennung" data-testid="dart-review-image" draggable={false}
         style={{ left: -x0 / side * 100 + '%', top: -y0 / side * 100 + '%', width: 100 / side + '%' }}
         onLoad={() => setLoaded(true)} onError={onError} />
@@ -134,20 +134,20 @@ function ExactReview({ sample, imageUrl, onError, onAccept }: {
       </span>}
     </div>
     <Group justify="space-between" gap="xs">
-      <Text size="sm" role="status">{invalid ? 'Diese Stelle liegt außerhalb des erfassten Spielbereichs.' :
-        replacement ? 'Treffer an der Spitze: ' + replacement.score.label : ''}</Text>
+      {!preview && <Text size="sm" role="status">{invalid ? 'Diese Stelle liegt außerhalb des erfassten Spielbereichs.' :
+        replacement ? 'Treffer an der Spitze: ' + replacement.score.label : ''}</Text>}
       <Button variant="subtle" size="compact-sm" onClick={() => setWhole(!whole)}>
         {whole ? 'Ausschnitt zeigen' : 'Ganzes Bild zeigen'}
       </Button>
     </Group>
-    <Button disabled={!loaded || !replacement || invalid} onClick={() => replacement && onAccept(replacement, chosen)}>
+    {!preview && <Button disabled={!loaded || !replacement || invalid} onClick={() => replacement && onAccept(replacement, chosen)}>
       {marked ? 'Markierung übernehmen' : 'Spitze bestätigen'}
-    </Button>
+    </Button>}
   </>;
 }
 
-export function DartReview({ dartId, dart, evidence, evidenceTip, onAccept, onBoard }: {
-  dartId: string; dart: DartThrow; evidence?: string; evidenceTip?: Point2D;
+export function DartReview({ dartId, dart, evidence, evidenceTip, onAccept, onBoard, preview = false }: {
+  dartId: string; dart: DartThrow; evidence?: string; evidenceTip?: Point2D; preview?: boolean;
   onAccept: (replacement: DartThrow, tip: Point2D, imageId?:string) => void; onBoard: () => void;
 }) {
   const { sample, pending, imageUrl } = useSample(dartId);
@@ -159,12 +159,13 @@ export function DartReview({ dartId, dart, evidence, evidenceTip, onAccept, onBo
   const displayed:Sample|undefined=view?{...sample,metadata:{...view.metadata,tip:prediction?.image??target?.image??[0.5,0.5]},
     annotatedTip:target?.origin==='manual'?target.image:null}:sample??undefined;
   return <Stack gap="sm">
-    <Text size="sm">Gewertet als <strong>{dart.score.label}</strong></Text>
+    <Text size={preview ? 'lg' : 'sm'}>{preview && !dart.corrected ? 'Erkannt als' : 'Gewertet als'} <strong>{dart.score.label}</strong>
+      {preview && <> · {dart.score.points} Punkte</>}</Text>
     {sample?.views&&sample.views.length>1&&<Select label="Kameraperspektive" value={viewId??sample.imageId}
       data={sample.views.map(v=>({value:v.id,label:v.cameraName}))} allowDeselect={false}
       onChange={value=>{setViewId(value??undefined);setFailed(false);}}/>}
-    {view&&target?.visibility!=='visible'&&<Text size="sm">Die Spitze ist in dieser Ansicht nicht zugeordnet. Nur eine tatsächlich sichtbare Eintrittsstelle markieren; verdeckte Spitzen lassen sich in „Bilder prüfen“ kennzeichnen.</Text>}
-    {displayed && !failed ? <ExactReview key={viewId??sample?.imageId} sample={displayed}
+    {view&&target?.visibility!=='visible'&&<Text size="sm">Die Spitze ist in dieser Ansicht nicht zugeordnet.{!preview && ' Nur eine tatsächlich sichtbare Eintrittsstelle markieren; verdeckte Spitzen lassen sich in „Bilder prüfen“ kennzeichnen.'}</Text>}
+    {displayed && !failed ? <ExactReview key={viewId??sample?.imageId} sample={displayed} preview={preview}
       imageUrl={view?'/api/dartbrain/training/images/'+view.id+'/image':imageUrl} onError={() => setFailed(true)}
       onAccept={(replacement,tip)=>onAccept(replacement,tip,view?.id??sample?.imageId)} /> :
       <>
@@ -173,9 +174,9 @@ export function DartReview({ dartId, dart, evidence, evidenceTip, onAccept, onBo
           {evidenceTip && <Marker point={evidenceTip} label="Projizierte Trefferposition im Kameraausschnitt" />}
         </div>}
         <Text size="sm" c="dimmed" role="status">{pending ? 'Das Modellbild wird geladen …' :
-          evidence ? 'Kamerabild nach dem Wurf. Den Wert kannst du auf der Scheibe korrigieren.' :
-            'Kein Trefferbild verfügbar. Du kannst den Wurf auf der Scheibe korrigieren.'}</Text>
+          evidence ? (preview ? 'Kamerabild nach dem Wurf.' : 'Kamerabild nach dem Wurf. Den Wert kannst du auf der Scheibe korrigieren.') :
+            (preview ? 'Kein Trefferbild verfügbar.' : 'Kein Trefferbild verfügbar. Du kannst den Wurf auf der Scheibe korrigieren.')}</Text>
       </>}
-    <Button variant="default" onClick={onBoard}>Auf der Scheibe korrigieren</Button>
+    {!preview && <Button variant="default" onClick={onBoard}>Auf der Scheibe korrigieren</Button>}
   </Stack>;
 }

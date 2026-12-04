@@ -515,9 +515,22 @@ html[data-app="scorer"] #root {
   min-height: 0;
 }
 
-.visit-input [data-visit-slot] {
+.visit-input__label {
   flex: 0 0 auto;
   height: var(--visit-slot-height);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.visit-input__review {
+  flex: 0 0 32px;
+  min-width: 0;
+  padding-inline: 3px;
+}
+
+.visit-input [data-visit-slot] {
+  flex: 1 0 auto;
   display: grid;
   justify-items: center;
   align-content: center;

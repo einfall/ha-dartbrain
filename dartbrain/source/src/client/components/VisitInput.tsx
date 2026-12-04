@@ -81,11 +81,22 @@ export function VisitInput({
   const rootRef = useRef<HTMLDivElement>(null);
   // The dart is taken with the picture, so the caption stays with it if the visit moves on.
   const [open, setOpen] = useState<{ image: string; dart?: DartThrow } | null>(null);
-  const [editing, setEditing] = useState<{ key?: string; index: number; expected: string; mode: 'photo' | 'board' | 'points' } | null>(null);
+  const [editing, setEditing] = useState<{ key?: string; index: number; expected: string; mode: 'review' | 'photo' | 'board' | 'points' } | null>(null);
+  const [reviewed, setReviewed] = useState<{ visitId?: string; versions: string[] }>();
   const editIndex = editing && editing.key === turnKey && !readOnly
     && dartSlotVersion(darts[editing.index]) === editing.expected ? editing.index : -1;
   const editingDart = darts[editIndex];
   const canCorrect = Boolean(visitId && editingDart?.id && onCorrectDart && !navigation?.forward);
+  const canReviewCameraDarts = !readOnly && Boolean(visitId && onCorrectDart && !navigation?.forward);
+  const hasReviewActions = canReviewCameraDarts && darts.some(dart => dart.detection && dart.id && !dart.unfilled);
+  const confirmReview = () => {
+    if (!editing || editIndex < 0) return;
+    setReviewed(previous => ({
+      visitId,
+      versions: [...new Set([...(previous && previous.visitId === visitId ? previous.versions : []), editing.expected])],
+    }));
+    setEditing(null);
+  };
   const acceptEdit = (dart: DartThrow, imageTip?: [number, number], imageId?: string) => {
     if (!editing || editIndex < 0) return;
     if (visitId && editingDart?.id && canCorrect) onCorrectDart?.(visitId, editingDart.id, dart, imageTip, imageId);
@@ -130,7 +141,7 @@ export function VisitInput({
     const root = rootRef.current;
     if (!root) return;
     const grid = root.querySelector<HTMLElement>('[data-visit-slots]')!;
-    const labels = Array.from(root.querySelectorAll<HTMLElement>('[data-visit-slot]'));
+    const labels = Array.from(root.querySelectorAll<HTMLElement>('.visit-input__label'));
     const footer = root.querySelector<HTMLElement>('[data-testid="visit-footer"]');
     let disposed = false;
     const fit = () => {
@@ -144,7 +155,7 @@ export function VisitInput({
       root.style.setProperty('--visit-slot-height', 'auto');
       const measure = (direction: 'row' | 'column') => {
         root.dataset.visitDirection = direction;
-        const labelHeight = Math.max(0, ...labels.map((label) => label.offsetHeight));
+        const labelHeight = Math.max(0, ...labels.map(label => Number.parseFloat(getComputedStyle(label).height)));
         const column = direction === 'column';
         const cellWidth = column ? width : (width - itemGap * (dartsPerVisit - 1)) / dartsPerVisit;
         const cellHeight = column ? (height - itemGap * (dartsPerVisit - 1)) / dartsPerVisit : height;
@@ -187,36 +198,49 @@ export function VisitInput({
             : recorded?.unfilled ? undefined : filled[index];
           const correct = Boolean(onCorrectDart && dart?.id && visitId && !navigation?.forward);
           const editTarget = !readOnly && (correct || (onSetSlot && (!dart || navigation?.forward)));
-          const nearWire = dart?.detection && !dart.corrected && !dart.tipConfirmed && distanceToWireMm(dart.x, dart.y) <= WIRE_REVIEW_MM;
+          const expected = dartSlotVersion(recorded);
+          const acknowledged = reviewed?.visitId === visitId && reviewed?.versions.includes(expected);
+          const nearWire = dart?.detection && !dart.corrected && !dart.tipConfirmed && !acknowledged
+            && distanceToWireMm(dart.x, dart.y) <= WIRE_REVIEW_MM;
+          const canReview = canReviewCameraDarts && Boolean(dart?.id && dart.detection);
           const editLabel = dart ? `Wurf ${index + 1} korrigieren: ${dart.score.label}` : `Dart ${index + 1} eintragen`;
           return (
             <Box key={index} className="visit-input__dart">
-              <Paper
-                data-visit-slot
-                component={editTarget ? 'button' : 'div'}
-                type={editTarget ? 'button' : undefined}
-                aria-haspopup={editTarget ? 'dialog' : undefined}
-                aria-label={editTarget ? editLabel + (nearWire ? ' – Treffer prüfen' : '') : undefined}
-                title={editTarget ? editLabel : undefined}
-                onClick={editTarget ? () => setEditing({ key: turnKey, index, expected: dartSlotVersion(recorded),
-                  mode: correct ? (dart?.detection ? 'photo' : 'board') : 'points' }) : undefined}
-                py={5}
-                px="xs"
-                radius="sm"
-                ta="center"
-                ff="monospace"
-                // Keep semantic decoration on the score, separate from its evidence.
-                data-slot-tone={toneOf(slot) ?? 'default'}
-                bg={slot === undefined ? 'var(--dartbrain-surface-raised)' : undefined}
-                c={slot === undefined ? 'dimmed' : undefined}
-                fz="lg"
-                style={slot === undefined ? undefined : slotStyle(slot, { size: 'lg' })}
-              >
-                <span className="visit-input__slot-number" aria-hidden="true">Dart {index + 1}</span>
-                <span data-dart-value>{slot === undefined ? '—' : textOf(slot)}</span>
-                <DartIcon className="visit-input__dart-icon" filled={!!dart} />
-                {nearWire && editTarget && <span className="visit-input__wire">Treffer prüfen</span>}
-              </Paper>
+              <Box className="visit-input__label">
+                <Paper
+                  data-visit-slot
+                  component={editTarget ? 'button' : 'div'}
+                  type={editTarget ? 'button' : undefined}
+                  aria-haspopup={editTarget ? 'dialog' : undefined}
+                  aria-label={editTarget ? editLabel + (nearWire ? ' – Treffer prüfen' : '') : undefined}
+                  title={editTarget ? editLabel : undefined}
+                  onClick={editTarget ? () => setEditing({ key: turnKey, index, expected,
+                    mode: correct ? (dart?.detection ? 'photo' : 'board') : 'points' }) : undefined}
+                  py={5}
+                  px="xs"
+                  radius="sm"
+                  ta="center"
+                  ff="monospace"
+                  // Keep semantic decoration on the score, separate from its evidence.
+                  data-slot-tone={toneOf(slot) ?? 'default'}
+                  bg={slot === undefined ? 'var(--dartbrain-surface-raised)' : undefined}
+                  c={slot === undefined ? 'dimmed' : undefined}
+                  fz="lg"
+                  style={slot === undefined ? undefined : slotStyle(slot, { size: 'lg' })}
+                >
+                  <span className="visit-input__slot-number" aria-hidden="true">Dart {index + 1}</span>
+                  <span data-dart-value>{slot === undefined ? '—' : textOf(slot)}</span>
+                  <DartIcon className="visit-input__dart-icon" filled={!!dart} />
+                  {nearWire && editTarget && <span className="visit-input__wire">Treffer prüfen</span>}
+                </Paper>
+                {hasReviewActions && (canReview ? (
+                  <Button className="visit-input__review" size="compact-xs" variant={nearWire ? 'light' : 'default'}
+                    aria-label={`Wurf ${index + 1} prüfen`} aria-haspopup="dialog"
+                    onClick={() => setEditing({ key: turnKey, index, expected, mode: 'review' })}>
+                    Wurf prüfen
+                  </Button>
+                ) : <div className="visit-input__review" aria-hidden="true" />)}
+              </Box>
               <Box className="visit-input__evidence-space" data-testid="visit-evidence-space">
                 <DartEvidence
                   image={savedImages[darts[index]?.id ?? ''] ?? evidence?.[index]}
@@ -279,8 +303,7 @@ export function VisitInput({
       <Modal
         opened={editIndex >= 0}
         onClose={() => setEditing(null)}
-        title={canCorrect ? `Wurf ${editIndex + 1} korrigieren` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
-        aria-label={canCorrect ? `Wurf ${editIndex + 1} korrigieren` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
+        title={canCorrect ? `Wurf ${editIndex + 1} ${editing?.mode === 'review' ? 'prüfen' : 'korrigieren'}` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
         closeButtonProps={{ 'aria-label': 'Schließen' }}
         centered
         size="md"
@@ -288,8 +311,8 @@ export function VisitInput({
         {editIndex >= 0 && editing && (
           <Stack>
             {editing.mode === 'points' ? <DartScorePicker key={editIndex} dart={editingDart} onAccept={acceptEdit} onDelete={deleteEdit} />
-              : editing.mode === 'photo' && editingDart?.id ? (
-              <DartReview key={editingDart.id} dartId={editingDart.id} dart={editingDart}
+              : (editing.mode === 'review' || editing.mode === 'photo') && editingDart?.id ? (
+              <DartReview key={editingDart.id} dartId={editingDart.id} dart={editingDart} preview={editing.mode === 'review'}
                 evidence={evidence?.[editIndex]} evidenceTip={evidenceTips?.[editIndex]}
                 onBoard={() => setEditing({ ...editing, mode: 'board' })} onAccept={acceptEdit} />
             ) : (
@@ -303,11 +326,19 @@ export function VisitInput({
                 </Box>
               </>
             )}
-            {onSetSlot && <Button variant="light" onClick={() => setEditing({ ...editing, mode: editing.mode === 'points' ? 'board' : 'points' })}>
-              {editing.mode === 'points' ? 'Auf der Scheibe setzen' : 'Punkte eingeben'}
-            </Button>}
-            {editing.mode !== 'points' && deleteEdit && <Button color="red" variant="outline" onClick={deleteEdit}>Wurf löschen</Button>}
-            <Button variant="default" onClick={() => setEditing(null)}>Abbrechen</Button>
+            {editing.mode === 'review' ? (
+              <Stack gap="xs">
+                <Button size="md" onClick={confirmReview}>Bestätigen</Button>
+                <Button size="md" variant="default" onClick={() => setEditing({ ...editing, mode: 'photo' })}>Korrigieren</Button>
+                {deleteEdit && <Button size="md" color="red" variant="outline" onClick={deleteEdit}>Doppelzählung löschen</Button>}
+              </Stack>
+            ) : <>
+              {onSetSlot && <Button variant="light" onClick={() => setEditing({ ...editing, mode: editing.mode === 'points' ? 'board' : 'points' })}>
+                {editing.mode === 'points' ? 'Auf der Scheibe setzen' : 'Punkte eingeben'}
+              </Button>}
+              {editing.mode !== 'points' && deleteEdit && <Button color="red" variant="outline" onClick={deleteEdit}>Wurf löschen</Button>}
+              <Button variant="default" onClick={() => setEditing(null)}>Abbrechen</Button>
+            </>}
           </Stack>
         )}
       </Modal>

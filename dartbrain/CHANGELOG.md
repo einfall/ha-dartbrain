@@ -1,3 +1,10 @@
+## 1.15.0
+
+- Kamera-Darts lassen sich direkt am Wurf mit Trefferbild und erkanntem Wert prüfen. Bestätigen, korrigieren oder eine Doppelzählung löschen.
+- Lokale X01-Partien können erkannte Checkouts vor Siegereffekt und Rundenübersicht zur Bestätigung vorlegen. Aktivierbar in den Spieleinstellungen.
+- Optionaler Kamera-Check vor dem Start mit Vorschau, Verbindungsstatus und sichtbarer Checkliste für Bildausschnitt, Licht und leere Scheibe.
+- Bei Kameraausfall lässt sich in derselben Partie auf manuelle Eingabe wechseln. Beim Wechsel zurück wartet die Wertung auf eine leere Scheibe.
+
 ## 1.14.0
 
 - Neue Treffer benötigen pro Kamera wahlweise 1, 2 oder 3 frische Bestätigungsbilder; Standard 2. Die Leerprüfung bleibt mindestens zweifach abgesichert. Einstellungen funktionieren auch für gekoppelte Kameras vom iPad aus und bleiben je Kamera gespeichert.

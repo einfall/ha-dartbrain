@@ -170,6 +170,35 @@ const cameraHit = { expectedScorers: 1, reportingScorers: 1, contributingScorers
   winningScorer: 'Kamera', winningScorerId: 'c1', winningConfidence: 0.91 };
 const reviewImage = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="green"/></svg>';
 
+test('quick review keeps the recorded value and offers correction or deletion for the selected camera dart', async ({ page }) => {
+  await page.route('**/training/samples/dart-0', route => route.fulfill({ status: 404 }));
+  await render(page, { thrown: 2, detections: [cameraHit], reviewable: true,
+    evidence: ['data:image/svg+xml,' + encodeURIComponent(reviewImage)], evidenceTips: [[0.43, 0.32]] });
+  const action = page.getByRole('button', { name: 'Wurf 1 prüfen', exact: true });
+  await expect(page.getByRole('button', { name: 'Wurf 2 prüfen', exact: true })).toHaveCount(0);
+  await action.click();
+  const review = page.getByRole('dialog', { name: 'Wurf 1 prüfen', exact: true });
+  await expect(review.getByText('Erkannt als T20 · 60 Punkte')).toBeVisible();
+  await expect(review.getByRole('img', { name: 'Kameraausschnitt des Treffers' })).toBeVisible();
+  await review.getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expect(review).toBeHidden();
+  expect(await page.evaluate(() => window.reviewResult)).toBeUndefined();
+  await expect(page.getByText('Treffer prüfen', { exact: true })).toHaveCount(0);
+
+  await action.click();
+  await review.getByRole('button', { name: 'Korrigieren', exact: true }).click();
+  const correction = page.getByRole('dialog', { name: 'Wurf 1 korrigieren', exact: true });
+  await correction.getByRole('button', { name: 'Auf der Scheibe korrigieren' }).click();
+  await expect(correction.getByTestId('dartboard')).toBeVisible();
+  await correction.getByRole('button', { name: 'Abbrechen' }).click();
+
+  await action.click();
+  await review.getByRole('button', { name: 'Doppelzählung löschen', exact: true }).click();
+  expect(await page.evaluate(() => window.deletedDart)).toEqual({
+    visitId: 'test-visit', dartId: 'dart-0', expected: 'dart-0/500000/736000/T20',
+  });
+});
+
 test('reviews a wire hit on its cropped original and confirms only an explicitly marked point', async ({ page }) => {
   await page.route('**/training/samples/dart-0', route => route.fulfill({ json: {
     metadata: { homography: [1e6, 0, 0, 0, -1e6, 1e6, 0, 0, 1], lensCalibration: 0,

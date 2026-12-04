@@ -242,6 +242,7 @@ export function handleScorerTips(ws: WebSocket, msg: any): void {
     cameraScoringDiagnostic('score.report-rejected', { camera, scanId, reason: owner ? 'no-running-match' : 'no-owner', count: tips.length });
     return;
   }
+  if (target.match.manualScoringBoards?.includes(target.ownerPlayerIds[0])) return;
 
   logSessionEvent(target.match.id, 'score.report', 'camera', { cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), scanId, frameId: typeof msg.frameId === 'string' && /^[a-f0-9]{32}$/.test(msg.frameId) ? msg.frameId : undefined, tips, active: isCameraActive(client.deviceId), ms: typeof msg.ms === 'number' ? msg.ms : undefined });
   const session = getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame);
@@ -298,13 +299,39 @@ export function retryPlayerResults(match: MatchState): boolean {
 /** Keep a manually submitted board disarmed until its old darts have come out. */
 export function commitManualVisit(previous: MatchState, next: MatchState, owner: string, players: string[]): void {
   const active = activeCameras(owner);
-  if (next.status === 'in_progress' && (active.length || previous.currentVisit?.darts.some(d => d.detection))) {
-    const session = getScoringSession(next.id, boardPlayers(next, players), commitScoredMatch, requestTrainingFrame);
+  const owned = boardPlayers(next, players);
+  if (next.status === 'in_progress' && !next.manualScoringBoards?.includes(owned[0])
+    && (active.length || previous.currentVisit?.darts.some(d => d.detection))) {
+    const session = getScoringSession(next.id, owned, commitScoredMatch, requestTrainingFrame);
     next = session.afterManualSubmit(previous, next);
   }
   cameraScoringDiagnostic('score.manual-submit', () => ({ darts: previous.currentVisit?.darts.map(dart => dart.score.label) ?? [],
     waitingForClear: Boolean(next.cameraBoardsAwaitingClear?.length), cameras: active.length, status: next.status }));
   commitScoredMatch(next);
+}
+
+/** Leave previews running while changing which input can add darts for this board. */
+export function setManualScoring(match: MatchState, owner: string, players: string[], manual: boolean): string | undefined {
+  const owned = boardPlayers(match, players);
+  const board = owned[0];
+  if (!board || match.status !== 'in_progress') return 'Diese Partie kann nicht mehr geändert werden.';
+  const manualBoards = match.manualScoringBoards ?? [];
+  if (manualBoards.includes(board) === manual) return;
+  if (!manual && match.currentVisit?.darts.length) return 'Schließe die laufende Aufnahme ab, bevor du die Kamera-Wertung fortsetzt.';
+  if (!manual && activeCameras(owner).length === 0) return 'Verbinde zuerst eine aktive Kamera.';
+
+  const session = getScoringSession(match.id, owned, commitScoredMatch, requestTrainingFrame);
+  session.resetForInputMode();
+  const awaitingClear = (match.cameraBoardsAwaitingClear ?? []).filter(id => id !== board);
+  if (!manual) awaitingClear.push(board);
+  const currentVisit = match.currentVisit?.confirmCameraMisses
+    ? { ...match.currentVisit, confirmCameraMisses: undefined } : match.currentVisit;
+  commitScoredMatch({
+    ...match,
+    currentVisit,
+    manualScoringBoards: manual ? [...manualBoards, board] : manualBoards.filter(id => id !== board),
+    cameraBoardsAwaitingClear: awaitingClear,
+  });
 }
 
 export function confirmManualEmpty(match: MatchState, owner: string, players: string[]): boolean {

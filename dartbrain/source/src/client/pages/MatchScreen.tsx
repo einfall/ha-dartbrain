@@ -9,10 +9,12 @@ import type { DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '
 import { textOf, toneOf } from '../../shared/types';
 import { turnKeyOf, type Standings } from '../../shared/matchFormat';
 import { liveX01Stats, visitPoints } from '../../shared/x01Stats';
-import type { DartSlotTarget } from '../../shared/visitEdits';
+import { dartSlotVersion, type DartSlotTarget } from '../../shared/visitEdits';
 import type { VideoFeedId } from '../../shared/media';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
+import { DartScorePicker } from '../components/DartScorePicker';
+import { CameraIcon } from '../components/AppIcons';
 import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitHistoryDialog';
 import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
 import { VirtualBoard } from '../components/VirtualBoard';
@@ -37,7 +39,17 @@ import {
   SUMMARY_MATCH_LAYOUTS,
 } from '../layout/frontendLayout';
 
+export interface ManualInputControl {
+  active: boolean;
+  cameraAvailable: boolean;
+  requestedTurn: string | null;
+  open: () => void;
+  close: () => void;
+  resume: () => void;
+}
+
 interface MatchScreenProps {
+  manualInput?: ManualInputControl;
   cameraPicker?:ReactNode;
   cameraSelection?:string|null;
   cameraSourceKey?:string;
@@ -76,6 +88,7 @@ interface MatchScreenProps {
 const HISTORY_ROWS = 12;
 
 export function MatchScreen({
+  manualInput,
   cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,
   match,
   view,
@@ -170,6 +183,24 @@ export function MatchScreen({
   const visitPlayer = reviewed ? match.players.find(player => player.id === reviewed.visit.playerId) : currentPlayer;
   const visibleDarts = reviewed ? reviewed.visit.recordedDarts ?? reviewed.visit.darts : currentDarts;
   const turn = turnKeyOf(match);
+  const firstSkipped = x01 && onSetDartSlot ? currentDarts.findIndex(dart => dart.unfilled) : -1;
+  const canEnterManually = canAddDart || (isMyTurn && firstSkipped >= 0);
+  const manualEntryOpen = manualInput?.active && manualInput.requestedTurn === turn && canEnterManually;
+  const manualSlot = firstSkipped >= 0 ? firstSkipped : currentDarts.length;
+  useEffect(() => {
+    if (manualEntryOpen) setHistoryKey(null);
+  }, [manualEntryOpen]);
+  const enterManualDart = (dart: DartThrow) => {
+    if (!manualEntryOpen) return;
+    if (x01 && onSetDartSlot) {
+      onSetDartSlot({ kind: 'current', turn, slot: manualSlot, expected: dartSlotVersion(currentDarts[manualSlot]) }, dart);
+    } else {
+      onAddDart(dart);
+    }
+    manualInput.close();
+  };
+  const resumeCameraLabel = !manualInput?.cameraAvailable ? 'Verbinde zuerst eine aktive Kamera'
+    : currentDarts.length ? 'Schließe zuerst die aktuelle Aufnahme ab' : 'Kamera-Wertung fortsetzen';
   const editSlot = onSetDartSlot && x01 && (reviewed ? ownPlayerIds.includes(reviewed.visit.playerId) : isMyTurn)
     ? (slot: number, expected: string, dart: DartThrow | null) => onSetDartSlot(reviewed
       ? { kind: 'history', leg: reviewed.leg, visit: reviewed.index, matchId: match.id, slot, expected }
@@ -323,7 +354,7 @@ export function MatchScreen({
             </Modal>
             <div className="match-board__footer">
               {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
-                dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} />}
+                dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active} />}
               {receiveMetrics && <Stack align="flex-end" gap={2}><Text size="xs" c="dimmed" data-testid="board-preview-mode">{nativePreview||liveBoard?'Livevideo':boardCameraControl?.stream?'Lokale Vorschau':'Einzelbild-Vorschau'}</Text><BoardCameraMetrics metrics={receiveMetrics} /></Stack>}
             </div>
           </div>
@@ -352,8 +383,19 @@ export function MatchScreen({
               {textOf(view.notice)}
             </Text>
           ) : undefined}
-          actions={x01 && !reviewed && isMyTurn && currentDarts.length > 0 ? (
-            <ActionIcon size={28} variant="default" aria-label="Letzten Dart zurücknehmen" title="Letzten Dart zurücknehmen" onClick={onUndoDart}>↶</ActionIcon>
+          actions={isMyTurn && !reviewed ? (
+            <Group gap={5} wrap="nowrap">
+              {manualInput && <Button size="compact-xs" variant={manualInput.active ? 'filled' : 'default'}
+                disabled={!canEnterManually} onClick={manualInput.open}>
+                {manualInput.active ? 'Punkte eingeben' : 'Manuell werten'}
+              </Button>}
+              {manualInput?.active && <ActionIcon size={28} variant="default" aria-label="Kamera-Wertung fortsetzen"
+                title={resumeCameraLabel} disabled={!manualInput.cameraAvailable || currentDarts.length > 0} onClick={manualInput.resume}>
+                <CameraIcon size={16} />
+              </ActionIcon>}
+              {x01 && currentDarts.length > 0 && <ActionIcon size={28} variant="default" aria-label="Letzten Dart zurücknehmen"
+                title="Letzten Dart zurücknehmen" onClick={onUndoDart}>↶</ActionIcon>}
+            </Group>
           ) : undefined}
         >
           <VisitInput
@@ -431,6 +473,10 @@ export function MatchScreen({
         items={items}
         compactPortraitBoard={match.players.length >= 3}
       />
+      {manualEntryOpen && <Modal opened centered title={`Punkte eingeben · Dart ${manualSlot + 1}`}
+        onClose={manualInput.close} closeButtonProps={{ 'aria-label': 'Schließen' }}>
+        <DartScorePicker onAccept={enterManualDart} />
+      </Modal>}
       {x01 && visitHistoryOpen && onCloseVisitHistory && (
         <VisitHistoryDialog match={match} entries={entries} onClose={onCloseVisitHistory} onSelect={entry => {
           setHistoryKey(entry.key);
