@@ -173,7 +173,13 @@ export function TopBar({
     <>
       <AppShell.Header bg="var(--dartbrain-header-bg)" withBorder>
         <div className={`top-bar${matchHeader ? ' top-bar--match' : ''}`}>
-          <div className="top-bar__brand" aria-label="DartBrain"><Mark size="2.25rem" /><span className="top-bar__brand-name">DartBrain</span></div>
+          <div className="top-bar__brand">
+            <Mark size="2.25rem" />
+            <Stack gap={0} miw={0}>
+              <span className="top-bar__brand-name">DartBrain</span>
+              {home && <Text component="span" size="xs" lh={1} fw={500} c="dimmed">Version {__APP_VERSION__}</Text>}
+            </Stack>
+          </div>
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
             {matchHeader?.spectator && <Badge className="top-bar__spectator" color="yellow" aria-label="Zuschauermodus">Beobachten</Badge>}
             {matchHeader ? <VisuallyHidden>{connection}</VisuallyHidden> : connection}

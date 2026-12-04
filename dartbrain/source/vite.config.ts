@@ -1,4 +1,4 @@
-import { cpSync, createReadStream, existsSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -9,6 +9,7 @@ import { build as bundle } from 'esbuild';
 import { checkDartBrainDataDir, devClientRoots } from './src/server/dartbrainPaths.ts';
 
 const projectDir = fileURLToPath(new URL('.', import.meta.url));
+const appVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 checkDartBrainDataDir(projectDir);
 const allowedClientFiles = devClientRoots(projectDir);
 if (process.env.NODE_ENV === 'test') {
@@ -83,6 +84,7 @@ function classicModelWorker(): Plugin {
 
 export default defineConfig({
   plugins: [react(), classicModelWorker(), litertWasm()],
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   resolve: {
     alias: {
       '@shared': new URL('./src/shared', import.meta.url).pathname,

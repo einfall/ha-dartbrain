@@ -1,5 +1,8 @@
 import { expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { test } from './dartbrain-fixtures';
+
+const appVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 test('uses desktop width for the menu and settings while retaining the compact tablet and phone layout', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -9,6 +12,8 @@ test('uses desktop width for the menu and settings while retaining the compact t
   const profiles = menu.getByRole('button', { name: 'Spielerprofile', exact: true });
   const stats = menu.getByRole('button', { name: 'Statistiken', exact: true });
   const status = page.getByRole('region', { name: 'Systemstatus' });
+  const version = page.getByRole('banner').getByText(`Version ${appVersion}`, { exact: true });
+  await expect(version).toBeInViewport();
   await expect(play).toBeEnabled();
   const playBox = (await play.boundingBox())!;
   const profilesBox = (await profiles.boundingBox())!;
@@ -39,6 +44,7 @@ test('uses desktop width for the menu and settings while retaining the compact t
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     expect(await tabs.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await dialog.getByRole('button', { name: 'Einstellungen schließen' }).click();
+    await expect(version).toBeInViewport();
     const tabletPlay = (await play.boundingBox())!;
     const tabletProfiles = (await profiles.boundingBox())!;
     const tabletStats = (await stats.boundingBox())!;
