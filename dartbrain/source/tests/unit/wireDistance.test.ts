@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOARD_CENTER, BOARD_MAX, MM_TO_NORMALIZED } from '../../src/shared/boardGeometry';
-import { distanceToWireMm } from '../../src/shared/wireDistance';
+import { distanceToWireMm, WIRE_REVIEW_MM } from '../../src/shared/wireDistance';
 
 function at(radius: number, degrees = 0) {
   const angle = degrees * Math.PI / 180;
@@ -9,6 +9,13 @@ function at(radius: number, degrees = 0) {
 }
 
 describe('distance to the closest scoring wire', () => {
+  it('flags the D15 corrected to S15 for review and leaves a point well inside the field alone', () => {
+    const nearDouble = distanceToWireMm(786118, 281373);
+    expect(nearDouble).toBeCloseTo(2.4, 1);
+    expect(nearDouble).toBeLessThanOrEqual(WIRE_REVIEW_MM);
+    expect(distanceToWireMm(496427, 797959)).toBeGreaterThan(WIRE_REVIEW_MM);
+  });
+
   it('measures both sides of each bull, triple and double wire and ignores the decorative perimeter', () => {
     for (const radius of [6.5, 16, 97, 107, 160, 170]) {
       expect(at(radius - 0.4)).toBeCloseTo(0.4);

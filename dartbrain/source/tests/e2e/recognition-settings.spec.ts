@@ -96,18 +96,24 @@ test('tablet changes recognition settings on the paired camera and reads the sav
     await expect(controls.getByLabel(thresholdName, { exact: true })).toHaveValue('85 %', { timeout: 15000 });
     await expect(controls.getByLabel('Bestätigungsbilder', { exact: true })).toHaveValue('3');
     await closeCameraMenu(page);
-    const status = (online: boolean, uncertain = false) => page.evaluate(({ online, uncertain }) => {
+    const status = (online: boolean, uncertain = false, integrated = false) => page.evaluate(({ online, uncertain, integrated }) => {
       const device = JSON.parse(localStorage.getItem('dartbrain_devices') ?? '[]')[0];
       (window as unknown as { recognitionSocket: WebSocket }).recognitionSocket.dispatchEvent(new MessageEvent('message', {
-        data: JSON.stringify({ type: 'devices_state', devices: [{ deviceId: device.deviceId, name: 'iPhone Recognition', label: 'iPhone Recognition',
-          online, cameraActive: online, media: 'video', recognitionUncertain: uncertain }] }),
+        data: JSON.stringify({ type: 'devices_state', devices: [{ deviceId: integrated ? 'temporary-ipad-camera' : device.deviceId,
+          name: integrated ? 'iPad' : 'iPhone Recognition', label: integrated ? 'iPad' : 'iPhone Recognition',
+          online, cameraActive: online, media: 'video', recognitionUncertain: uncertain,
+          ...(uncertain && { recognition: { reason: 'low-confidence', confidence: .63, threshold: .70 } }) }] }),
       }));
-    }, { online, uncertain });
+    }, { online, uncertain, integrated });
     await status(true, true);
-    const uncertain = page.getByRole('alert').filter({ hasText: 'Wurf unsicher – bitte prüfen.' });
+    const uncertain = page.locator('.match-board__footer').getByRole('alert').filter({ hasText: 'Wurf unsicher – bitte prüfen.' });
     await expect(uncertain).toBeVisible();
+    await expect(uncertain).toContainText(/Spitze: 63\s*% · Mindestwert: 70\s*%/);
+    await expect(page.getByText('Wurf unsicher – bitte prüfen.', { exact: true })).toHaveCount(1);
     await status(true, true);
     await expect(uncertain).toHaveCount(1);
+    await status(true, true, true);
+    await expect(uncertain).toContainText('iPad');
     await status(true, false);
     await expect(uncertain).toHaveCount(0);
     await status(false);

@@ -5,7 +5,7 @@ import type { DartHitEvent } from './dartEvents';
 import type { GameEvent } from './gameEvents';
 import type { DartThrow, MatchSettings, Lobby, MatchState, ModePanel, ModeView } from './types';
 import type { ModeDescriptor } from './settings';
-import type { BoardTip } from './vision/types';
+import type { BoardTip, RecognitionUncertainty } from './vision/types';
 import type { MediaPeer, MediaRole, MediaTier, SignalDescription } from './media';
 import type { ClientConfig } from './config';
 import type { Standings } from './matchFormat';
@@ -257,7 +257,7 @@ export interface ScorerCameraMessage {
 }
 
 /** Camera-only status: an uncertain tip is never a scored dart or a game mutation. */
-export interface ScorerWarningMessage { type: 'scorer_warning'; uncertain: boolean }
+export interface ScorerWarningMessage { type: 'scorer_warning'; uncertain: boolean; recognition?: RecognitionUncertainty }
 
 /**
  * Scoring device: one inference's dart tips, already projected into board space by the device.
@@ -542,6 +542,7 @@ export interface DevicesStateMessage {
     cameraError?: string;
     /** A repeated, unresolved tip that did not satisfy recognition checks. */
     recognitionUncertain?: boolean;
+    recognition?: RecognitionUncertainty;
   }[];
 }
 

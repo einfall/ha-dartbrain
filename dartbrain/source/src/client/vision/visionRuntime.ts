@@ -30,7 +30,8 @@ import { createBoardMask } from './boardMask';
 import { validateReferenceBoards } from '../lib/onboarding';
 import { readReferencePhoto, referenceCounts } from '../lib/referenceBoards';
 import { PeriodicBoardChecks } from './periodicChecks';
-import { TipStability, type RecognitionUncertainty } from './tipStability';
+import type { RecognitionUncertainty } from '../../shared/vision/types';
+import { TipStability } from './tipStability';
 import { DEFAULT_CONFIRMATION_FRAMES, normalizeConfirmationFrames } from '../../shared/vision/recognitionSettings';
 import { publishedBoardGeometry, type BoardGeometry } from '../../shared/vision/feedGeometry';
 
@@ -166,7 +167,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
   let boardSettled = false;
   let lastUncertainty = '';
   function reportUncertainty(info: RecognitionUncertainty | null) {
-    const key = info ? `${info.reason}:${Math.round(info.confidence * 100)}:${info.threshold}` : '';
+    const key = info ? `${info.reason}:${Math.round(info.confidence * 1000)}:${info.threshold}` : '';
     if (key === lastUncertainty) return;
     lastUncertainty = key;
     onUncertain(info);

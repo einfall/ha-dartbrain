@@ -1,3 +1,10 @@
+## 1.15.1
+
+- Die Startseite zeigt die Version des geladenen App-Builds.
+- Der optionale Kamera-Checkout ist oben unter Einstellungen → Spiel erreichbar.
+- Unter der Scheibe stehen Konfidenz und Prüfhinweise für Kameratreffer.
+- Die Erkennung verwirft Punkte außerhalb der Scheibe und vergleicht bei mehreren Bestätigungsbildern auch das Trefferfeld. Der Prüfhinweis greift bis 3 mm am Draht.
+
 ## 1.15.0
 
 - Kamera-Darts lassen sich direkt am Wurf mit Trefferbild und erkanntem Wert prüfen. Bestätigen, korrigieren oder eine Doppelzählung löschen.

@@ -1,3 +1,4 @@
+import { formatRecognitionConfidence } from '../components/CameraRecognitionNotifications';
 import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
 import {usePrivatePreviewBytes} from '../hooks/usePrivatePreviewBytes';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
@@ -51,6 +52,7 @@ export interface ManualInputControl {
 interface MatchScreenProps {
   manualInput?: ManualInputControl;
   cameraPicker?:ReactNode;
+  cameraRecognition?: ReactNode;
   cameraSelection?:string|null;
   cameraSourceKey?:string;
   remotePreview?: RemoteBoardPreview;
@@ -89,7 +91,7 @@ const HISTORY_ROWS = 12;
 
 export function MatchScreen({
   manualInput,
-  cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,
+  cameraRecognition,cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,
   match,
   view,
   standings,
@@ -182,6 +184,8 @@ export function MatchScreen({
   } : undefined;
   const visitPlayer = reviewed ? match.players.find(player => player.id === reviewed.visit.playerId) : currentPlayer;
   const visibleDarts = reviewed ? reviewed.visit.recordedDarts ?? reviewed.visit.darts : currentDarts;
+  const latestDart = visibleDarts.at(-1);
+  const confidence = latestDart?.corrected ? undefined : latestDart?.detection?.winningConfidence;
   const turn = turnKeyOf(match);
   const firstSkipped = x01 && onSetDartSlot ? currentDarts.findIndex(dart => dart.unfilled) : -1;
   const canEnterManually = canAddDart || (isMyTurn && firstSkipped >= 0);
@@ -355,7 +359,13 @@ export function MatchScreen({
             <div className="match-board__footer">
               {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
                 dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active} />}
-              {receiveMetrics && <Stack align="flex-end" gap={2}><Text size="xs" c="dimmed" data-testid="board-preview-mode">{nativePreview||liveBoard?'Livevideo':boardCameraControl?.stream?'Lokale Vorschau':'Einzelbild-Vorschau'}</Text><BoardCameraMetrics metrics={receiveMetrics} /></Stack>}
+              <Stack className="match-board__readouts" align="flex-end" gap={4}>
+                {!reviewed && cameraRecognition}
+                {!isSpectator && confidence !== undefined && <Text size="xs" c="dimmed">
+                  Letzter Kameratreffer · {formatRecognitionConfidence(confidence)}
+                </Text>}
+                {receiveMetrics && <Stack align="flex-end" gap={2}><Text size="xs" c="dimmed" data-testid="board-preview-mode">{nativePreview||liveBoard?'Livevideo':boardCameraControl?.stream?'Lokale Vorschau':'Einzelbild-Vorschau'}</Text><BoardCameraMetrics metrics={receiveMetrics} /></Stack>}
+              </Stack>
             </div>
           </div>
         </GridBox>

@@ -1,5 +1,5 @@
 import { AppNotification } from './components/AppNotifications';
-import { CameraRecognitionNotifications } from './components/CameraRecognitionNotifications';
+import { BoardRecognitionNotices, CameraRecognitionNotifications } from './components/CameraRecognitionNotifications';
 import { LobbyWrapper,MatchWrapper,SpectateWrapper } from './components/AppRoutes';
 import { CheckoutRoundDialog } from './components/CheckoutRoundDialog';
 import { CameraCheckoutDialog } from './components/CameraCheckoutDialog';
@@ -627,6 +627,8 @@ export function App() {
             cameraSourceKey={selectedCameraId ? cameraControl.values[selectedCameraId]?.state?.cameraDeviceId : undefined}
             remotePreview={remotePreview}
             boardCameraControl={matchCamera}
+            cameraRecognition={cameraInBoard && connected && devices.claimsReady && !manualScoring
+              ? <BoardRecognitionNotices warnings={devices.recognitionWarnings} /> : undefined}
             effectHost={mountBoardEffectHost}
             connected={connected}
             match={match}

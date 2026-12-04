@@ -114,6 +114,10 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
         {tabs.map(([value, label]) => <Tabs.Tab key={value} value={value}>{label}</Tabs.Tab>)}
       </Tabs.List>
       <Tabs.Panel value="play"><section className="dartbrain-settings__section">
+        <Switch label="Kamera-Checkout zuerst prüfen"
+          description="Bei lokalen X01-Partien Kamera-Finishes vor dem Siegereffekt bestätigen. Ist die Option aus, folgt direkt die Rundenübersicht nach dem Effekt."
+          checked={confirmCameraCheckout}
+          onChange={event => savePlayPreference('confirmCameraCheckout', event.currentTarget.checked)} />
         <Switch label="Nach drei Darts automatisch weiter"
           checked={autoAdvance} onChange={event => savePlayPreference('advance', event.currentTarget.checked)} />
         <NumberInput label="Wartezeit (Sekunden)" description="Zeit zum Prüfen und Korrigieren."
@@ -122,10 +126,6 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
             setDelay(value);
             if (typeof value === 'number') saveAdvanceSeconds(value);
           }} onBlur={() => setDelay(advanceSeconds())} />
-        <Switch label="Kamera-Checkout zuerst prüfen"
-          description="Bei lokalen X01-Partien vor dem Siegereffekt nachfragen."
-          checked={confirmCameraCheckout}
-          onChange={event => savePlayPreference('confirmCameraCheckout', event.currentTarget.checked)} />
       </section></Tabs.Panel>
       <Tabs.Panel value="camera"><section className="dartbrain-settings__section">
         <Switch label="Letzte Kamera beim Spielstart verbinden" description={loadSettings().camera || 'Wähle die Kamera einmal am Board aus.'}

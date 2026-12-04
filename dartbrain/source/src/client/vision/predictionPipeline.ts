@@ -1,10 +1,10 @@
-// The camera device's geometry step: threshold filter, dedup, undistort, homography, project,
-// clamp into board space.
+// The camera device's geometry step: threshold filter, dedup, undistort, homography, and
+// projection into the physical board.
 //
 // This is where the camera's work ends. It produces board coordinates and stops: which of these
 // tips are new, and what they are worth, is the server's to decide.
 
-import { BOARD_MAX } from '../../shared/scoring';
+import { BOARD_CENTER, BOARD_MAX, NORMALIZED_RADII } from '../../shared/boardGeometry';
 import { computeSpiderHomography, hasBoardLandmarkCoverage, invertMatrix3x3, REFERENCE_POINTS, transformPoint } from '../../shared/vision/homography';
 import { sliderValueToLensK1, undistortNormalizedPoint } from '../../shared/vision/lensDistortion';
 import { KEYPOINT_DEDUP_RADIUS } from '../../shared/vision/constants';
@@ -170,14 +170,14 @@ export function projectTipKeypoints(data: Keypoint[], threshold: number, lensCal
     const corrected = Math.abs(lensK1) >= 1e-12 ? undistortNormalizedPoint(image, lensK1) : image;
     const projected = transformPoint(corrected, homography);
     if (!projected) continue;
+    const [x, y] = projected;
+    // Keep the black surround as a playable miss. A point beyond the physical board
+    // cannot become a miss by being snapped to the edge of the coordinate square.
+    if (Math.hypot(x - BOARD_CENTER, y - BOARD_CENTER) > NORMALIZED_RADII.boardOuter * BOARD_MAX) continue;
     imageTips.push(image);
-    tips.push({ x: clampToBoard(projected[0]), y: clampToBoard(projected[1]), confidence: point[2] });
+    tips.push({ x: Math.round(x), y: Math.round(y), confidence: point[2] });
   }
   return { tips, imageTips };
-}
-
-function clampToBoard(value: number): number {
-  return Math.round(Math.max(0, Math.min(BOARD_MAX, value)));
 }
 
 function undistortBoardKeypoints(boardKps: Keypoint[], lensK1: number): Keypoint[] {

@@ -65,6 +65,7 @@ export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, 
 interface MatchWrapperProps {
   manualInput?: ManualInputControl;
   cameraPicker?:ReactNode;
+  cameraRecognition?: ReactNode;
   cameraSelection?:string|null;
   cameraSourceKey?:string;
   remotePreview?: RemoteBoardPreview;
@@ -101,7 +102,7 @@ interface MatchWrapperProps {
   error: string | null;
 }
 
-export function MatchWrapper({ manualInput, cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory }: MatchWrapperProps) {
+export function MatchWrapper({ manualInput, cameraRecognition, cameraPicker,cameraSelection,cameraSourceKey,remotePreview,privatePreview,connected, match, view, standings, panel, ownPlayerIds, isSpectator, evidence, evidenceTips, evidenceHistory, liveFeed, straightenVideo, videoOffers, onAcceptVideo, onDeclineVideo, addDart, correctDart, setDartSlot, confirmBoardEmpty, deleteDart, undoDart, submitVisit, submitPending, onVoteRematch, navigate, error, boardCameraControl, effectHost, visitHistoryOpen, onCloseVisitHistory }: MatchWrapperProps) {
   useNavigationGuard(match, error, navigate, 8000, !connected && !!loadReconnectInfo());
 
   if (!match || !view || !standings) return <LoadingRoute label="Loading match…" />;
@@ -114,6 +115,7 @@ export function MatchWrapper({ manualInput, cameraPicker,cameraSelection,cameraS
           key={match.id}
           manualInput={manualInput}
           cameraPicker={cameraPicker}
+          cameraRecognition={cameraRecognition}
           cameraSelection={cameraSelection}
           cameraSourceKey={cameraSourceKey}
           remotePreview={remotePreview}

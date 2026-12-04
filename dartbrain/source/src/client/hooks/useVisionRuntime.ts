@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createVisionRuntime, MODELS } from '../vision/visionRuntime';
 import type { CameraInfo, FrameInfo, VisionComputeOptions, VisionRuntime, VisionStatus } from '../vision/visionRuntime';
 import type { MotionReport } from '../vision/motion';
-import type { BoardTip } from '../../shared/vision/types';
+import type { BoardTip, RecognitionUncertainty } from '../../shared/vision/types';
 import type { Region } from '../../shared/media';
 import { enumerateCameras } from '../vision/camera';
 import { normalizeDigitalZoom } from '../vision/frame';
@@ -62,7 +62,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const [zoom, setZoom] = useState(1);
   const [digitalZoom, setDigitalZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [recognitionWarning, setRecognitionWarning] = useState<string | null>(null);
+  const [recognitionWarning, setRecognitionWarning] = useState<RecognitionUncertainty | null>(null);
   const [motion, setMotion] = useState<MotionReport>(
     { armed: false, canArm: false, canTrigger: false, dot: 'idle', fps: null, mode: 'cpu' },
   );
@@ -98,11 +98,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       // homography, and reporting one of those as an empty tip list would read as a takeout and
       // submit the visit while the darts are still in the board.
       onTips: (tips, frameId, scanId) => onTipsRef.current(tips, lastMs.current, frameId, scanId),
-      onUncertain: info => setRecognitionWarning(info
-        ? info.reason === 'ambiguous'
-          ? 'Wurf unsicher – bitte prüfen. Erkannte Spitze lässt sich nicht eindeutig von vorhandenen Darts unterscheiden.'
-          : `Wurf unsicher – bitte prüfen. Eine wiederholt erkannte Spitze erreicht die eingestellte Mindestkonfidenz (${Math.round(info.threshold * 100)} %) nicht.`
-        : null),
+      onUncertain: setRecognitionWarning,
       onStatus: (next) => {
         setStatus(next);
         if (next.stage === 'model') cameraDiagnostic('vision.model-status', { text: next.text });

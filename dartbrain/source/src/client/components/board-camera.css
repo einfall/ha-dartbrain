@@ -38,8 +38,12 @@
   justify-content: space-between;
   gap: .5rem;
   min-width: 0;
+  flex-wrap: wrap;
 }
-.match-board__footer .match-board__camera { min-width: 0; flex: 1 1 auto; }
+.match-board__footer .match-board__camera { min-width: 0; flex: 1 1 11rem; }
+.match-board__readouts { margin-inline-start: auto; min-width: 0; max-width: min(100%, 22rem); text-align: right; }
+.match-board__readouts:empty { display: none; }
+.match-board__recognition-warning { padding-inline-end: .5rem; border-inline-end: 2px solid currentColor; color: var(--dartbrain-tone-warning-fg); }
 .board-camera-metrics {
   display: flex;
   justify-content: flex-end;

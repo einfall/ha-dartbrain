@@ -1,3 +1,4 @@
+import type { RecognitionUncertainty } from '../../../shared/vision/types';
 import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
 import {useRemoteCameraRuntime} from '../../hooks/useRemoteCameraRuntime';
 import type { TrainingFrames } from '../../vision/trainingFrames';
@@ -58,7 +59,7 @@ interface ScorerPageProps {
   onTips: (tips: BoardTip[], ms: number, frameId?: string, scanId?: string) => void;
   trainingFrames?: TrainingFrames;
   onCameraActive: (active: boolean, error?: string) => void;
-  onRecognitionWarning?: (message: string | null) => void;
+  onRecognitionWarning?: (warning: RecognitionUncertainty | null) => void;
   /**
    * Told when this phone changes how much of its view it will share. The answer itself lives in the
    * settings blob like every other; this exists because the mesh above acts on it, and narrowing it

@@ -111,7 +111,7 @@ Bei einem Bust beträgt die gewertete Aufnahmesumme null.
 
 Bei einem Kameratreffer dicht am Draht erscheint **Treffer prüfen**. Tippe auf den Wurf, um
 die erkannte Position vergrößert anzusehen. Die Markierung richtet sich nach dem Abstand zur
-Feldgrenze auf der kalibrierten Scheibe (bis zu 2 mm). Du kannst die Aufnahme wie gewohnt weiterspielen.
+Feldgrenze auf der kalibrierten Scheibe (bis zu 3 mm). Du kannst die Aufnahme wie gewohnt weiterspielen.
 
 ### Checkout-Hilfe für 301 und 501
 

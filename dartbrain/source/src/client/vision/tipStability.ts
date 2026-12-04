@@ -1,9 +1,9 @@
 import { THROW_WINDOW_DART_RADIUS } from '../../shared/vision/constants';
-import type { BoardTip } from '../../shared/vision/types';
+import { scoreFromBoardCoords } from '../../shared/scoring';
+import type { BoardTip, RecognitionUncertainty } from '../../shared/vision/types';
 
-export interface RecognitionUncertainty { confidence: number; threshold: number; reason: 'low-confidence' | 'ambiguous' }
 interface TrackedTip { anchor: BoardTip; observed: BoardTip }
-interface Candidate { tip: BoardTip; strong: number; observations: number }
+interface Candidate { tip: BoardTip; strong: number; observations: number; fieldConflict: boolean }
 export interface StableObservation {
   tips: BoardTip[];
   ready: boolean;
@@ -100,8 +100,16 @@ export class TipStability {
     this.candidates = newAll.map((tip, index) => {
       const previous = previousByCurrent.get(index);
       const acceptedQuality = newStrongMatches.has(index);
-      return { tip, strong: acceptedQuality && (frames === 1 || coexist) ? (previous?.strong ?? 0) + 1 : 0,
-        observations: (previous?.observations ?? 0) + 1 };
+      // Nearby points can belong to different beds. The position association follows the
+      // same dart candidate, while its score needs fresh observations of the same field.
+      const fieldChanged = previous !== undefined && scoreFromBoardCoords(previous.tip.x, previous.tip.y).label
+        !== scoreFromBoardCoords(tip.x, tip.y).label;
+      return {
+        tip,
+        strong: acceptedQuality && (frames === 1 || coexist) ? (fieldChanged ? 0 : previous?.strong ?? 0) + 1 : 0,
+        observations: (previous?.observations ?? 0) + 1,
+        fieldConflict: Boolean(previous?.fieldConflict || (fieldChanged && previous?.strong && acceptedQuality)),
+      };
     });
     let added = false;
     this.candidates = this.candidates.filter(candidate => {
@@ -121,9 +129,12 @@ export class TipStability {
       this.candidates = [];
     }
     const unresolved = this.candidates.filter(candidate => candidate.observations >= Math.max(2, frames)
-      && (candidate.tip.confidence < threshold || !coexist));
+      && (candidate.tip.confidence < threshold || !coexist || candidate.fieldConflict));
     const warning = unresolved.sort((a, b) => b.tip.confidence - a.tip.confidence)[0];
-    this.uncertainty = warning ? { confidence: warning.tip.confidence, threshold, reason: warning.tip.confidence < threshold ? 'low-confidence' : 'ambiguous' } : null;
+    this.uncertainty = warning ? {
+      confidence: warning.tip.confidence, threshold,
+      reason: warning.tip.confidence < threshold ? 'low-confidence' : warning.fieldConflict ? 'field-conflict' : 'ambiguous',
+    } : null;
     this.pending = !confirmedEmpty && (this.candidates.length > 0 || empty);
     const visible = associations(this.tracked.map(item => item.observed), strong);
     const visibleIndexes = [...visible.keys()].sort((a, b) => a - b);

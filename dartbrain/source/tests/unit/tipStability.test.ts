@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { TipStability } from '../../src/client/vision/tipStability';
+import { scoreFromBoardCoords } from '../../src/shared/scoring';
 const a = { x: 544154, y: 579630, confidence: 0.984 };
 const b = { x: 503116, y: 596289, confidence: 0.848 };
 const read = (memory: TipStability, strong = [a], all = strong, frames = 2, frame?: string) => memory.observe(strong, all, true, frames, 0.8, frame);
 
 describe('camera tip confirmation and association', () => {
+  it.each([
+    ['S20', 'S5', { x: 453500, y: 800000 }, { x: 451500, y: 800000 }],
+    ['T20', 'S20', { x: 500000, y: 735000 }, { x: 500000, y: 740000 }],
+  ] as const)('requires the same field across fresh frames for %s and %s', (firstLabel, secondLabel, p, q) => {
+    const first = { ...p, confidence: .98 };
+    const second = { ...q, confidence: .99 };
+    expect(scoreFromBoardCoords(first.x, first.y).label).toBe(firstLabel);
+    expect(scoreFromBoardCoords(second.x, second.y).label).toBe(secondLabel);
+    const memory = new TipStability();
+    expect(read(memory, [first], [first], 2, '1').ready).toBe(false);
+    const conflicting = read(memory, [second], [second], 2, '2');
+    expect(conflicting.tips).toEqual([]);
+    expect(conflicting.uncertainty?.reason).toBe('field-conflict');
+    expect(read(memory, [second], [second], 2, '2').ready).toBe(false);
+    const stable = read(memory, [second], [second], 2, '3');
+    expect(stable.tips).toEqual([second]);
+    expect(stable.uncertainty).toBeNull();
+  });
+
   it('rejects the transient second tip from the logged motion scan rather than accepting two darts immediately', () => {
     const memory = new TipStability();
     expect(read(memory, [a, b]).ready).toBe(false);

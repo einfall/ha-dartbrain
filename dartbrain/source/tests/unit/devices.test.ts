@@ -568,6 +568,12 @@ describe('private recognition warnings', () => {
     const count = owner.count('devices_state');
     scorer.send({ type: 'scorer_warning', uncertain: true });
     expect(owner.count('devices_state')).toBe(count);
+    const recognition = { reason: 'low-confidence', confidence: .63, threshold: .70 };
+    scorer.send({ type: 'scorer_warning', uncertain: true, recognition });
+    expect(row().recognition).toEqual(recognition);
+    expect(stranger.count('devices_state')).toBe(strangerCount);
+    scorer.send({ type: 'scorer_warning', uncertain: true, recognition: { ...recognition, confidence: 1.63 } });
+    expect(row().recognition).toBeUndefined();
     scorer.send({ type: 'scorer_warning', uncertain: false });
     expect(row().recognitionUncertain).toBeUndefined();
   });

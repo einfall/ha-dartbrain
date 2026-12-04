@@ -1,3 +1,4 @@
+import type { RecognitionUncertainty } from '../shared/vision/types';
 // Scoring device pairing, entirely in memory.
 //
 // Two states, deliberately separate:
@@ -54,6 +55,7 @@ interface DeviceRecord {
    */
   cameraError?: string;
   recognitionUncertain?: boolean;
+  recognition?: RecognitionUncertainty;
   /**
    * How much of its view this phone is willing to share. Its own answer, kept here beside the name
    * and the camera state because it describes the device rather than the pairing.
@@ -215,16 +217,23 @@ export function setCameraActive(deviceId: string, active: boolean, error?: strin
   device.cameraActive = active;
   // A camera that is on cannot also have failed to start, so success is what clears the reason.
   device.cameraError = active ? undefined : error;
-  if (!active) device.recognitionUncertain = undefined;
+  if (!active) {
+    device.recognitionUncertain = undefined;
+    device.recognition = undefined;
+  }
 }
 
 /** Kept only for a running camera; callers must authenticate its current socket. */
-export function setRecognitionUncertain(deviceId: string, uncertain: boolean): boolean {
+export function setRecognitionUncertain(deviceId: string, uncertain: boolean, recognition?: RecognitionUncertainty): 'state' | 'detail' | false {
   const device = devices.get(deviceId);
   if (!device?.connected || !device.cameraActive) return false;
-  if (Boolean(device.recognitionUncertain) === uncertain) return false;
+  const previous = device.recognition;
+  const stateChanged = Boolean(device.recognitionUncertain) !== uncertain;
+  if (!stateChanged && previous?.reason === recognition?.reason
+    && previous?.confidence === recognition?.confidence && previous?.threshold === recognition?.threshold) return false;
   device.recognitionUncertain = uncertain || undefined;
-  return true;
+  device.recognition = uncertain ? recognition : undefined;
+  return stateChanged ? 'state' : 'detail';
 }
 
 /** Whether this device last reported a running camera. False for a device the registry forgot. */
@@ -256,6 +265,7 @@ export function releaseDevice(deviceId: string): void {
   // last thing its camera complained about.
   device.cameraError = undefined;
   device.recognitionUncertain = undefined;
+  device.recognition = undefined;
   // Willingness travels with the connection: a phone that comes back says again what it will share,
   // and one that never does must not leave a stale promise behind for its owner to nominate.
   device.mediaTier = 'disabled';
@@ -380,6 +390,7 @@ export interface DeviceView {
   online: boolean;
   cameraError?: string;
   recognitionUncertain?: boolean;
+  recognition?: RecognitionUncertainty;
   /** What this device is willing to share, so its owner's picker can offer it — or say why not. */
   media: MediaTier;
 }
@@ -404,7 +415,7 @@ export function devicesForSession(sessionId: string): DeviceView[] {
       online,
       media: online ? device!.mediaTier : 'disabled',
       ...(online && device!.cameraError ? { cameraError: device!.cameraError } : {}),
-      ...(online && device!.cameraActive && device!.recognitionUncertain ? { recognitionUncertain: true } : {}),
+      ...(online && device!.cameraActive && device!.recognitionUncertain ? { recognitionUncertain: true, recognition: device!.recognition } : {}),
     });
   }
   return owned;

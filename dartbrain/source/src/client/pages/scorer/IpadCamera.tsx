@@ -1,3 +1,4 @@
+import type { RecognitionUncertainty } from '../../../shared/vision/types';
 import { CameraTransmissionReadout } from '../../components/CameraTransmissionReadout';
 import { RecognitionSettings } from '../../components/RecognitionSettings';
 import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
@@ -30,7 +31,7 @@ interface Props {
   trainingFrames: TrainingFrames;
   stillSource: RefObject<StillSource | null>;
   onCameraActive: (active: boolean, error?: string) => void;
-  onRecognitionWarning?: (message: string | null) => void;
+  onRecognitionWarning?: (warning: RecognitionUncertainty | null) => void;
   onStop?: () => void;
   awaitingBoardClear: boolean;
   settingsRequest: number;

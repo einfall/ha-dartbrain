@@ -6,7 +6,7 @@ const rings = [
   NORMALIZED_RADII.doubleInner, NORMALIZED_RADII.doubleOuter,
 ];
 const sectorAngle = 2 * Math.PI / SECTOR_ORDER.length;
-export const WIRE_REVIEW_MM = 2;
+export const WIRE_REVIEW_MM = 3;
 
 /** Distance from a board coordinate to the nearest boundary between two scoring beds. */
 export function distanceToWireMm(x: number, y: number): number {

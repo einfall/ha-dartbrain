@@ -96,7 +96,7 @@ test('shows the final-round overview with effects disabled and saves a natural m
   await expect(page.getByText(/Ben wins!/)).toBeVisible();
 });
 
-test('asks for confirmation before celebrating a camera checkout', async ({ page }) => {
+for (const confirm of [true, false]) test(`camera checkout confirmation can be ${confirm ? 'enabled' : 'disabled'}`, async ({ page }) => {
   // Use the real match server for scoring and submission. Only mark the pending winning
   // dart as camera-sourced, so this test isolates the checkout UI from vision inference.
   await page.routeWebSocket('**/ws', socket => {
@@ -112,7 +112,14 @@ test('asks for confirmation before celebrating a camera checkout', async ({ page
   await page.addInitScript(() => localStorage.setItem('dartbrain.play.advance', 'off'));
   await setupLocalMatch(page, ['Ben'], 501);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('switch', { name: 'Kamera-Checkout zuerst prüfen' }).check();
+  const option = page.getByRole('switch', { name: 'Kamera-Checkout zuerst prüfen' });
+  await expect(option).not.toBeChecked();
+  await option.check();
+  if (!confirm) await option.uncheck();
+  await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(option).toBeChecked({ checked: confirm });
   await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
   for (let visit = 0; visit < 2; visit++) {
     await clickT20(page); await clickT20(page); await clickT20(page); await submitVisit(page);
@@ -120,13 +127,16 @@ test('asks for confirmation before celebrating a camera checkout', async ({ page
   await clickT20(page); await clickT19(page); await clickD12(page);
   const review = page.getByRole('dialog', { name: 'Kamera-Checkout prüfen' });
   const round = page.getByRole('dialog', { name: '🏆 Ben ist der Gewinner!', exact: true });
-  await expect(review.getByText('Dart 3 · D12')).toBeVisible();
-  await expect(round).toBeHidden();
-  await review.getByRole('button', { name: 'Würfe korrigieren' }).click();
-  await expect(review).toBeHidden();
-  await page.getByRole('button', { name: 'Checkout prüfen', exact: true }).click();
-  await review.getByRole('button', { name: 'Checkout bestätigen' }).click();
+  if (confirm) {
+    await expect(review.getByText('Dart 3 · D12')).toBeVisible();
+    await expect(round).toBeHidden();
+    await review.getByRole('button', { name: 'Würfe korrigieren' }).click();
+    await expect(review).toBeHidden();
+    await page.getByRole('button', { name: 'Checkout prüfen', exact: true }).click();
+    await review.getByRole('button', { name: 'Checkout bestätigen' }).click();
+  }
   await expect(round).toBeVisible();
+  await expect(review).toBeHidden();
   await round.getByRole('button', { name: 'Spiel abschließen', exact: true }).click();
   await expect(page.getByText(/Ben wins!/)).toBeVisible();
 });

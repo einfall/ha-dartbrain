@@ -229,12 +229,23 @@ describe('processPredictions', () => {
     }
   });
 
-  it('clamps a tip projected outside the board square', () => {
+  it('rejects a tip projected outside the board square without declaring an empty board', () => {
     const wayOff = tipAt([BOARD_CENTER, BOARD_CENTER]);
     wayOff[0] = -4; // far off frame, projects well outside the board
     const result = run([wayOff]);
-    expect(result!.tips[0].x).toBeGreaterThanOrEqual(0);
-    expect(result!.tips[0].y).toBeGreaterThanOrEqual(0);
+    expect(result!.tips).toEqual([]);
+    expect(result!.imageTips).toEqual([]);
+    expect(result!.emptyBoardVerified).toBe(false);
+  });
+
+  it('keeps a miss in the black surround and rejects a point outside the board within the coordinate square', () => {
+    const outerMiss = tipAt(polar(420_000, 0));
+    const outside = tipAt([0, 963_653]);
+    const result = run([outside, outerMiss])!;
+    expect(result.imageTips).toEqual([[outerMiss[0], outerMiss[1]]]);
+    expect(result.tips).toHaveLength(1);
+    expect(scoreFromBoardCoords(result.tips[0].x, result.tips[0].y).label).toBe('miss');
+    expect(result.emptyBoardVerified).toBe(false);
   });
 
   it('drops tips below the tip threshold and keypoints below the board threshold', () => {

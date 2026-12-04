@@ -1,3 +1,4 @@
+import type { RecognitionUncertainty } from '../../shared/vision/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ServerMessage } from '../../shared/protocol';
 import type { MediaTier } from '../../shared/media';
@@ -25,7 +26,6 @@ export interface DeviceView extends PairedDevice {
   cameraActive: boolean;
   /** The device's own reason its camera is not on. Only it knows why one refused to open. */
   cameraError?: string;
-  recognitionUncertain?: boolean;
   /**
    * How much of its view this device is willing to share, as the phone itself decided. Only a device
    * offering live video may be nominated as the board camera — and this is the phone's answer, which
@@ -148,7 +148,7 @@ export function useScoringDevices(send: (msg: object) => void, connected: boolea
           next[d.deviceId] = {
             label: d.name ? d.label : '',
             online: d.online, cameraActive: d.cameraActive, cameraError: d.cameraError, media: d.media,
-            recognitionUncertain: d.recognitionUncertain,
+            recognitionUncertain: d.recognitionUncertain, recognition: d.recognition,
           };
         }
         setStatus(next);
@@ -306,7 +306,6 @@ export function useScoringDevices(send: (msg: object) => void, connected: boolea
       online,
       cameraActive: live?.cameraActive ?? false,
       cameraError: live?.cameraError,
-      recognitionUncertain: live?.recognitionUncertain,
       media: live?.media ?? 'disabled',
       cameraPending: device.deviceId in pending,
       // Only worth saying while it is actually away; a device that came back on its own is just back.
@@ -314,8 +313,15 @@ export function useScoringDevices(send: (msg: object) => void, connected: boolea
     };
   });
 
+  // The owner's live roster also includes temporary integrated cameras.
+  const recognitionWarnings = Object.entries(status).flatMap(([deviceId, device]) =>
+    device.online && device.cameraActive && device.recognitionUncertain
+      ? [{ deviceId, label: device.label || devices.find(item => item.deviceId === deviceId)?.label || 'Kamera',
+        recognition: device.recognition }] : []);
+
   return {
     devices,
+    recognitionWarnings,
     claimsReady,
     pairing,
     pairingCode,
@@ -338,5 +344,6 @@ interface DeviceStatus {
   cameraActive: boolean;
   cameraError?: string;
   recognitionUncertain?: boolean;
+  recognition?: RecognitionUncertainty;
   media: MediaTier;
 }

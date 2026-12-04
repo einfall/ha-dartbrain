@@ -1,3 +1,4 @@
+import type { RecognitionUncertainty } from '../shared/vision/types';
 import { PRIVATE_PREVIEW_LEASE_MS, validPrivatePreviewId, validPrivatePreviewSignal } from '../shared/privateCameraPreview';
 import { pendingCheckout, pendingBust } from './match';
 import { logMatchMutation, logSessionEvent, sessionLoggingEnabled } from './sessionLog';
@@ -645,12 +646,21 @@ export function handleScorerCamera(ws: WebSocket, msg: any): void {
 export function handleScorerWarning(ws: WebSocket, msg: any): void {
   const client = getClient(ws);
   if (!client?.deviceId || deviceSockets.get(client.deviceId) !== ws || typeof msg.uncertain !== 'boolean') return;
-  if (!setRecognitionUncertain(client.deviceId, msg.uncertain)) return;
+  const raw = msg.recognition as Partial<RecognitionUncertainty> | undefined;
+  const probability = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+  const recognition = msg.uncertain && raw
+    && (raw.reason === 'low-confidence' || raw.reason === 'ambiguous' || raw.reason === 'field-conflict')
+    && probability(raw.confidence) && probability(raw.threshold)
+    ? { reason: raw.reason, confidence: raw.confidence, threshold: raw.threshold } : undefined;
+  const change = setRecognitionUncertain(client.deviceId, msg.uncertain, recognition);
+  if (!change) return;
   const owner = ownerOf(client.deviceId);
   if (!owner) return;
   const target = resolveScoringTarget(owner);
-  if (target) logSessionEvent(target.match.id, 'vision.uncertain', 'camera', {
+  if (target && change === 'state') logSessionEvent(target.match.id, 'vision.uncertain', 'camera', {
     cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), reason: msg.uncertain ? 'review-required' : 'resolved',
+    ...(recognition && { confidence: recognition.confidence, tipThreshold: recognition.threshold, state: recognition.reason }),
   });
   publishDevicesState(owner);
 }

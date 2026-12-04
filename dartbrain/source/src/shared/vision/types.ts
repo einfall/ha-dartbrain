@@ -35,3 +35,5 @@ export interface BoardTip {
   y: number;
   confidence: number;
 }
+
+export interface RecognitionUncertainty { confidence: number; threshold: number; reason: 'low-confidence' | 'ambiguous' | 'field-conflict' }

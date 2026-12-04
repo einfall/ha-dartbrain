@@ -1,3 +1,5 @@
+import { Stack, Text } from '@mantine/core';
+import type { RecognitionUncertainty } from '../../shared/vision/types';
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceView } from '../hooks/useScoringDevices';
 import { AppNotification } from './AppNotifications';
@@ -31,10 +33,34 @@ function DeviceRecognitionNotice({ device, enabled, manual, onManual }: { device
     <AppNotification title={device.label} message={manual ? null : unavailable
       ? 'Kameraverbindung unterbrochen. Prüfe Gerät und Verbindung oder gib die Punkte manuell ein.'
       : failed ? device.cameraError : null} actionLabel={onManual ? 'Manuell werten' : undefined} onAction={onManual} />
-    <AppNotification title={device.label} color="yellow" message={enabled && !manual && device.online && device.cameraActive && device.recognitionUncertain
-      ? 'Wurf unsicher – bitte prüfen. Der zusätzliche Treffer wurde nicht automatisch gewertet. Vergleiche die Dart-Einträge mit der Scheibe und ergänze oder korrigiere sie bei Bedarf.' : null} />
     <AppNotification title={device.label} color="green" role="status" message={enabled && recovered
       ? manual ? 'Kamera wieder verbunden. Du kannst die Kamera-Wertung nach dieser Aufnahme fortsetzen.'
         : 'Kamera wieder verbunden – Wurferkennung aktiv.' : null} />
   </>;
+}
+
+const percent = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 1 });
+export const formatRecognitionConfidence = (confidence: number) => percent.format(confidence);
+
+export function recognitionWarningText(info: RecognitionUncertainty) {
+  return `Wurf unsicher – bitte prüfen. ${recognitionExplanation(info)}`;
+}
+
+function recognitionExplanation(info: RecognitionUncertainty) {
+  const values = `Spitze: ${formatRecognitionConfidence(info.confidence)} · Mindestwert: ${formatRecognitionConfidence(info.threshold)}`;
+  if (info.reason === 'field-conflict') return `${values}. Die Bilder zeigen unterschiedliche Felder.`;
+  return info.reason === 'ambiguous' ? `${values}. Zuordnung zu einem Dart unklar.` : `${values}. Unter dem Mindestwert.`;
+}
+
+export function BoardRecognitionNotices({ warnings }: {
+  warnings: { deviceId: string; label: string; recognition?: RecognitionUncertainty }[];
+}) {
+  if (!warnings.length) return null;
+  return <Stack gap={4}>
+    {warnings.map(device => <div key={device.deviceId} role="alert" className="match-board__recognition-warning">
+      <Text size="xs" fw={700}>Wurf unsicher – bitte prüfen.</Text>
+      <Text size="xs">{device.label} · {device.recognition ? recognitionExplanation(device.recognition)
+        : 'Bitte Dart-Einträge mit der Scheibe vergleichen.'}</Text>
+    </div>)}
+  </Stack>;
 }
