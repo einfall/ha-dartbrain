@@ -1,0 +1,64 @@
+name: Versionsanzeige in der README
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - README.md
+      - dartbrain/config.yaml
+      - .github/workflows/readme-version.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-version-main
+  cancel-in-progress: false
+
+jobs:
+  sync-version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: main
+      - name: Version aus der App-Konfiguration übernehmen
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          config = Path("dartbrain/config.yaml").read_text(encoding="utf-8")
+          match = re.search(
+              r"""^version:[ \t]*(["']?)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)\1[ \t]*(?:#.*)?$""",
+              config,
+              re.MULTILINE,
+          )
+          if not match:
+              raise SystemExit("Keine gültige App-Version in dartbrain/config.yaml.")
+
+          readme = Path("README.md")
+          content = readme.read_text(encoding="utf-8")
+          updated, replacements = re.subn(
+              r"^\*\*Aktuelle Version auf `main`: \[[^\]\n]+\]\(dartbrain/config\.yaml\)\.\*\*$",
+              lambda _: f"**Aktuelle Version auf `main`: [{match[2]}](dartbrain/config.yaml).**",
+              content,
+              flags=re.MULTILINE,
+          )
+          if replacements != 1:
+              raise SystemExit("Genau eine Versionszeile in README.md erwartet.")
+          if updated != content:
+              readme.write_text(updated, encoding="utf-8")
+          PY
+      - name: Aktualisierte Versionszeile speichern
+        run: |
+          if git diff --quiet -- README.md; then
+            exit 0
+          fi
+          git add -- README.md
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update DartBrain version in README'
+          git push origin HEAD:main
