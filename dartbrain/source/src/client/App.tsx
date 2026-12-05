@@ -33,6 +33,7 @@ import {
 import { HomePage } from './pages/HomePage';
 import { JoinHandler } from './pages/JoinHandler';
 import { TopBar } from './components/TopBar';
+import { GameGuideDialog } from './components/GameGuideDialog';
 import { PlayerProfiles, PlayerStatisticsPage } from './components/profiles/PlayerProfiles';
 import { CameraDeviceOptions, DeviceBox } from './components/CameraDeviceOptions';
 import { IpadCameraPanel, type BoardCameraControl, type BoardCameraState, type IpadCameraAction } from './components/IpadCameraPanel';
@@ -59,6 +60,7 @@ export function App() {
   const [deviceName, setDeviceName] = useState(loadDeviceName);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [cameraCheck, setCameraCheck] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [disconnectCamera, setDisconnectCamera] = useState<{ deviceId: string | null; label: string } | null>(null);
   const [visitHistoryMatchId, setVisitHistoryMatchId] = useState<string | null>(null);
   // Keep the playback layer when the board is remounted for the match result or a layout change.
@@ -500,6 +502,7 @@ export function App() {
       <TopBar
         home={pathname === '/'}
         onHome={goHome}
+        onOpenGuide={() => setGuideOpen(true)}
         matchHeader={visibleMatch && view ? {
           spectator: isSpectator,
           exitLabel: isSpectator ? 'Beobachtung beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
@@ -547,6 +550,7 @@ export function App() {
         <Route path="/" element={
           <HomePage
             onOpenCameras={openCameras}
+            onOpenGuide={() => setGuideOpen(true)}
             onResumeLocalMatch={saved => {
               if (pendingHomeNavigation.current) return;
               pendingHomeNavigation.current = { matchId: saved.matchId };
@@ -750,6 +754,7 @@ export function App() {
           onDecline={feed.decline}
         />
       )}
+      {guideOpen && <GameGuideDialog onClose={() => setGuideOpen(false)} />}
     </AppShell></Modal.Stack>
   );
 }

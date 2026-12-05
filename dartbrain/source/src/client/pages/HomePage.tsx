@@ -9,7 +9,6 @@ import type { RecentLocalMatch } from '../../shared/recentMatch';
 import { clearReconnectInfo, forgetSavedLocalMatch, loadReconnectInfo, savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
 import { useWatchableMatches } from '../hooks/useWatchableMatches';
 import { ObserveGameButton } from '../components/ObserveGameButton';
-import { GAME_GUIDE_URL } from '../lib/links';
 import './home.css';
 
 interface HomePageProps {
@@ -20,6 +19,7 @@ interface HomePageProps {
   onOpenStatistics: () => void;
   onConnectDevice: () => void;
   onOpenCameras: () => void;
+  onOpenGuide: () => void;
   onRematch: (matchId: string) => void;
   activeMatch?: { id: string; players: string; resume: () => void };
   connected: boolean;
@@ -31,7 +31,7 @@ interface HomePageProps {
 }
 
 export function HomePage({
-  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice, onOpenCameras,
+  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice, onOpenCameras, onOpenGuide,
   activeMatch, connected, cameraStatus, cameraConnected, remoteCameraConnected, notice, error,
 }: HomePageProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -147,7 +147,7 @@ export function HomePage({
                 disabled={!connected} onClick={onConnectDevice} />
               <HomeAction label="Einstellungen" description="Spiel und Kamera einrichten" icon={<SettingsIcon />}
                 onClick={() => setSettingsOpen(true)} />
-              <HomeAction label="Anleitung" description="Spiel und Kameras erklärt" icon={<GuideIcon />} href={GAME_GUIDE_URL} />
+              <HomeAction label="Anleitung" description="Spiel und Kameras erklärt" icon={<GuideIcon />} onClick={onOpenGuide} />
             </SimpleGrid>
           </Stack>
           <div className="home-summary">
@@ -184,19 +184,16 @@ export function HomePage({
   );
 }
 
-function HomeAction({ label, description, icon, disabled, onClick, href }: {
-  label: string; description: string; icon: ReactNode; disabled?: boolean; onClick?: () => void; href?: string;
+function HomeAction({ label, description, icon, disabled, onClick }: {
+  label: string; description: string; icon: ReactNode; disabled?: boolean; onClick: () => void;
 }) {
   const descriptionId = useId();
-  const content = <>
+  return <UnstyledButton type="button" className="home-action" aria-label={label}
+    aria-describedby={descriptionId} disabled={disabled} onClick={onClick}>
     <span className="home-action__icon">{icon}</span>
     <Text component="span" className="home-action__label" fw={700} size="sm">{label}</Text>
     <Text component="span" className="home-action__description" id={descriptionId} size="sm" c="dimmed">{description}</Text>
-  </>;
-  return href ? <UnstyledButton component="a" className="home-action" aria-label={label}
-    aria-describedby={descriptionId} href={href} target="_blank" rel="noopener noreferrer">{content}</UnstyledButton>
-    : <UnstyledButton type="button" className="home-action" aria-label={label}
-      aria-describedby={descriptionId} disabled={disabled} onClick={onClick}>{content}</UnstyledButton>;
+  </UnstyledButton>;
 }
 
 function RecentMatch({ match, connected, onRematch }: {

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installFakeCamera } from './fakeCamera';
-import { pairingCode, renameScorerDevice, skipOnboarding } from './appHelpers';
+import { clickT20, pairingCode, renameScorerDevice, skipOnboarding } from './appHelpers';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const prefix = '/api/ingress/dartbrain-layout-test';
@@ -174,6 +174,53 @@ test('native production entry retains compact profiles and deep route refresh', 
   await page.reload(); await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
 });
 
+for (const ingress of [false, true]) {
+  test('keeps the guide inside DartBrain ' + (ingress ? 'through ingress' : 'on the direct address'), async ({ page, app, context }, info) => {
+    const appUrl = ingress ? app.ingressUrl : app.nativeUrl;
+    await page.setViewportSize({ width: 393, height: 852 });
+    await profiles(page, app);
+    await page.goto(appUrl + '/');
+    const guide = page.getByRole('dialog', { name: 'Spielanleitung', exact: true });
+    const closeGuide = guide.getByRole('button', { name: 'Anleitung schließen', exact: true });
+
+    async function expectEmbeddedGuide(expectedUrl: string) {
+      await expect(guide).toBeVisible();
+      await expect(guide.locator('iframe')).toHaveAttribute('src', appUrl + '/spielanleitung/index.html');
+      await expect(guide.frameLocator('iframe').getByRole('heading', { name: /Dein Spiel.*Deine Kameras/ })).toBeVisible();
+      await expect(page).toHaveURL(expectedUrl);
+      expect(context.pages()).toEqual([page]);
+    }
+
+    const homeGuide = page.getByRole('button', { name: 'Anleitung', exact: true });
+    await homeGuide.click();
+    await expectEmbeddedGuide(appUrl + '/');
+    await closeGuide.click();
+    await expect(guide).toBeHidden();
+    await expect(homeGuide).toBeVisible();
+
+    await page.getByRole('button', { name: 'Spielen', exact: true }).click();
+    await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
+    await page.waitForURL('**/match/**');
+    const matchUrl = page.url();
+    await clickT20(page);
+    await expect(page.getByTestId('visit-total')).toHaveText('60');
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+    await settings.getByRole('tab', { name: 'Darstellung', exact: true }).click();
+    const source = settings.getByRole('link', { name: 'Source code', exact: true });
+    await expect(source).toHaveAttribute('target', '_blank');
+    await settings.getByRole('button', { name: 'Spielanleitung mit Bildern', exact: true }).click();
+    await expectEmbeddedGuide(matchUrl);
+    await expect(settings).toBeHidden();
+    await page.screenshot({ path: info.outputPath('embedded-guide.png') });
+    await closeGuide.click();
+    await expect(guide).toBeHidden();
+    await expect(page.getByTestId('visit-total')).toHaveText('60');
+    expect(app.unprefixedAssets).toEqual([]);
+  });
+}
 
 test('scorer entry and its refresh resolve modules beneath ingress', async ({ page, app }) => {
   await page.setViewportSize({ width: 393, height: 852 });

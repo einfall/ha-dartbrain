@@ -21,7 +21,7 @@ Die portable HTML-Fassung liegt unter [`src/client/public/spielanleitung/index.h
 
 Öffne DartBrain auf deiner Spielanzeige, zum Beispiel dem iPad. Unter **Spielen** bereitest du eine lokale Partie vor. **Spielerprofile** verwaltet Namen und Profilbilder; unter **Statistiken** findest du gespeicherte Ergebnisse.
 
-Unter **Home → Anleitung** öffnest du diese bebilderte Dokumentation in einem eigenen Tab. Oben in der Anleitung kannst du die **PDF herunterladen**.
+Unter **Home → Anleitung** öffnest du diese bebilderte Dokumentation direkt in DartBrain. Oben in der Anleitung kannst du die **PDF herunterladen**.
 
 Eine unterbrochene Partie kannst du auf Home über **Spiel fortsetzen** öffnen. **Spiel beobachten** öffnet die Zuschaueransicht. Mit **Spiel beenden** in der passenden Spielzeile auf Home brichst du eine laufende Partie nach Bestätigung für alle Mitspieler ab; sie zählt für niemanden als Sieg oder Niederlage.
 

@@ -18,10 +18,9 @@ test.describe('Home screen', () => {
   test('shows the current local-play navigation and the guide', async ({ page }) => {
     await page.goto('/');
     const menu=page.getByRole('navigation',{name:'Hauptmenü'});
-    for (const name of ['Spielen','Spielerprofile','Statistiken','Gerät verbinden','Einstellungen']) {
+    for (const name of ['Spielen','Spielerprofile','Statistiken','Gerät verbinden','Einstellungen','Anleitung']) {
       await expect(menu.getByRole('button',{name,exact:true})).toBeVisible();
     }
-    await expect(menu.getByRole('link',{name:'Anleitung',exact:true})).toHaveAttribute('href',/\/spielanleitung\/index.html$/);
     await expect(page.getByRole('region',{name:'Systemstatus'})).toBeVisible();
     await expect(page.getByRole('region',{name:'Letzte Begegnung'})).toBeVisible();
     await expect(page.locator('.top-bar').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(0);

@@ -1,3 +1,7 @@
+## 1.15.8
+
+- Die bebilderte Spielanleitung öffnet sich von der Startseite und den Einstellungen direkt in DartBrain.
+
 ## 1.15.7
 
 - Benachrichtigungsglocke neben Vollbild mit Meldungsverlauf und Badge für ungelesene Spiel-, Verbindungs- und Kamerameldungen.

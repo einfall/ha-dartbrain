@@ -23,7 +23,7 @@ import { NotificationInboxButton } from './NotificationInboxButton';
 import { HomeButton } from './HomeButton';
 import { ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
-import { GAME_GUIDE_URL, SOURCE_CODE_URL } from '../lib/links';
+import { SOURCE_CODE_URL } from '../lib/links';
 import { PairDeviceDialog } from './PairDeviceDialog';
 import { useLayoutEditor } from '../layout/LayoutEditorContext';
 import {
@@ -47,6 +47,7 @@ interface TopBarProps {
   onRequestPairingCode: () => void;
   onCancelPairing: () => void;
   onOpenCameras: () => void;
+  onOpenGuide: () => void;
   /**
    * How a received board is drawn, which is why it sits under `Layout` rather than beside the media
    * switch: the camera menu decides whether video happens, and this decides what it looks like.
@@ -67,6 +68,7 @@ export function TopBar({
   onRequestPairingCode,
   onCancelPairing,
   onOpenCameras,
+  onOpenGuide,
   straightenVideo,
   onStraightenVideoChange,
 }: TopBarProps) {
@@ -163,7 +165,10 @@ export function TopBar({
     )}
     {editor.active && <Button variant="default" color="red" onClick={editor.reset}>Reset layout</Button>}
     <Group gap="xs">
-      <Button component="a" href={GAME_GUIDE_URL} target="_blank" rel="noopener noreferrer" variant="subtle">Spielanleitung mit Bildern</Button>
+      <Button variant="subtle" onClick={() => {
+        setSettingsOpen(false);
+        onOpenGuide();
+      }}>Spielanleitung mit Bildern</Button>
       <Button component="a" href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" variant="subtle">Source code</Button>
       {import.meta.env.PROD && <Button component="a" href="/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer"
         variant="subtle">Third-party notices</Button>}
