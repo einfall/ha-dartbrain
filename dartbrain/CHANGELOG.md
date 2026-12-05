@@ -1,3 +1,7 @@
+## 1.15.21
+
+- Die Checkout-Heatmap zeigt die Trefferquote der Runde und Prozentanteile pro Zahl um die Dartscheibe.
+
 ## 1.15.20
 
 - Eine laufende Kamera meldet ihren Zustand nach einer Wiederverbindung erneut, bevor sie weitere Würfe sendet.

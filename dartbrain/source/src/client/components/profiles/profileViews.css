@@ -221,12 +221,14 @@ button.profile-library__player {
 
 .profile-overview__panel { background: var(--dartbrain-surface); }
 .profile-overview__chart { width: min(100%, 16rem); aspect-ratio: 1; color: var(--dartbrain-tone-muted-fg); }
+.profile-overview__chart.profile-overview__chart--shares { width: min(100%, 24rem); }
 .profile-hit-distribution__board { display: block; width: min(100%, 28rem); aspect-ratio: 1; }
 .profile-hit-distribution__ring { align-self: stretch; width: min(100%, 12rem); }
 .profile-hit-distribution__face { fill: var(--dartbrain-surface-header); stroke: var(--dartbrain-border-strong); }
 .profile-hit-distribution__number { fill: var(--mantine-color-text); font-size: 15px; font-weight: 700; }
 .profile-hit-distribution__badge rect { fill: var(--dartbrain-surface-header); stroke: var(--dartbrain-border); }
 .profile-hit-distribution__badge text { fill: var(--dartbrain-tone-muted-fg); font-size: 13px; font-weight: 650; }
+.profile-overview__chart--shares .profile-hit-distribution__badge text { font-size: 11px; }
 .profile-hit-distribution__badge[data-hit='true'] rect { fill: var(--dartbrain-tone-accent-bg); stroke: var(--dartbrain-accent); }
 .profile-hit-distribution__badge[data-hit='true'] text { fill: var(--dartbrain-tone-accent-fg); font-weight: 750; }
 .profile-hit-distribution__details { width: min(100%, 28rem); }

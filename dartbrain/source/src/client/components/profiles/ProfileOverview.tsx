@@ -96,25 +96,36 @@ const CENTER = 126;
 const OUTER = 102;
 const pointAt = (angle: number, radius: number) => [CENTER + radius * Math.sin(angle), CENTER - radius * Math.cos(angle)];
 const angleAt = (i: number) => i * Math.PI / 10;
+const throwShare = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 1 });
 
-function Plot({ label, round, children }: { label: string; round: readonly number[]; children?: ReactNode }) {
-  return <svg className="profile-overview__chart" viewBox="0 0 252 252" role="img" aria-label={label}>
+function Plot({ label, round, shares, children }: {
+  label: string; round: readonly number[]; shares?: { hits: HitStats['hits']; total: number }; children?: ReactNode;
+}) {
+  return <svg className={'profile-overview__chart' + (shares ? ' profile-overview__chart--shares' : '')}
+    viewBox={shares ? '-35 -35 322 322' : '0 0 252 252'} role="img" aria-label={label}>
     {round.map(radius => <circle key={radius} cx={CENTER} cy={CENTER} r={radius} fill="none"
       stroke="var(--dartbrain-border-strong)" strokeWidth={0.65} />)}
     {SECTOR_ORDER.map((sector, i) => {
       const [x, y] = pointAt(angleAt(i), OUTER + 12);
       const [endX, endY] = pointAt(angleAt(i) + Math.PI / 20, OUTER);
       const [startX, startY] = pointAt(angleAt(i) + Math.PI / 20, Math.min(...round));
+      const count = shares ? (shares.hits['S' + sector] ?? 0) + (shares.hits['D' + sector] ?? 0) + (shares.hits['T' + sector] ?? 0) : 0;
+      const [badgeX, badgeY] = pointAt(angleAt(i), 137);
       return <g key={sector}>
         <line x1={startX} y1={startY} x2={endX} y2={endY} stroke="var(--dartbrain-border)" />
         <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill="currentColor" fontSize="10">{sector}</text>
+        {shares && <g className="profile-hit-distribution__badge" data-hit={count > 0}>
+          <title>{sector}: {count} von {shares.total} Würfen</title>
+          <rect x={badgeX - 18} y={badgeY - 8} width={36} height={16} rx={6} />
+          <text x={badgeX} y={badgeY} textAnchor="middle" dominantBaseline="central">{throwShare.format(count / shares.total)}</text>
+        </g>}
       </g>;
     })}
     {children}
   </svg>;
 }
 
-function Heatmap({ positions }: { positions: [number, number][] }) {
+function Heatmap({ positions, roundHits }: { positions: HitStats['positions']; roundHits?: HitStats['hits'] }) {
   const scale = OUTER / NORMALIZED_RADII.doubleOuter;
   const cells = new Map<string, { x: number; y: number; count: number }>();
   for (const [x, y] of positions) {
@@ -127,14 +138,22 @@ function Heatmap({ positions }: { positions: [number, number][] }) {
   }
   const radii = [NORMALIZED_RADII.innerBull, NORMALIZED_RADII.outerBull, NORMALIZED_RADII.tripleInner,
     NORMALIZED_RADII.tripleOuter, NORMALIZED_RADII.doubleInner, NORMALIZED_RADII.doubleOuter];
+  const total = roundHits ? Object.values(roundHits).reduce((sum, count) => sum + count, 0) : 0;
+  const misses = roundHits?.miss ?? 0;
+  const bull = (roundHits?.SB ?? 0) + (roundHits?.DB ?? 0);
   return <Stack align="center" gap={4}>
+    {roundHits && <Text size="sm" ta="center">{total
+      ? <><strong>{throwShare.format((total - misses) / total)} Trefferquote</strong> · {total - misses} von {total} Würfen auf der Scheibe</>
+      : 'Noch keine erfassten Würfe in dieser Runde.'}</Text>}
     <Text size="sm">{positions.length ? `${positions.length} ${positions.length === 1 ? 'erfasste Trefferposition' : 'erfasste Trefferpositionen'}` : 'Keine erfassten Trefferpositionen'}</Text>
-    <Plot label="Treffer-Heatmap mit gemessenen Positionen" round={radii.map(radius => radius * scale)}>
+    <Plot label="Treffer-Heatmap mit gemessenen Positionen" round={radii.map(radius => radius * scale)}
+      shares={roundHits && total > 0 ? { hits: roundHits, total } : undefined}>
       {[...cells].map(([key, cell]) => <circle key={key} cx={cell.x} cy={cell.y} r={4 + Math.min(cell.count - 1, 4)}
         fill="var(--dartbrain-accent)" opacity={Math.min(.5 + cell.count * .11, .96)}>
         <title>{cell.count} {cell.count === 1 ? 'Treffer' : 'Treffer an dieser Stelle'}</title>
       </circle>)}
     </Plot>
+    {total > 0 && <Text size="xs" ta="center">Anteil je Zahl an allen Würfen · Bull {throwShare.format(bull / total)} · Fehlwürfe {throwShare.format(misses / total)}</Text>}
     <Text size="xs" c="dimmed" ta="center">Kameratreffer und im Trefferbild bestätigte Positionen.</Text>
   </Stack>;
 }
@@ -148,8 +167,8 @@ function OverviewCard({ title, children, anchorId }: { title: string; children: 
   </Paper>;
 }
 
-export function ProfileHeatmap({ positions, anchorId }: Pick<HitStats, 'positions'> & { anchorId?: string }) {
-  return <OverviewCard title="Treffer-Heatmap" anchorId={anchorId}><Heatmap positions={positions} /></OverviewCard>;
+export function ProfileHeatmap({ positions, anchorId, roundHits }: Pick<HitStats, 'positions'> & { anchorId?: string; roundHits?: HitStats['hits'] }) {
+  return <OverviewCard title="Treffer-Heatmap" anchorId={anchorId}><Heatmap positions={positions} roundHits={roundHits} /></OverviewCard>;
 }
 
 type HitChartAnchors = { heatmap: string; distribution: string };

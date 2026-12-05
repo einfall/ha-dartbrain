@@ -1,7 +1,7 @@
 import { Button, Group, Modal, Stack, Table, Tabs, Text, VisuallyHidden } from '@mantine/core';
 import { useState } from 'react';
 import type { MatchState, PendingCheckout } from '../../shared/types';
-import { recordDartHit, type HitStats } from '../../shared/profileHitStats';
+import { recordDartHit, recordedX01Darts, type HitStats } from '../../shared/profileHitStats';
 import { liveX01Stats } from '../../shared/x01Stats';
 import { ProfileHeatmap } from './profiles/ProfileOverview';
 import { ProfileAvatar } from './profiles/AvatarPicker';
@@ -20,10 +20,7 @@ export function CheckoutRoundDialog({ match, checkout, pending, onNext, onEnd, o
   const player = match.players.find(player => player.id === selected);
   const stats: HitStats = { hits: {}, positions: [] };
   for (const visit of round.visits.filter(visit => visit.playerId === selected)) {
-    for (const dart of visit.recordedDarts ?? visit.darts) {
-      if (!visit.recordedDarts && !dart.id && dart.x === 0 && dart.y === 0 && dart.score.label === 'miss') continue;
-      recordDartHit(dart, stats.hits, stats.positions);
-    }
+    for (const dart of recordedX01Darts(visit)) recordDartHit(dart, stats.hits, stats.positions);
   }
   const winnerName = winner?.name ?? 'Der Spieler';
   return <Modal opened centered size="xl"
@@ -58,7 +55,7 @@ export function CheckoutRoundDialog({ match, checkout, pending, onNext, onEnd, o
       <Tabs.Panel key={selected} value={selected} className="checkout-round__scroll" tabIndex={0}>
         <Stack component="section" aria-label={'Rundenstatistik von ' + player?.name}>
           <Text size="sm" c="dimmed"><VisuallyHidden>Runde {checkout.leg}. </VisuallyHidden>{checkout.matchFinished ? 'Die Partie ist entschieden.' : 'Weiter startet die nächste Runde.'}</Text>
-          <ProfileHeatmap positions={stats.positions} />
+          <ProfileHeatmap positions={stats.positions} roundHits={stats.hits} />
           <Table aria-label={'Getroffene Felder von ' + player?.name}>
             <Table.Thead><Table.Tr><Table.Th>Feld</Table.Th><Table.Th>Treffer</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>{Object.entries(stats.hits).sort(([a], [b]) => a.localeCompare(b, 'de', { numeric: true })).map(([field, count]) =>

@@ -2,7 +2,7 @@ import {openCollectionTab} from './collectionHelpers';
 import { expect } from '@playwright/test';
 import { networkInterfaces } from 'node:os';
 import { test, operatorKey } from './dartbrain-fixtures';
-import { clickT20, clickT19, clickD12, clickD20, submitVisit, setupLocalMatch, selectLocalSetting, fillLocalSetting } from './appHelpers';
+import { clickBoard, clickT20, clickT19, clickD12, clickD20, submitVisit, setupLocalMatch, selectLocalSetting, fillLocalSetting } from './appHelpers';
 
 const gif = Buffer.from('R0lGODlhAgACAIEAAAAA/wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAKAAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBKAABACwAAAAAAgACAIEAgAAAAAAAAAAAAAAIBgABCAQQEAA7', 'base64');
 for (let i=0;i<gif.length-7;i++) if(gif[i]===0x21&&gif[i+1]===0xf9&&gif[i+2]===4)gif.writeUInt16LE(150,i+4);
@@ -85,10 +85,17 @@ test('shows the final-round overview with effects disabled and saves a natural m
   await page.setViewportSize({width:390,height:844});
   await page.addInitScript(()=>{localStorage.setItem('dartbrain.play.effects','off');localStorage.setItem('dartbrain.play.advance','off');});
   await setupLocalMatch(page,['Ben'],501);
+  await clickBoard(page,500_000,970_000);
+  await submitVisit(page);
   for(let visit=0;visit<2;visit++){await clickT20(page);await clickT20(page);await clickT20(page);await submitVisit(page);}
   await clickT20(page);await clickT19(page);await clickD12(page);
   const round=page.getByRole('dialog',{name:'🏆 Ben ist der Gewinner!',exact:true});
   await expect(round).toBeVisible();
+  await expect(round.getByText('90 % Trefferquote',{exact:true})).toBeVisible();
+  await expect(round.getByText(/9 von 10 Würfen auf der Scheibe/)).toBeVisible();
+  const heatmap=round.getByRole('img',{name:'Treffer-Heatmap mit gemessenen Positionen'});
+  await expect(heatmap.getByText('70 %',{exact:true})).toBeVisible();
+  await expect(heatmap.locator('title').filter({hasText:'20: 7 von 10 Würfen'})).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('checkout-round-phone.png')});
   await round.getByRole('button',{name:'Spiel abschließen',exact:true}).click();
