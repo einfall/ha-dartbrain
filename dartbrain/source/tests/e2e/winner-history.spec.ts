@@ -88,7 +88,7 @@ test('previous-visit navigation retains camera photos without a training session
   await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } });
   await page.goto('/');
   const cameras = await openCameraMenu(page);
-  await cameras.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  await cameras.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).click();
   await cameras.getByLabel('Kamera auf diesem Gerät', { exact: true }).selectOption({ label: 'USB History' });
   await expect(page.getByTestId('ipad-camera-preview')).toBeVisible();
   await cameras.getByRole('button', { name: 'Kameras schließen', exact: true }).click();

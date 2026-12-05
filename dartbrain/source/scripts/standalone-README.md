@@ -22,7 +22,7 @@ The default certificate is self-signed: verify that the address belongs to your 
 accepting the browser's certificate warning.
 
 For a local game on one iPad, open the printed HTTPS address in Safari and select
-**USB-Kamera auf diesem iPad verwenden** to choose a camera connected to that iPad.
+**USB-Kamera auf diesem Gerät verwenden** to choose a camera connected to that iPad.
 For a separate scoring phone, select **Pair a Scoring Device** and scan its QR code with the phone.
 Follow the phone's setup steps, then create a local or online match on the match screen.
 Keep the server terminal open while playing and press Ctrl+C to stop. In-progress local games, player profiles and completed

@@ -16,11 +16,11 @@ test('checks a private local camera before play without requiring the checklist 
   await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await page.getByRole('button', { name: 'Kamera-Check', exact: true }).click();
   const check = page.getByRole('dialog', { name: 'Kamera-Check', exact: true });
-  await expect(check.getByText('Die Kamera dieses iPads ist noch nicht verbunden.', { exact: false })).toBeVisible();
+  await expect(check.getByText('Die Kamera dieses Geräts ist noch nicht verbunden.', { exact: false })).toBeVisible();
   await expect(check.getByRole('checkbox', { name: 'Die ganze Scheibe ist zu sehen' })).toHaveCount(0);
   await expect(page.getByTestId('ipad-camera-panel')).toHaveCount(0);
 
-  await check.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  await check.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).click();
   const camera = check.getByLabel('Kamera auf diesem Gerät', { exact: true });
   await expect(camera).toBeEnabled({ timeout: 25_000 });
   await camera.selectOption('check-usb');

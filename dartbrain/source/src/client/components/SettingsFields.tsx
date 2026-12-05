@@ -1,5 +1,5 @@
-import { Checkbox, NativeSelect, NumberInput, Stack, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { Button, Checkbox, Group, Modal, NativeSelect, NumberInput, Stack, Text } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
 import type { SettingsField, SettingsValue } from '../../shared/settings';
 
 interface SettingsFieldsProps {
@@ -9,11 +9,12 @@ interface SettingsFieldsProps {
   canEdit: boolean;
   onChange: (key: string, value: SettingsValue) => void;
   children?: ReactNode;
+  compact?: boolean;
 }
 
-export function SettingsFields({ title, fields, values, canEdit, onChange, children }: SettingsFieldsProps) {
+export function SettingsFields({ title, fields, values, canEdit, onChange, children, compact = false }: SettingsFieldsProps) {
   return (
-    <Stack gap="md">
+    <Stack gap={compact ? 0 : 'md'} className={compact ? 'local-match-settings__group' : undefined}>
       {title && (
         <Text fz="sm" tt="uppercase" c="dimmed" fw={700}>
           {title}{!canEdit && <Text span c="dimmed"> (read-only)</Text>}
@@ -26,6 +27,7 @@ export function SettingsFields({ title, fields, values, canEdit, onChange, child
           field={field}
           value={values[field.key]}
           canEdit={canEdit}
+          compact={compact}
           onChange={(value) => onChange(field.key, value)}
         />
       ))}
@@ -38,12 +40,15 @@ interface FieldProps {
   value: SettingsValue | undefined;
   canEdit: boolean;
   onChange: (value: SettingsValue) => void;
+  compact: boolean;
 }
 
-function Field({ field, value, canEdit, onChange }: FieldProps) {
+function Field({ field, value, canEdit, onChange, compact }: FieldProps) {
+  const className = compact ? 'local-match-settings__row' : undefined;
   if (field.kind === 'toggle') {
     return (
       <Checkbox
+        className={className}
         label={field.label}
         checked={value === true}
         onChange={(event) => onChange(event.currentTarget.checked)}
@@ -55,6 +60,7 @@ function Field({ field, value, canEdit, onChange }: FieldProps) {
   if (field.kind === 'select') {
     return (
       <NativeSelect
+        className={className}
         label={field.label}
         value={typeof value === 'string' ? value : field.options[0].value}
         onChange={(event) => onChange(event.currentTarget.value)}
@@ -65,9 +71,13 @@ function Field({ field, value, canEdit, onChange }: FieldProps) {
   }
 
   const numeric = typeof value === 'number' ? value : field.min;
+  if (compact && field.key === 'startScore' && field.options) {
+    return <StartingScoreField field={field} value={numeric} canEdit={canEdit} onChange={onChange} />;
+  }
   if (field.options) {
     return (
       <NativeSelect
+        className={className}
         label={field.label}
         value={String(numeric)}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
@@ -79,6 +89,7 @@ function Field({ field, value, canEdit, onChange }: FieldProps) {
 
   return (
     <NumberInput
+      className={className}
       label={field.label}
       value={numeric}
       min={field.min}
@@ -88,4 +99,47 @@ function Field({ field, value, canEdit, onChange }: FieldProps) {
       disabled={!canEdit}
     />
   );
+}
+
+function StartingScoreField({ field, value, canEdit, onChange }: {
+  field: Extract<SettingsField, { kind: 'number' }>;
+  value: number;
+  canEdit: boolean;
+  onChange: (value: number) => void;
+}) {
+  const [custom, setCustom] = useState<number | string | null>(null);
+  const options = field.options ?? [];
+  const data = options.map(option => ({ value: String(option.value), label: option.label }));
+  if (!options.some(option => option.value === value)) data.push({ value: String(value), label: String(value) });
+  data.push({ value: 'custom', label: 'Eigene Startpunktzahl eingeben' });
+  const valid = typeof custom === 'number' && Number.isInteger(custom) && custom >= field.min && custom <= field.max;
+
+  return <>
+    <NativeSelect className="local-match-settings__row" label={field.label} value={String(value)} data={data}
+      disabled={!canEdit} onChange={event => {
+        const selected = event.currentTarget.value;
+        if (selected === 'custom') {
+          // Reset the native display even if the dialog closes without changing the score.
+          event.currentTarget.value = String(value);
+          setCustom(value);
+        } else onChange(Number(selected));
+      }} />
+    <Modal opened={custom !== null && canEdit} onClose={() => setCustom(null)} centered title="Eigene Startpunktzahl">
+      <form onSubmit={event => {
+        event.preventDefault();
+        if (!valid) return;
+        onChange(custom);
+        setCustom(null);
+      }}>
+        <Stack>
+          <NumberInput label="Startpunktzahl" description={`${field.min} bis ${field.max} Punkte`}
+            min={field.min} max={field.max} allowDecimal={false} value={custom ?? value} onChange={setCustom} data-autofocus />
+          <Group justify="flex-end">
+            <Button type="button" variant="default" onClick={() => setCustom(null)}>Abbrechen</Button>
+            <Button type="submit" disabled={!valid}>Übernehmen</Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  </>;
 }

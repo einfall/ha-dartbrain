@@ -2,22 +2,6 @@
   padding-bottom: var(--mantine-spacing-md);
 }
 
-.local-match-settings {
-  display: grid;
-  gap: var(--mantine-spacing-sm);
-}
-
-.local-match-settings > .mantine-Stack-root {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
-  gap: var(--mantine-spacing-xs);
-  align-items: center;
-}
-
-.local-match-settings > .mantine-Stack-root:has(#game-mode) {
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
-}
-
 .local-profile-selection {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(6.4rem, 100%), 1fr));

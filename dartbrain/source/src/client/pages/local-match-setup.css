@@ -24,6 +24,61 @@
 
 .local-match-start button { min-width: 15rem; min-height: 2.75rem; }
 
+.local-match-settings {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+}
+
+.local-match-settings__group {
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--dartbrain-surface-raised);
+}
+
+.local-match-settings__row {
+  min-width: 0;
+  min-height: 3.125rem;
+  padding: .375rem .75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: .5rem;
+}
+
+.local-match-settings__row + .local-match-settings__row {
+  border-top: 1px solid var(--dartbrain-border);
+}
+
+.local-match-settings__row > .mantine-InputWrapper-label {
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.local-match-settings__row > .mantine-Input-wrapper {
+  width: 100%;
+  max-width: 13rem;
+  justify-self: end;
+}
+
+.local-match-settings__row .mantine-Input-input {
+  padding-inline-start: .5rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.local-match-settings__row .mantine-Checkbox-body {
+  grid-column: 1 / -1;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.local-match-settings__row .mantine-Checkbox-label {
+  padding-inline: 0;
+  font-weight: 600;
+}
+
 @media (max-width: 45rem) {
   .local-match-start button { width: 100%; min-width: 0; }
 }

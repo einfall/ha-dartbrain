@@ -71,7 +71,7 @@ export function VisitInput({
   const {status: collection} = useCollectionStatus();
   const savedImages = useTrainingEvidence(darts, Boolean(collection?.images || collection?.recording));
   const filled: ViewText[] = slots ?? darts.map((dart) => `${dart.score.label} (${dart.score.points})`);
-  const gestureTurn = useRef<string | undefined>(undefined);
+  const gesture = useRef<{ turn?: string; review: boolean } | null>(null);
   const [doubleTapGuard, setDoubleTapGuard] = useState(false);
   useEffect(() => {
     if (!doubleTapGuard) return;
@@ -88,7 +88,11 @@ export function VisitInput({
   const editingDart = darts[editIndex];
   const canCorrect = Boolean(visitId && editingDart?.id && onCorrectDart && !navigation?.forward);
   const canReviewCameraDarts = !readOnly && Boolean(visitId && onCorrectDart && !navigation?.forward);
-  const hasReviewActions = canReviewCameraDarts && darts.some(dart => dart.detection && dart.id && !dart.unfilled);
+  const [missPromptTurn, setMissPromptTurn] = useState<string | null>(null);
+  const missPromptOpen = Boolean(confirmCameraMisses && missPromptTurn && missPromptTurn === turnKey && !readOnly);
+  useEffect(() => {
+    if (!confirmCameraMisses || missPromptTurn !== turnKey) setMissPromptTurn(null);
+  }, [confirmCameraMisses, missPromptTurn, turnKey]);
   const confirmReview = () => {
     if (!editing || editIndex < 0) return;
     setReviewed(previous => ({
@@ -231,13 +235,12 @@ export function VisitInput({
                   <span className="visit-input__slot-number" aria-hidden="true">Dart {index + 1}</span>
                   <span data-dart-value>{slot === undefined ? '—' : textOf(slot)}</span>
                   <DartIcon className="visit-input__dart-icon" filled={!!dart} />
-                  {nearWire && editTarget && <span className="visit-input__wire">Treffer prüfen</span>}
                 </Paper>
-                {hasReviewActions && (canReview ? (
+                {!readOnly && onCorrectDart && !navigation?.forward && (canReview ? (
                   <Button className="visit-input__review" size="compact-xs" variant={nearWire ? 'light' : 'default'}
                     aria-label={`Wurf ${index + 1} prüfen`} aria-haspopup="dialog"
                     onClick={() => setEditing({ key: turnKey, index, expected, mode: 'review' })}>
-                    Wurf prüfen
+                    {nearWire ? 'Treffer prüfen' : 'Wurf prüfen'}
                   </Button>
                 ) : <div className="visit-input__review" aria-hidden="true" />)}
               </Box>
@@ -264,42 +267,55 @@ export function VisitInput({
             ))}
           </div>}
 
-          {!hideActions && (awaitingClear || confirmCameraMisses) && (
-            <Text role="status" size="sm" ta="center">
-              {awaitingClear ? 'Darts entfernen – die Kamera wartet auf ein leeres Board.'
-                : 'Ein Dart erkannt, das Board erscheint leer. Sind die übrigen Würfe Fehlwürfe?'}
-            </Text>
-          )}
           {!hideActions && (
             <Group grow gap="xs" wrap="nowrap">
                 <Button variant="default" aria-label="Zurück" onClick={navigation ? navigation.back : onUndoDart}
                   disabled={navigation ? !navigation.back : darts.length === 0 || (readOnly ?? false)}>← Zurück</Button>
               <Button
                 className="visit-input__next"
-                aria-label={confirmCameraMisses ? 'Mit Fehlwürfen abschließen' : 'Weiter'}
+                aria-label={confirmCameraMisses ? 'Fehlwürfe prüfen' : 'Weiter'}
+                aria-haspopup={confirmCameraMisses ? 'dialog' : undefined}
                 data-countdown={!!runningKey && remaining !== null}
                 style={{ '--advance-progress': `${remaining === null ? 0 : Math.max(0, 1 - remaining / advanceMs) * 100}%` } as CSSProperties}
                   disabled={!navigation?.forward && Boolean(readOnly || submitPending || doubleTapGuard || (awaitingClear && darts.length === 0))}
-                onPointerDown={() => { gestureTurn.current = turnKey; }}
+                onPointerDown={() => { gesture.current = { turn: turnKey, review: Boolean(confirmCameraMisses) }; }}
                 onKeyDown={(event) => {
-                  if (event.key === ' ' || event.key === 'Enter') gestureTurn.current = turnKey;
+                  if (event.key === ' ' || event.key === 'Enter') {
+                    gesture.current = { turn: turnKey, review: Boolean(confirmCameraMisses) };
+                  }
                 }}
                 onClick={(event) => {
                   // A camera takeout can arrive between touch-down and lift, or between two taps.
-                  const pressedOn = gestureTurn.current;
-                  gestureTurn.current = undefined;
-                    if (pressedOn !== undefined && pressedOn !== turnKey) return;
-                    if (navigation?.forward) navigation.forward();
-                    else if (event.detail <= 1) {
-                      setDoubleTapGuard(true);
-                      onSubmit();
-                    }
+                  const pressedWith = gesture.current;
+                  gesture.current = null;
+                  if (pressedWith && (pressedWith.turn !== turnKey || pressedWith.review !== Boolean(confirmCameraMisses))) return;
+                  if (navigation?.forward) navigation.forward();
+                  else if (event.detail <= 1 && confirmCameraMisses) {
+                    setMissPromptTurn(turnKey ?? null);
+                  } else if (event.detail <= 1) {
+                    setDoubleTapGuard(true);
+                    onSubmit();
+                  }
                 }}
-              >{confirmCameraMisses ? 'Fehlwürfe bestätigen' : runningKey && remaining !== null ? `Weiter · ${Math.ceil(remaining / 1000)} s →` : 'Weiter →'}</Button>
+              >{confirmCameraMisses ? 'Fehlwürfe prüfen' : runningKey && remaining !== null ? `Weiter · ${Math.ceil(remaining / 1000)} s →` : 'Weiter →'}</Button>
             </Group>
           )}
         </Stack>
       )}
+      <Modal opened={missPromptOpen} onClose={() => setMissPromptTurn(null)} title="Fehlwürfe prüfen" centered
+        closeButtonProps={{ 'aria-label': 'Schließen' }}>
+        <Stack>
+          <Text size="sm">Ein Dart erkannt, das Board erscheint leer. Sind die übrigen Würfe Fehlwürfe?</Text>
+          <Group justify="flex-end">
+            <Button variant="default" data-autofocus onClick={() => setMissPromptTurn(null)}>Abbrechen</Button>
+            <Button disabled={submitPending || doubleTapGuard} onClick={() => {
+              setMissPromptTurn(null);
+              setDoubleTapGuard(true);
+              onSubmit();
+            }}>Mit Fehlwürfen abschließen</Button>
+          </Group>
+        </Stack>
+      </Modal>
       <Modal
         opened={editIndex >= 0}
         onClose={() => setEditing(null)}

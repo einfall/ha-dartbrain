@@ -10,7 +10,7 @@ test('a local camera session closes on entry to a one-player online match', asyn
     };
   });
   await page.goto('/?e2e=1');
-  const startCamera = 'USB-Kamera auf diesem iPad verwenden';
+  const startCamera = 'USB-Kamera auf diesem Gerät verwenden';
   const panel = page.getByTestId('ipad-camera-panel');
   await (await openCameraMenu(page)).getByRole('button', { name: startCamera,exact:true }).click();
   // The scorer runtime is intentionally hidden; all controls now live in the device tab.
@@ -30,6 +30,6 @@ test('a local camera session closes on entry to a one-player online match', asyn
   await expect(page.getByRole('button', { name: 'Weiter',exact:true })).toBeVisible();
   const menu=await openCameraMenu(page);
   await expect(menu.getByRole('button', { name: 'Gerät verbinden',exact:true })).toBeVisible();
-  await expect(menu.getByRole('tab',{name:'iPad',exact:true})).toHaveCount(0);
+  await expect(menu.getByRole('tab',{name:'Dieses Gerät',exact:true})).toHaveCount(0);
   await expect(panel).toHaveCount(0);
 });

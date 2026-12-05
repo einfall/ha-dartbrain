@@ -33,16 +33,14 @@
 }
 
 .match-board__footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: .5rem;
-  min-width: 0;
-  flex-wrap: wrap;
+  block-size: 2.75rem;
 }
-.match-board__footer .match-board__camera { min-width: 0; flex: 1 1 11rem; }
-.match-board__readouts { margin-inline-start: auto; min-width: 0; max-width: min(100%, 22rem); text-align: right; }
-.match-board__readouts:empty { display: none; }
+.match-board__footer > * { min-height: 0; overflow-y: auto; }
+.match-board__footer .match-board__camera { align-items: flex-start; }
+.match-board__readouts { min-width: 0; text-align: right; }
 .match-board__recognition-warning { padding-inline-end: .5rem; border-inline-end: 2px solid currentColor; color: var(--dartbrain-tone-warning-fg); }
 .board-camera-metrics {
   display: flex;

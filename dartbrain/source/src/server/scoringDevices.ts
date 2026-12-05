@@ -27,7 +27,7 @@ import type { AcceptedFrameHandler } from './scoring/session';
 import type { MatchState } from '../shared/types';
 import type { Client } from './types';
 import { getMatch, updateMatch } from './store';
-import { sanitizeCameraError, sanitizeName, validateDeviceClaims, validateTips } from './validation';
+import { sanitizeCameraError, sanitizeName, sanitizeScorerName, validateDeviceClaims, validateTips } from './validation';
 import { getScoringSession, dropScoringSessions, scoringContextId } from './scoring/store';
 import { cameraScoringDiagnostic } from './cameraDiagnostics';
 import { SUMMARY_TTL_MS, touch } from './lifecycle';
@@ -55,6 +55,7 @@ import {
   createPairingCode,
   devicesForSession,
   isCameraActive,
+  isIntegratedCamera,
   ownerOf,
   redeemPairingCode,
   releaseDevice,
@@ -561,12 +562,14 @@ export function handleScorerHello(ws: WebSocket, msg: any): void {
   const client = getClient(ws);
   if (!client || client.deviceId) return;
 
-  const device = verifyDevice(msg.deviceId, msg.token, sanitizeName(msg.name) ?? '');
+  const device = verifyDevice(msg.deviceId, msg.token);
   if (!device) {
     send(ws, { type: 'scorer_refused', reason: 'unpaired' });
     return;
   }
 
+  const name = isIntegratedCamera(device.id) ? sanitizeScorerName(msg.name) : sanitizeName(msg.name);
+  if (name) setDeviceName(device.id, name);
   if (!bindDeviceSocket(ws, client, device.id)) return;
   const owner = ownerOf(device.id);
   if (owner) publishDevicesState(owner);
@@ -609,7 +612,8 @@ export function handleScorerName(ws: WebSocket, msg: any): void {
   const client = getClient(ws);
   if (!client?.deviceId) return;
 
-  setDeviceName(client.deviceId, sanitizeName(msg.name) ?? '');
+  const name = isIntegratedCamera(client.deviceId) ? sanitizeScorerName(msg.name) : sanitizeName(msg.name);
+  setDeviceName(client.deviceId, name ?? '');
   const owner = ownerOf(client.deviceId);
   if (!owner) return;
   publishDevicesState(owner);

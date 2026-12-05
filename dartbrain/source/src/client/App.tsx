@@ -13,7 +13,7 @@ import {CollectionModal as Modal} from './components/dartbrain/CollectionModal';
 import type {CameraControlStateMessage} from '../shared/cameraControl';
 import { Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
-import { AppShell, Button, Center, Group, Loader, Overlay, Stack, Text } from '@mantine/core';
+import { AppShell, Button, Center, Group, Loader, Overlay, Stack, Text, TextInput } from '@mantine/core';
 import { useMatch } from './hooks/useMatch';
 import { handleEffectMessage, HitEffects } from './effects/HitEffects';
 import { unlockEffectSound } from './effects/playback';
@@ -36,7 +36,7 @@ import { TopBar } from './components/TopBar';
 import { PlayerProfiles, PlayerStatisticsPage } from './components/profiles/PlayerProfiles';
 import { CameraDeviceOptions, DeviceBox } from './components/CameraDeviceOptions';
 import { IpadCameraPanel, type BoardCameraControl, type BoardCameraState, type IpadCameraAction } from './components/IpadCameraPanel';
-import { loadSettings } from './lib/scorerStorage';
+import { loadDeviceName, loadSettings, saveDeviceName } from './lib/scorerStorage';
 import { playPreference, usePlayPreference } from './lib/playPreferences';
 import { loadReconnectInfo } from './lib/ws';
 import { cameraDiagnostic } from './lib/cameraDiagnostics';
@@ -56,6 +56,7 @@ export function App() {
   const [settingsCameraKey,setSettingsCameraKey]=useState('local');
   const [cameraRequested, setCameraRequested] = useState(false);
   const [boardCameraState, setBoardCameraState] = useState<BoardCameraState>(CAMERA_OFF);
+  const [deviceName, setDeviceName] = useState(loadDeviceName);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [cameraCheck, setCameraCheck] = useState(false);
   const [disconnectCamera, setDisconnectCamera] = useState<{ deviceId: string | null; label: string } | null>(null);
@@ -175,7 +176,7 @@ export function App() {
     ...(ipadEnabled ? boardCameraState : CAMERA_OFF), onSettings: openBoardCamera,
   } : undefined;
   const ipadAction: IpadCameraAction | undefined = cameraAllowed ? {
-    label: ipadEnabled ? 'iPad-Kamera anzeigen' : 'USB-Kamera auf diesem iPad verwenden',
+    label: ipadEnabled ? 'Kamera dieses Geräts anzeigen' : 'USB-Kamera auf diesem Gerät verwenden',
     onClick: openBoardCamera,
     disabled: !ipadEnabled && !connected,
   } : undefined;
@@ -431,12 +432,13 @@ export function App() {
 
   const activeCameras = devices.devices.filter(device => device.active && device.online && device.cameraActive && !device.cameraPending);
   const selectedDevice=devices.devices.find(d=>d.deviceId===selectedCameraId);
-  const localCameraName=boardCameraState.cameraName?'iPad · '+boardCameraState.cameraName:'iPad';
+  const detectedCameraName = boardCameraState.cameraName || loadSettings().camera;
+  const localCameraName = deviceName.trim() || detectedCameraName || 'Dieses Gerät';
   const selectedCameraName=selectedCameraKey==='local'?localCameraName:selectedDevice?.label??'Ausgewählte Kamera';
   const settingsDevice=devices.devices.find(device=>device.deviceId===settingsCameraId);
   const settingsPrivatePreview=settingsCameraKey!=='local'?privatePreview.feeds[settingsCameraKey]:undefined;
   const settingsEntry=settingsCameraId?cameraControl.values[settingsCameraId]:undefined;
-  const settingsLabel=settingsCameraKey==='local'?'iPad':settingsDevice?.label??'Kamera';
+  const settingsLabel=settingsCameraKey==='local'?localCameraName:settingsDevice?.label??'Kamera';
   const settingsOnline=connected&&(settingsCameraKey==='local'?Boolean(integrated.identity):Boolean(settingsDevice?.active&&settingsDevice.online));
   const closeCameras=()=>{
     if(settingsCameraId)cameraControl.request(settingsCameraId,{kind:'calibration_cancel'});
@@ -468,8 +470,8 @@ export function App() {
   };
   useEffect(()=>{if(!cameraInBoard)setSelectedCameraKey(undefined);},[cameraInBoard]);
   const cameraChoices=[...(cameraAllowed?[{id:'local',label:localCameraName,available:connected}]:[]),
-    ...devices.devices.filter(d=>d.deviceId!==integrated.identity?.deviceId).map(d=>({id:d.deviceId,label:d.label,displayLabel:cameraControl.values[d.deviceId]?.state?.cameraLabel?d.label+' · '+cameraControl.values[d.deviceId].state!.cameraLabel:d.label,available:d.active&&d.online,reason:!d.active?'Auf diesem iPad nicht aktiv':!d.online?'Gerät offline':undefined}))];
-  const cameraMenuTabs=[...(cameraAllowed||ipadEnabled?[{id:'local',label:'iPad'}]:[]),...devices.devices.filter(device=>device.deviceId!==integrated.identity?.deviceId).map(device=>({id:device.deviceId,label:device.label}))];
+    ...devices.devices.filter(d=>d.deviceId!==integrated.identity?.deviceId).map(d=>({id:d.deviceId,label:d.label,displayLabel:cameraControl.values[d.deviceId]?.state?.cameraLabel?d.label+' · '+cameraControl.values[d.deviceId].state!.cameraLabel:d.label,available:d.active&&d.online,reason:!d.active?'Auf diesem Gerät nicht aktiv':!d.online?'Gerät offline':undefined}))];
+  const cameraMenuTabs=[...(cameraAllowed||ipadEnabled?[{id:'local',label:localCameraName}]:[]),...devices.devices.filter(device=>device.deviceId!==integrated.identity?.deviceId).map(device=>({id:device.deviceId,label:device.label}))];
   const cameraMenuTabIds=cameraMenuTabs.map(tab=>tab.id).join(',');
   useEffect(()=>{
     if(deviceSettingsOpen&&settingsCameraKey!==COLLECTION_CAMERA_TAB&&cameraMenuTabs.length&&!cameraMenuTabs.some(tab=>tab.id===settingsCameraKey))setSettingsCameraKey(cameraMenuTabs[0].id);
@@ -527,12 +529,13 @@ export function App() {
       <AppShell.Main>
       {ipadEnabled && <IpadCameraPanel
         identity={integrated.identity}
+        name={localCameraName}
         stillSource={ipadStills}
         awaitingBoardClear={awaitingBoardClear}
         controlsOnly
         settingsRequest={0}
         cameraOptions={cameraOptions}
-        onRequestDisconnect={() => setDisconnectCamera({ deviceId: null, label: 'Kamera dieses Geräts' })}
+        onRequestDisconnect={() => setDisconnectCamera({ deviceId: null, label: localCameraName })}
         onBoardCameraChange={setBoardCameraState}
         error={secure ? integrated.error : 'Öffne die lokale HTTPS-Adresse deines DartBrain-Servers, damit Safari auf die Kamera zugreifen kann.'}
         onStop={stopIpadCamera}
@@ -680,9 +683,19 @@ export function App() {
           onBoardCameraChange={on=>changeBoardCamera(on?settingsDevice.deviceId:null)} onGrab={()=>devices.grab(settingsDevice.deviceId)}
           onRelease={()=>devices.release(settingsDevice.deviceId)} onForget={()=>devices.forget(settingsDevice.deviceId)}
           onSetCamera={active=>devices.setCamera(settingsDevice.deviceId,active)} onPowerOff={()=>devices.powerOff(settingsDevice.deviceId)}/>:undefined}>
+        {settingsCameraKey === 'local' && <TextInput
+          label="Gerätename" description="Ohne eigenen Namen wird der erkannte Kameraname angezeigt."
+          placeholder={detectedCameraName || 'Dieses Gerät'} defaultValue={deviceName} maxLength={80}
+          onBlur={event => {
+            const name = event.currentTarget.value.trim();
+            saveDeviceName(name);
+            setDeviceName(name);
+          }}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+        />}
         {settingsCameraKey==='local'&&!ipadEnabled?<Stack>
-          <Text role={cameraCheck ? 'status' : undefined}>Die Kamera dieses iPads ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
-          <Button disabled={!connected||!cameraAllowed} onClick={()=>{void unlockEffectSound();setCameraRequested(true);}}>USB-Kamera auf diesem iPad verwenden</Button>
+          <Text role={cameraCheck ? 'status' : undefined}>Die Kamera dieses Geräts ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
+          <Button disabled={!connected||!cameraAllowed} onClick={()=>{void unlockEffectSound();setCameraRequested(true);}}>USB-Kamera auf diesem Gerät verwenden</Button>
         </Stack>:<CameraControls key={settingsCameraId??'local'} label={settingsLabel} state={settingsEntry?.state} busy={settingsEntry?.busy??false}
           preflight={cameraCheck}
           error={settingsEntry?.error ?? (cameraCheck && settingsCameraKey === 'local' && boardCameraState.status === 'error'

@@ -9,7 +9,7 @@ import { CreatePlayerProfileDialog } from '../components/profiles/PlayerProfiles
 import { PageHeader } from '../components/PageHeader';
 import { CameraIcon } from '../components/AppIcons';
 import type { IpadCameraAction } from '../components/IpadCameraPanel';
-import { MatchFormatFields, ModeSettingsFields } from '../components/MatchSettingsPanel';
+import { LocalMatchSettingsFields, MatchFormatFields, ModeSettingsFields } from '../components/MatchSettingsPanel';
 import { InvitePanel } from '../components/InvitePanel';
 import { ResponsiveBoxGrid, type ResponsiveBoxItem } from '../layout/ResponsiveBoxGrid';
 import { GridBox } from '../layout/GridBox';
@@ -111,10 +111,9 @@ export function LobbyPage({
           error={error} onAdd={onAddLocalPlayer} onRemove={onRemovePlayer} onReorder={canEdit ? onReorderPlayer : undefined}
           onCreate={() => setCreatingProfile(true)} />
       </AppCard>
-      <AppCard title="Spielformat">
+      <AppCard title="Spieleinstellungen">
         <div className="local-match-settings" data-testid="local-match-settings">
-          <MatchFormatFields settings={lobby.settings} modes={modes} canEdit={canEdit} onChange={onUpdateSettings} local />
-          <ModeSettingsFields settings={lobby.settings} modes={modes} canEdit={canEdit} onChange={onUpdateSettings} />
+          <LocalMatchSettingsFields settings={lobby.settings} modes={modes} canEdit={canEdit} onChange={onUpdateSettings} />
           <Text size="sm" c="dimmed">{formatGoal(lobby.settings, lobby.players.length)}</Text>
         </div>
       </AppCard>

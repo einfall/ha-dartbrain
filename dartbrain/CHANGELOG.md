@@ -1,3 +1,9 @@
+## 1.15.2
+
+- Spieleinstellungen in kompakten Gruppen mit frei wählbarer X01-Startpunktzahl.
+- Die Fehlwurf-Rückfrage öffnet einen Dialog und lässt die Spielkarten gleich groß.
+- Die integrierte Kamera zeigt ihre Gerätebezeichnung oder einen gespeicherten Wunschnamen.
+
 ## 1.15.1
 
 - Die Startseite zeigt die Version des geladenen App-Builds.

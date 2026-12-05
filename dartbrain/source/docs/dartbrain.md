@@ -11,7 +11,7 @@ Verwende auf dem iPad die HTTPS-Adresse deines eigenen DartBrain-Servers.
 2. Verbinde die USB-Kamera mit dem iPad. Öffne in Safari die im Terminal angezeigte
    **HTTPS-Adresse des Rechners**. Bei der Standardkonfiguration lautet sie beispielsweise
    `https://192.168.1.50:3001`. Verwende die tatsächliche Adresse deines Rechners.
-3. Tippe auf **USB-Kamera auf diesem iPad verwenden**. Erlaube den Kamerazugriff und wähle
+3. Tippe auf **USB-Kamera auf diesem Gerät verwenden**. Erlaube den Kamerazugriff und wähle
    deine externe Kamera aus der Liste. Richte die Scheibe anhand der Vorschau aus.
 4. Starte das lokale Spiel. Die Erkennung läuft auf dem iPad, während die Spielanzeige im
    selben Tab offen bleibt. Das Kameramenü ist auch während des Spiels erreichbar.
@@ -30,7 +30,7 @@ vertraut. Die Kameraauswahl zeigt die Geräte an, die Safari für diese Seite be
 Starte den Server mit `node dartbrain.mjs --camera-debug`. Wenn du aus dem Quellcode
 arbeitest, baue den Client mit `npm run build` und starte mit `npm start -- --camera-debug`.
 Öffne auf dem iPad den HTTPS-Diagnoselink aus dem Serverterminal in Safari. Lass die USB-Kamera
-angeschlossen, tippe auf **USB-Kamera auf diesem iPad verwenden** und wähle die interne Kamera,
+angeschlossen, tippe auf **USB-Kamera auf diesem Gerät verwenden** und wähle die interne Kamera,
 falls die USB-Kamera fehlt. Wenn die Vorschau schwarz bleibt, lass den Tab noch etwa 15 Sekunden
 offen. Der Diagnoselink bleibt bei Neustarts mit `--camera-debug` gleich, solange du dieselbe
 Serveradresse und denselben DartBrain-Datenordner verwendest.

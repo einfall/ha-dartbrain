@@ -350,14 +350,14 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
   useEffect(() => { cameraDiagnostic('ipad.status', { status }); }, [status]);
   const compactPreview = compact && cameraActive && !vision.error;
 
-  return <Paper withBorder p="sm" data-testid="ipad-camera" aria-label="iPad-Kamera">
+  return <Paper withBorder p="sm" data-testid="ipad-camera" aria-label={link.name}>
     <Group align="flex-start" wrap="wrap" gap="sm">
       <Box pos="relative" style={{
         width: compactPreview ? 54 : 'min(180px, 35vw)', aspectRatio: '1', overflow: 'hidden',
         borderRadius: 'var(--mantine-radius-sm)', background: '#151719', flexShrink: 0,
       }}>
         <video ref={vision.refs.video} muted autoPlay playsInline data-testid="ipad-camera-preview"
-          className="match-board__live" aria-label="Livebild der iPad-Kamera"
+          className="match-board__live" aria-label={'Livebild · ' + link.name}
           style={digitalZoom === 1 ? undefined : { transform: `scale(${digitalZoom})` }} />
         {calibrationConfirmation && <BoardCalibrationOverlay confirmation={calibrationConfirmation} />}
       </Box>
@@ -386,7 +386,7 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
             {compactPreview ? 'Vorschau vergrößern' : 'Vorschau verkleinern'}
           </Button>}
           <Button size="xs" variant="light" disabled={!ready} onClick={() => setTools('settings')}>Kameraeinstellungen</Button>
-          <Button size="xs" variant="default" onClick={() => { stopCamera(); onStop?.(); }}>iPad-Modus beenden</Button>
+          <Button size="xs" variant="default" onClick={() => { stopCamera(); onStop?.(); }}>Kamera trennen</Button>
         </Group>
       </Stack>
     </Group>

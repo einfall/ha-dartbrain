@@ -184,7 +184,7 @@ function normalizeCode(raw: unknown): string | null {
  * what makes the whole scheme survive a restart without anyone being able to squat a pairing:
  * recreating an entry requires the token, and naming a device at all requires its 128-bit id.
  */
-export function verifyDevice(deviceId: unknown, token: unknown, name = ''): DeviceRecord | null {
+export function verifyDevice(deviceId: unknown, token: unknown): DeviceRecord | null {
   if (typeof deviceId !== 'string' || deviceId.length < 16 || deviceId.length > 64) return null;
   if (typeof token !== 'string' || token.length < 32 || token.length > 128) return null;
 
@@ -193,12 +193,11 @@ export function verifyDevice(deviceId: unknown, token: unknown, name = ''): Devi
   if (existing) {
     if (!sameSecret(tokenHash, existing.tokenHash)) return null;
     existing.connected = true;
-    if (name) existing.name = name;
     return existing;
   }
 
   evictIfFull();
-  const record: DeviceRecord = { id: deviceId, tokenHash, name, connected: true, cameraActive: false, mediaTier: 'disabled' };
+  const record: DeviceRecord = { id: deviceId, tokenHash, name: '', connected: true, cameraActive: false, mediaTier: 'disabled' };
   devices.set(deviceId, record);
 
   // A claim parked against this id before we knew the real hash was a squat if it disagrees.
@@ -379,6 +378,10 @@ export function ownerOf(deviceId: string): string | null {
   const claim = claims.get(deviceId);
   if (!device || !claim) return null;
   return sameSecret(claim.tokenHash, device.tokenHash) ? claim.sessionId : null;
+}
+
+export function isIntegratedCamera(deviceId: string): boolean {
+  return claims.get(deviceId)?.temporary === true && ownerOf(deviceId) !== null;
 }
 
 export interface DeviceView {

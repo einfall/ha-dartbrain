@@ -86,7 +86,7 @@ test('shows durable training images without live evidence, preserves them after 
  await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}});
  await page.goto('/');await openCameraMenu(page);
  const cameras=page.getByRole('dialog',{name:'Kameras',exact:true});
- await cameras.getByRole('button',{name:'USB-Kamera auf diesem iPad verwenden',exact:true}).click();
+ await cameras.getByRole('button',{name:'USB-Kamera auf diesem Gerät verwenden',exact:true}).click();
  await expect(cameras.getByLabel('Kamera auf diesem Gerät',{exact:true})).toBeEnabled({timeout:30000});
  await cameras.getByLabel('Kamera auf diesem Gerät',{exact:true}).selectOption({label:'USB Training'});
  await expect(cameras.getByTestId('camera-settings-preview')).toBeVisible();

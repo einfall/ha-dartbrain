@@ -43,7 +43,7 @@ export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear,
     : `Dart ${(skipped < 0 ? dartCount : skipped) + 1} noch nicht erkannt${visit?.confirmCameraMisses ? ' · Fehlwürfe prüfen' : ''}`;
   const detail = manual ? 'Kamera-Wertung pausiert'
     : camera.status === 'error' && camera.message ? camera.message
-    : waiting ? 'Warte auf leere Scheibe'
+    : awaitingClear ? 'Darts entfernen – die Kamera wartet auf ein leeres Board.'
     : camera.scoring ? recorded + next : 'Keine automatische Erkennung';
 
   return <Group gap="xs" wrap="nowrap" align="center" className="match-board__camera" data-status={camera.status}

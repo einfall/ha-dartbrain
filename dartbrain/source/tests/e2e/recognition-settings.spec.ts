@@ -13,17 +13,33 @@ async function profile(page: Page, camera: string) {
   return page.evaluate(label => JSON.parse(localStorage.getItem('dartbrain_scorer_settings') ?? '{}').profilesByCamera?.[label] ?? null, camera);
 }
 
-test('percent confidence and confirmation count follow each local camera and survive reload', async ({ page, context }) => {
+test('local camera recognition settings and the device name survive reload', async ({ page, context }) => {
   test.setTimeout(90000);
   await context.grantPermissions(['camera']);
+  await page.addInitScript(() => {
+    const state = window as unknown as { currentScorerName?: string };
+    const Socket = WebSocket;
+    window.WebSocket = class extends Socket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        this.addEventListener('message', event => {
+          if (typeof event.data !== 'string') return;
+          const message = JSON.parse(event.data);
+          if (message.type === 'devices_state') state.currentScorerName = message.devices[0]?.name;
+        });
+      }
+    };
+  });
   await installFakeCamera(page, scenes, { devices: [{ deviceId: 'usb-a', label: 'USB A' }, { deviceId: 'usb-b', label: 'USB B' }] });
   await page.goto('/');
   let menu = await openCameraMenu(page);
-  await menu.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  await menu.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).click();
   let camera = menu.getByLabel('Kamera auf diesem Gerät', { exact: true });
   await expect(camera).toBeEnabled({ timeout: 30000 });
   await camera.selectOption('usb-a');
   await expect(menu.getByLabel(thresholdName, { exact: true })).toBeEnabled({ timeout: 30000 });
+  await expect(menu.getByRole('tab', { name: 'USB A', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { currentScorerName?: string }).currentScorerName)).toBe('USB A');
   await expect(menu.getByLabel(thresholdName, { exact: true })).toHaveValue('80 %');
   await expect(menu.getByLabel('Bestätigungsbilder', { exact: true })).toHaveValue('2');
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -39,17 +55,30 @@ test('percent confidence and confirmation count follow each local camera and sur
   await expect(menu.getByLabel('Bestätigungsbilder', { exact: true })).toHaveValue('2');
   await menu.getByLabel('Bestätigungsbilder', { exact: true }).selectOption('3');
   await expect.poll(async () => (await profile(page, 'USB B'))?.confirmationFrames).toBe(3);
+  const name = 'Tablet an der Dartscheibe';
+  await expect(menu.getByRole('tab', { name: 'USB B', exact: true })).toBeVisible();
+  await menu.getByLabel('Gerätename', { exact: true }).fill(name);
+  await menu.getByLabel('Gerätename', { exact: true }).press('Enter');
+  await expect(menu.getByRole('tab', { name, exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { currentScorerName?: string }).currentScorerName)).toBe(name);
   await closeCameraMenu(page);
   await page.reload();
   menu = await openCameraMenu(page);
+  await expect(menu.getByRole('tab', { name, exact: true })).toBeVisible();
+  await expect(menu.getByLabel('Gerätename', { exact: true })).toHaveValue(name);
   camera = menu.getByLabel('Kamera auf diesem Gerät', { exact: true });
-  if (!await camera.isVisible()) await menu.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  if (!await camera.isVisible()) await menu.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).click();
   await expect(camera).toBeEnabled({ timeout: 30000 });
   await camera.selectOption('usb-a');
   await expect(menu.getByLabel(thresholdName, { exact: true })).toHaveValue('75 %', { timeout: 30000 });
   await expect(menu.getByLabel('Bestätigungsbilder', { exact: true })).toHaveValue('1');
   await camera.selectOption('usb-b');
   await expect(menu.getByLabel('Bestätigungsbilder', { exact: true })).toHaveValue('3', { timeout: 30000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { currentScorerName?: string }).currentScorerName)).toBe(name);
+  await menu.getByLabel('Gerätename', { exact: true }).clear();
+  await menu.getByLabel('Gerätename', { exact: true }).press('Enter');
+  await expect(menu.getByRole('tab', { name: 'USB B', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { currentScorerName?: string }).currentScorerName)).toBe('USB B');
 });
 
 test('tablet changes recognition settings on the paired camera and reads the saved values back', async ({ page, browser, baseURL }) => {

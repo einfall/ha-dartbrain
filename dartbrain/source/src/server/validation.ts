@@ -14,6 +14,7 @@ import { DEVICES_PER_USER } from './capacity';
 
 const NAME_MIN = 1;
 const NAME_MAX = 20;
+const SCORER_NAME_MAX = 80;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/g;
 
@@ -35,9 +36,17 @@ export function nameIsTaken(players: Player[], name: string, exceptPlayerId?: st
 }
 
 export function sanitizeName(raw: unknown): string | null {
+  return sanitizeDisplayName(raw, NAME_MAX);
+}
+
+export function sanitizeScorerName(raw: unknown): string | null {
+  return sanitizeDisplayName(raw, SCORER_NAME_MAX);
+}
+
+function sanitizeDisplayName(raw: unknown, maximumLength: number): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim().replace(CONTROL_CHARS, '');
-  if (trimmed.length < NAME_MIN || trimmed.length > NAME_MAX) return null;
+  if (trimmed.length < NAME_MIN || trimmed.length > maximumLength) return null;
   return trimmed;
 }
 

@@ -272,7 +272,9 @@ test.describe('camera scoring, end to end', () => {
       camera.send({ type: 'scorer_tips', tips: [] });
     });
     await expect(player.locator('[data-player="Alice"]').getByText('311', { exact: true })).toBeVisible();
-    await player.getByRole('button', { name: 'Mit Fehlwürfen abschließen' }).click();
+    await player.getByRole('button', { name: 'Fehlwürfe prüfen' }).click();
+    await player.getByRole('dialog', { name: 'Fehlwürfe prüfen' })
+      .getByRole('button', { name: 'Mit Fehlwürfen abschließen' }).click();
     await expect(player.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
     await expect(waiting).toBeHidden();
 

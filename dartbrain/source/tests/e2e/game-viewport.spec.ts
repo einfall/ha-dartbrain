@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 import {test} from './dartbrain-fixtures';
-import {setupLocalMatch} from './appHelpers';
+import {clickT20,setupLocalMatch} from './appHelpers';
 
 test('fits the available game width and keeps every card reachable in portrait and landscape',async({page},info)=>{
  await setupLocalMatch(page,['Ben'],301);
@@ -46,6 +46,51 @@ test('fits the empty-board action below the board without pushing tablet control
  await expect(page.getByRole('button',{name:'Board ist leer',exact:true})).toBeVisible();
  await expect.poll(async()=>{const r=await page.locator('[data-grid-item="visit"]').boundingBox();return r!.y+r!.height;}).toBeLessThanOrEqual(1024);
  await page.screenshot({path:info.outputPath('awaiting-clear.png'),fullPage:true});
+});
+
+test('offers camera misses without resizing the board or dart cards', async ({ page }) => {
+  let sendMatch: ((confirmMisses: boolean) => void) | undefined;
+  await page.routeWebSocket('**/ws', socket => {
+    const server = socket.connectToServer();
+    server.onMessage(raw => {
+      const message = JSON.parse(String(raw));
+      if (message.type === 'match_state' && message.match.currentVisit?.darts.length === 1) {
+        sendMatch = confirmMisses => socket.send(JSON.stringify({
+          ...message, match: { ...message.match, currentVisit: {
+            ...message.match.currentVisit, confirmCameraMisses: confirmMisses || undefined,
+          } },
+        }));
+      }
+      socket.send(raw);
+    });
+  });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await setupLocalMatch(page, ['Ben'], 301);
+  await clickT20(page);
+  const prompt = page.getByRole('button', { name: 'Fehlwürfe prüfen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Fehlwürfe prüfen' });
+  const measure = () => page.locator(
+    '.frontend-board-area, [data-grid-item="visit"], [data-visit-slots], [data-testid="visit-footer"], [data-testid="visit-evidence-space"]',
+  ).evaluateAll(elements => elements.map(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return [width, height];
+  }));
+  await expect(page.getByTestId('visit-total')).toHaveText('60');
+  await expect.poll(() => Boolean(sendMatch)).toBe(true);
+  const before = await measure();
+  sendMatch!(true);
+  await expect(prompt).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect.poll(measure).toEqual(before);
+  await prompt.click();
+  await expect(dialog).toContainText('Sind die übrigen Würfe Fehlwürfe?');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('visit-total')).toHaveText('60');
+  await expect.poll(measure).toEqual(before);
+  await prompt.click();
+  await dialog.getByRole('button', { name: 'Mit Fehlwürfen abschließen' }).click();
+  await expect(page.getByTestId('visit-total')).toHaveText('0');
 });
 
 

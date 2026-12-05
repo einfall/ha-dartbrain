@@ -41,7 +41,7 @@ export function MatchSettingsPanel({ settings, modes, canEdit, onChange }: Match
   );
 }
 
-const localFormatFields: SettingsField[] = MATCH_FIELDS.map(field => {
+const localFormatFields: SettingsField[] = [...MATCH_FIELDS].reverse().map(field => {
   if (field.key === 'setsToWinMatch') return { ...field, label: 'Gewinnsätze' };
   if (field.key !== 'legsToWinSet' || field.kind !== 'number') return field;
 
@@ -56,25 +56,30 @@ const localFormatFields: SettingsField[] = MATCH_FIELDS.map(field => {
   return { ...field, label: 'Leg-Format', options };
 });
 
-export function MatchFormatFields({ settings, modes, canEdit, onChange, local = false }: MatchSettingsPanelProps & { local?: boolean }) {
+function GameModeField({ settings, modes, canEdit, onChange, compact = false }: MatchSettingsPanelProps & { compact?: boolean }) {
+  return <NativeSelect
+    className={compact ? 'local-match-settings__row' : undefined}
+    id="game-mode"
+    label="Game"
+    aria-label="Game"
+    value={settings.mode}
+    onChange={(event) => onChange({ mode: event.currentTarget.value })}
+    disabled={!canEdit || modes.length === 0}
+    data={modes.map((mode) => ({ value: mode.id, label: mode.label }))}
+  />;
+}
+
+export function MatchFormatFields({ settings, modes, canEdit, onChange }: MatchSettingsPanelProps) {
   const setFormat = (key: string, value: SettingsValue) => onChange({ [key]: value });
 
   return (
     <SettingsFields
-      fields={local ? localFormatFields : MATCH_FIELDS}
+      fields={MATCH_FIELDS}
       values={{ setsToWinMatch: settings.setsToWinMatch, legsToWinSet: settings.legsToWinSet }}
       canEdit={canEdit}
       onChange={setFormat}
     >
-      <NativeSelect
-        id="game-mode"
-        label="Game"
-        aria-label="Game"
-        value={settings.mode}
-        onChange={(event) => onChange({ mode: event.currentTarget.value })}
-        disabled={!canEdit || modes.length === 0}
-        data={modes.map((mode) => ({ value: mode.id, label: mode.label }))}
-      />
+      <GameModeField settings={settings} modes={modes} canEdit={canEdit} onChange={onChange} />
     </SettingsFields>
   );
 }
@@ -91,4 +96,21 @@ export function ModeSettingsFields({ settings, modes, canEdit, onChange }: Match
       onChange={setMode}
     />
   );
+}
+
+export function LocalMatchSettingsFields(props: MatchSettingsPanelProps) {
+  const { settings, modes, canEdit, onChange } = props;
+  const fields = modes.find(mode => mode.id === settings.mode)?.fields ?? [];
+  const scoreFields = fields.filter(field => field.key === 'startScore');
+  const ruleFields = fields.filter(field => field.key !== 'startScore');
+  const setMode = (key: string, value: SettingsValue) => onChange({ modeSettings: { [key]: value } });
+  const setFormat = (key: string, value: SettingsValue) => onChange({ [key]: value });
+  return <>
+    <SettingsFields compact fields={scoreFields} values={settings.modeSettings} canEdit={canEdit} onChange={setMode}>
+      <GameModeField {...props} compact />
+    </SettingsFields>
+    {ruleFields.length > 0 && <SettingsFields compact fields={ruleFields} values={settings.modeSettings} canEdit={canEdit} onChange={setMode} />}
+    <SettingsFields compact fields={localFormatFields} canEdit={canEdit} onChange={setFormat}
+      values={{ legsToWinSet: settings.legsToWinSet, setsToWinMatch: settings.setsToWinMatch }} />
+  </>;
 }

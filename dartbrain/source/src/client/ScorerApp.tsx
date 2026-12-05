@@ -29,9 +29,10 @@ import type { BoardCameraState } from './components/IpadCameraPanel';
  * need: the page decides when this device has waited long enough, and the link is what closes the
  * socket when it has. Passing it down and taking it back up is what keeps that a single value.
  */
-export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear = false, settingsRequest = 0,
+export function ScorerApp({ embedded, embeddedName, onStop, embeddedStills, awaitingBoardClear = false, settingsRequest = 0,
   cameraOptions, onRequestDisconnect, onBoardCameraChange }: {
   embedded?: ScorerIdentity;
+  embeddedName?: string;
   onStop?: () => void;
   embeddedStills?: RefObject<StillSource | null>;
   awaitingBoardClear?: boolean;
@@ -74,7 +75,7 @@ export function ScorerApp({ embedded, onStop, embeddedStills, awaitingBoardClear
 
   const [remoteCamera] = useState(()=>new CameraRemoteBridge(transmission));
   const [trainingFrames] = useState(() => new TrainingFrames(transmission));
-  const link = useScorerLink({ integratedIdentity: embedded, standby, onServerMessage: (msg) => {
+  const link = useScorerLink({ integratedIdentity: embedded, integratedName: embeddedName, standby, onServerMessage: (msg) => {
     if(msg.type==='camera_preview_request'||msg.type==='camera_preview_signal'){privatePreviewHandler.current?.(msg);}
     else if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.sendBestEffort(message));}
     else if (msg.type === 'training_frame_request') {

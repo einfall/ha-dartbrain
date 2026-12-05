@@ -55,7 +55,7 @@ test('pinches local camera hardware zoom, preserves page scale and camera-specif
   await installFakeCamera(page, scenes, { devices: [{ deviceId: 'usb-optical', label: 'USB Zoom' }, { deviceId: 'usb-fixed', label: 'USB Fixed' }] });
   await zoomCamera(page, 'USB Zoom'); await page.goto('/');
   const menu = await openCameraMenu(page);
-  await menu.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  await menu.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).click();
   const select = menu.getByLabel('Kamera auf diesem Gerät', { exact: true });
   await expect(select).toBeEnabled({ timeout: 30000 }); await select.selectOption('usb-optical');
   const input = menu.getByLabel('Optischer Zoom', { exact: true }), preview = menu.getByTestId('camera-settings-preview');

@@ -85,7 +85,7 @@ test('captures device tabs, private calibration and image collection', async ({ 
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } })).ok()).toBe(true);
   await page.goto('/');
   const menu = await openCameraMenu(page);
-  await menu.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).click();
+  await menu.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).click();
   await expect(menu.getByLabel('Kamera auf diesem Gerät', { exact: true })).toBeEnabled({ timeout: 30_000 });
   await menu.getByLabel('Kamera auf diesem Gerät', { exact: true }).selectOption({ label: 'USB-Kamera' });
   await expect(menu.getByTestId('camera-settings-preview')).toBeVisible();

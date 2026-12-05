@@ -89,7 +89,7 @@ test('selects a USB camera, plays and corrects a camera dart on the same tablet,
   await expect(preview).toHaveCount(0);
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).tap();
   await page.getByRole('tab', { name: 'Kamera', exact: true }).tap();
-  await page.getByRole('button', { name: 'USB-Kamera auf diesem iPad verwenden', exact: true }).tap();
+  await page.getByRole('button', { name: 'USB-Kamera auf diesem Gerät verwenden', exact: true }).tap();
   const cameras = page.getByLabel('Kamera auswählen', { exact: true });
   await cameras.selectOption({ label: 'Tablet camera' });
   await expect(preview).toBeVisible();
@@ -265,7 +265,7 @@ test('restores the local match and camera, then checks and calibrates the select
   await page.getByRole('button', { name: 'Weiter', exact: true }).tap();
   const clearing = page.getByText(/Darts entfernen.*Kamera wartet auf ein leeres Board/);
   await expect(clearing).toBeVisible();
-  await expect(boardStatus).toContainText('Warte auf leere Scheibe');
+  await expect(boardStatus).toContainText('Scheibe nicht leer');
   await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeDisabled();
   await showScene(page, 'covered');
   await cameraControl.tap();

@@ -104,17 +104,18 @@ describe('integrated camera connection', () => {
     expect(secondTab.tokenHash).not.toEqual(tokenHash);
     const claim = { deviceId: identity.deviceId, tokenHash, grabbedAt: 200 };
     page.send({ type: 'activate_devices', temporary: true, devices: [claim] });
-    camera.send({ type: 'scorer_hello', ...identity, name: 'iPad-Kamera' });
+    const name = 'Tablet an der Dartscheibe';
+    camera.send({ type: 'scorer_hello', ...identity, name });
     expect(camera.last('scorer_state')?.status).toBe('active');
     expect(page.last('devices_state')?.devices).toEqual(expect.arrayContaining([
       expect.objectContaining({ deviceId: remote.deviceId, online: true }),
-      expect.objectContaining({ deviceId: identity.deviceId, name: 'iPad-Kamera', online: true }),
+      expect.objectContaining({ deviceId: identity.deviceId, name, online: true }),
     ]));
     expect(page.count('device_paired')).toBe(1); // only the external camera used a pairing code
 
     camera.disconnect();
     const reconnected = connect();
-    reconnected.send({ type: 'scorer_hello', ...identity, name: 'iPad-Kamera' });
+    reconnected.send({ type: 'scorer_hello', ...identity, name });
     expect(reconnected.last('scorer_state')?.status).toBe('active');
     page.send({ type: 'deactivate_device', deviceId: identity.deviceId });
     expect(reconnected.last('scorer_state')?.status).toBe('waiting');

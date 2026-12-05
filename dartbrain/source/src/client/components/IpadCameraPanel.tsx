@@ -41,9 +41,10 @@ export function revealIpadCamera() {
 }
 
 /** Load the camera code on demand. A failed download leaves the scoreboard usable. */
-export function IpadCameraPanel({ identity, error, onStop, stillSource, awaitingBoardClear, controlsOnly, settingsRequest,
+export function IpadCameraPanel({ identity, name, error, onStop, stillSource, awaitingBoardClear, controlsOnly, settingsRequest,
   cameraOptions, onRequestDisconnect, onBoardCameraChange }: {
   identity: ScorerIdentity | null;
+  name: string;
   error: string | null;
   onStop: () => void;
   stillSource: RefObject<StillSource | null>;
@@ -73,7 +74,7 @@ export function IpadCameraPanel({ identity, error, onStop, stillSource, awaiting
   }, [message, onBoardCameraChange]);
   return (
     <section id={IPAD_CAMERA_PANEL} data-testid={IPAD_CAMERA_PANEL} tabIndex={-1}
-      className={'ipad-camera-panel' + (controlsOnly ? ' ipad-camera-panel--in-board' : '')} aria-label="iPad-Kamera"
+      className={'ipad-camera-panel' + (controlsOnly ? ' ipad-camera-panel--in-board' : '')} aria-label={name}
       inert={controlsOnly}>
       {diagnostics !== 'off' && <Text size="xs" role="status" mb="xs">{diagnosisLabels[diagnostics]}</Text>}
       {message || !Scorer || !identity ? (
@@ -85,7 +86,7 @@ export function IpadCameraPanel({ identity, error, onStop, stillSource, awaiting
             <Button variant="default" onClick={onStop}>Abbrechen</Button>
           </Group>
         </Paper>
-      ) : <Scorer key={identity.deviceId} embedded={identity} onStop={onStop}
+      ) : <Scorer key={identity.deviceId} embedded={identity} embeddedName={name} onStop={onStop}
         embeddedStills={stillSource} awaitingBoardClear={awaitingBoardClear} settingsRequest={settingsRequest}
         cameraOptions={cameraOptions} onRequestDisconnect={onRequestDisconnect} onBoardCameraChange={onBoardCameraChange} />}
       {message && settingsRequest > 0 && <Modal opened title="Kameraeinstellungen" centered onClose={onStop}>

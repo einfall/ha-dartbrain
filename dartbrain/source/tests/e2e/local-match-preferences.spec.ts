@@ -83,6 +83,24 @@ test('ignores malformed and removed device preferences without breaking a new lo
   await expect(page.getByLabel('Target Score')).toHaveValue('500');
 });
 
+test('accepts a custom starting score and keeps it in the local match settings', async ({ page }) => {
+  await page.goto('/');
+  await openSetup(page);
+  const score = page.getByLabel('Starting Score', { exact: true });
+  await score.selectOption('custom');
+  const dialog = page.getByRole('dialog', { name: 'Eigene Startpunktzahl' });
+  await expect(dialog.getByLabel('Startpunktzahl')).toHaveValue('301');
+  await dialog.getByLabel('Startpunktzahl').fill('401');
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(score).toHaveValue('401');
+  await page.getByRole('button', { name: 'Zurück zur Startseite', exact: true }).click();
+  await openSetup(page);
+  await expect(score).toHaveValue('401');
+  await score.selectOption('custom');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(score).toHaveValue('401');
+});
+
 for (const display of [{ width: 393, height: 852, zoom: 150 }, { width: 1440, height: 900, zoom: 100 }]) {
   test('keeps the fixed action and final setting reachable at ' + display.width + 'px and ' + display.zoom + '% app zoom', async ({ page }) => {
     await page.setViewportSize(display);

@@ -348,9 +348,6 @@ export function MatchScreen({
             onAcceptVideo={onAcceptVideo}
             onDeclineVideo={onDeclineVideo}
             />
-            {!reviewed && isMyTurn && awaitingClear && onConfirmBoardEmpty && <Group justify="flex-end" mt="xs">
-              <Button size="xs" variant="default" onClick={()=>setConfirmEmptyOpen(true)}>Board ist leer</Button>
-            </Group>}
             <Modal opened={confirmEmptyOpen} onClose={()=>setConfirmEmptyOpen(false)} title="Leere Scheibe bestätigen" centered>
               <Stack><Text>Alle Darts entfernt? Die Kamerasperre wird für diese Aufnahme manuell aufgehoben. Punkte bleiben unverändert.</Text>
               <Group justify="flex-end"><Button variant="default" onClick={()=>setConfirmEmptyOpen(false)}>Abbrechen</Button>
@@ -360,6 +357,8 @@ export function MatchScreen({
               {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
                 dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active} />}
               <Stack className="match-board__readouts" align="flex-end" gap={4}>
+                {!reviewed && isMyTurn && awaitingClear && onConfirmBoardEmpty &&
+                  <Button size="compact-xs" variant="default" onClick={() => setConfirmEmptyOpen(true)}>Board ist leer</Button>}
                 {!reviewed && cameraRecognition}
                 {!isSpectator && confidence !== undefined && <Text size="xs" c="dimmed">
                   Letzter Kameratreffer · {formatRecognitionConfidence(confidence)}

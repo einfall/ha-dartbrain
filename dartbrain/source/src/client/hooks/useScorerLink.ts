@@ -39,6 +39,7 @@ interface ScorerLinkOptions {
   standby?: boolean;
   /** A scorer mounted alongside the owning match page uses private, in-memory credentials. */
   integratedIdentity?: ScorerIdentity;
+  integratedName?: string;
   /**
    * Also called for every frame, before this hook handles it. Lets a second concern — media — share
    * the one socket without this hook knowing anything about it, exactly as `useMatch` does for the
@@ -47,10 +48,11 @@ interface ScorerLinkOptions {
   onServerMessage?: (msg: ServerMessage) => void;
 }
 
-export function useScorerLink({ standby = false, onServerMessage, integratedIdentity }: ScorerLinkOptions = {}) {
+export function useScorerLink({ standby = false, onServerMessage, integratedIdentity, integratedName }: ScorerLinkOptions = {}) {
   const integrated = integratedIdentity !== undefined;
   const [identity, setIdentity] = useState<ScorerIdentity | null>(() => integratedIdentity ?? loadIdentity());
-  const [name, setName] = useState(() => integrated ? 'iPad-Kamera' : loadDeviceName());
+  const [savedName, setName] = useState(() => integrated ? '' : loadDeviceName());
+  const name = integrated ? integratedName ?? 'Dieses Gerät' : savedName;
   const [state, setState] = useState<ScorerStateMessage | null>(null);
   const [refusal, setRefusal] = useState<'unpaired' | 'bad_code' | 'server_full' | null>(null);
   const [pairing, setPairing] = useState(false);
@@ -226,6 +228,11 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
       send({ type: 'scorer_hello', deviceId: current.deviceId, token: current.token, name: nameRef.current });
     }
   }, [connected, send, forfeitPairing]);
+
+  useEffect(() => {
+    // The owner socket may claim the temporary camera after the scorer has said hello.
+    if (integrated && connected && state?.status === 'active') sendBestEffort({ type: 'scorer_name', name });
+  }, [integrated, connected, state?.status, name, sendBestEffort]);
 
   const pair = useCallback((code: string) => {
     if (integrated) return;

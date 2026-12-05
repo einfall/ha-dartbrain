@@ -9,7 +9,6 @@ import {pairingCode,renameScorerDevice,setSwitch,skipOnboarding,startScorerCamer
 test.use({mediaEnabled:true,viewport:{width:1024,height:768},hasTouch:true});
 const SCENES={empty:fileURLToPath(new URL('../media/board-empty.jpg',import.meta.url)),darts:fileURLToPath(new URL('../media/board-three-darts.jpg',import.meta.url))};
 const USB='USB Board';
-const USB_LABEL='iPad · '+USB;
 
 async function selectCamera(page:Page,name:string){
  await page.getByRole('button',{name:'Ansicht wählen',exact:true}).click();
@@ -19,7 +18,7 @@ async function selectCamera(page:Page,name:string){
 }
 async function openSettings(page:Page,name:string,allowFallback=false){
  await selectCamera(page,name);
- if(name===USB_LABEL){
+ if(name===USB){
   const preview=page.locator('[data-grid-item="board"] video');await expect(preview).toBeVisible();
   await expect.poll(()=>preview.evaluate((video:HTMLVideoElement)=>(video.srcObject as MediaStream|null)?.getVideoTracks().find(track=>track.readyState==='live')?.label)).toBe(USB);
  }else if(!allowFallback){
@@ -32,7 +31,7 @@ async function openSettings(page:Page,name:string,allowFallback=false){
  }
  await page.getByRole('button',{name:'Kameras',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Kameras',exact:true});
- await expect(dialog.getByRole('tab',{name:name===USB_LABEL?'iPad':name,exact:true})).toHaveAttribute('aria-selected','true');
+ await expect(dialog.getByRole('tab',{name:name,exact:true})).toHaveAttribute('aria-selected','true');
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('slider',{name:'Kamera-Zoom',exact:true})).toBeEnabled({timeout:15000});
  return dialog;
@@ -137,7 +136,7 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  expect((await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}})).ok()).toBe(true);
  await page.goto('/');
  const cameras=await openCameraMenu(page);
- await cameras.getByRole('button',{name:'USB-Kamera auf diesem iPad verwenden',exact:true}).click();
+ await cameras.getByRole('button',{name:'USB-Kamera auf diesem Gerät verwenden',exact:true}).click();
  await expect(cameras.getByLabel('Kamera auf diesem Gerät',{exact:true})).toBeEnabled({timeout:30000});
  await expect(cameras.getByLabel('Kamera auf diesem Gerät',{exact:true})).toHaveValue('');
  await cameras.getByLabel('Kamera auf diesem Gerät',{exact:true}).selectOption({label:USB});
@@ -175,7 +174,7 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
   await settingsA.getByRole('tab',{name:'Android rechts',exact:true}).click();
   await expect(settingsA.getByRole('slider',{name:'Kamera-Zoom',exact:true})).toHaveAttribute('aria-valuenow','1');
   await expect(page.locator('.board-camera-picker')).toHaveAttribute('data-selected-camera',boardSelection!);
-  await settingsA.getByRole('tab',{name:'iPad',exact:true}).click();
+  await settingsA.getByRole('tab',{name:USB,exact:true}).click();
   const actualCamera=await page.getByTestId('ipad-camera-preview').evaluate((video:HTMLVideoElement)=>({
    trackLabel:(video.srcObject as MediaStream|null)?.getVideoTracks()[0]?.label,
    trackDeviceId:(video.srcObject as MediaStream|null)?.getVideoTracks()[0]?.getSettings().deviceId,
@@ -200,13 +199,13 @@ test('selects USB and two phone views on the tablet and preserves isolated zoom 
   await expect(settingsB.getByRole('slider',{name:'Kamera-Zoom',exact:true})).toHaveAttribute('aria-valuenow','1');
   await adjust(settingsB,'Kamera-Zoom','ArrowRight',1.05);await adjust(settingsB,'Kamera-Zoom','ArrowRight',1.1);await lens(settingsB,-2);
   await closeSettings(settingsB);
-  const settingsUsb=await openSettings(page,USB_LABEL);
+  const settingsUsb=await openSettings(page,USB);
   await expect(settingsUsb).toContainText(USB);
   await expect(settingsUsb.getByRole('slider',{name:'Kamera-Zoom',exact:true})).toHaveAttribute('aria-valuenow','1');
   for(const value of [1.05,1.1,1.15])await adjust(settingsUsb,'Kamera-Zoom','ArrowRight',value);
   await lens(settingsUsb,3);await closeSettings(settingsUsb);
   // Reopening, switching and even a mounted phone's reload must not transplant another lens.
-  for(const [name,zoom,lensValue] of [['iPhone links',1.05,1],['Android rechts',1.1,-2],[USB_LABEL,1.15,3]] as const){
+  for(const [name,zoom,lensValue] of [['iPhone links',1.05,1],['Android rechts',1.1,-2],[USB,1.15,3]] as const){
    const settings=await openSettings(page,name);
    await expect.poll(async()=>Number(await settings.getByRole('slider',{name:'Kamera-Zoom',exact:true}).getAttribute('aria-valuenow'))).toBeCloseTo(zoom,4);
    await readLens(settings,lensValue);await closeSettings(settings);
@@ -243,7 +242,7 @@ test('keeps an offline selected camera identified and never applies its controls
   await expect(settings.getByRole('tab',{name:'Montiertes iPhone',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(page.getByTestId('selected-camera-name')).toContainText('Montiertes iPhone');
   await closeSettings(settings);
-  const usb=await openSettings(page,USB_LABEL);
+  const usb=await openSettings(page,USB);
   await expect(usb.getByRole('slider',{name:'Kamera-Zoom',exact:true})).toHaveAttribute('aria-valuenow','1');
   await expect(usb.getByText('Gespeicherte Linsenkorrektur: 0',{exact:true})).toBeVisible();
   await closeSettings(usb);
@@ -254,7 +253,7 @@ test('keeps an offline selected camera identified and never applies its controls
 test('recovers a paused inference video, verifies the empty board and refreshes the calibration still',async({page,context},info)=>{
  test.setTimeout(120000);
  await startUsbMatch(page,context);
- await selectCamera(page,USB_LABEL);
+ await selectCamera(page,USB);
  const source=page.getByTestId('ipad-camera-preview');
  await showScene(page,'darts');
  await expect(page.getByRole('button',{name:/Wurf 3 korrigieren:/})).toBeVisible({timeout:30000});
@@ -267,7 +266,7 @@ test('recovers a paused inference video, verifies the empty board and refreshes 
  await expect.poll(()=>source.evaluate((v:HTMLVideoElement)=>v.paused)).toBe(false);
  await expect(page.locator('[data-waiting="true"]')).toHaveCount(0,{timeout:15000});
  const slots=await page.locator('[data-visit-slot]').allTextContents();
- const dialog=await openSettings(page,USB_LABEL);
+ const dialog=await openSettings(page,USB);
  await dialog.getByRole('button',{name:'Kalibrieren',exact:true}).click();
  await expect(dialog.getByText(/Eingefrorene Aufnahme/)).toBeVisible();
  const pixels=()=>dialog.getByTestId('camera-settings-preview').locator('canvas').evaluate((c:HTMLCanvasElement)=>c.toDataURL());
@@ -363,7 +362,7 @@ test('private tabs work with both sharing switches off and persist settings per 
   await expect(menu.getByTestId('camera-settings-native-video')).toBeVisible({timeout:20000});
   await adjust(menu,'Kamera-Zoom','ArrowRight',1.05);await lens(menu,1);
   await expect(menu.getByRole('switch',{name:/^Kamerabilder im Spiel teilen/})).not.toBeChecked();
-  await menu.getByRole('tab',{name:'iPad',exact:true}).click();
+  await menu.getByRole('tab',{name:USB,exact:true}).click();
   await expect(page.getByTestId('selected-camera-name')).toContainText('Privates iPhone');
   const camera=menu.getByLabel('Kamera auf diesem Gerät',{exact:true});
   const model=menu.getByLabel('Erkennungsmodell dieser Kamera',{exact:true});
@@ -447,7 +446,7 @@ test('board pills measure the selected displayed preview, reset on switches and 
  test.setTimeout(120000);
  await context.addInitScript(()=>Object.defineProperty(globalThis,'RTCPeerConnection',{value:undefined,configurable:true}));
  await startUsbMatch(page,context);
- await selectCamera(page,USB_LABEL);
+ await selectCamera(page,USB);
  const fps=page.getByTestId('board-camera-fps'),rate=page.getByTestId('board-camera-rate');
  await expect(rate).toHaveText('Lokal · 0 MB/s',{timeout:15000});
  const number=async(locator:Locator)=>Number((await locator.innerText()).replace(',','.').replace(/[^\d.]/g,''));
@@ -480,7 +479,7 @@ test('board pills measure the selected displayed preview, reset on switches and 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:info.outputPath('board-received-jpeg-pills-phone.png')});
   await page.setViewportSize({width:1024,height:768});
-  await selectCamera(page,USB_LABEL);
+  await selectCamera(page,USB);
   await expect(fps).toHaveText('–');await expect(rate).toHaveText('–');
   await expect(rate).toHaveText('Lokal · 0 MB/s',{timeout:10000});
   await expect.poll(()=>number(fps)).toBeGreaterThan(5);
