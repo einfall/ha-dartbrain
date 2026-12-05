@@ -119,7 +119,7 @@ test('plays with a selected profile, then opens its picture and career on anothe
     await expect(legs.getByRole('row', { name: /3-Dart-Average 167/ })).toBeVisible();
     await library.getByText('Matchverlauf', { exact: true }).click();
     await expect(library.getByRole('article').filter({ hasText: 'Gewonnen' })).toContainText('501');
-    await library.getByText('30 Tage', { exact: true }).click();
+    await library.getByText('Letzte 30 Tage', { exact: true }).click();
     await expect(library.getByRole('article')).toHaveCount(1);
     await library.getByRole('button', { name: 'Zurück zu Spielerprofilen', exact: true }).click();
     await library.getByRole('button', { name: 'Profil bearbeiten' }).click();

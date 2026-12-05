@@ -1,3 +1,7 @@
+## 1.15.11
+
+- Die Spielerstatistik zeigt Prozentanteile direkt an der Scheibe und erlaubt den Wechsel zwischen Gesamt, den letzten 30 Tagen und dem letzten abgeschlossenen Spiel. Checkout- und Siegquote zeigen die Anzahl und im 30-Tage-Zeitraum den Vergleich mit den 30 Tagen davor.
+
 ## 1.15.10
 
 - Die manuelle Wurfeingabe hat größere Punktefelder, eine direkt bedienbare Scheibe und „Wurf löschen“. DartBrain merkt sich die gewählte Ansicht „Alle“, „Punkte“ oder „Scheibe“ im Browser.

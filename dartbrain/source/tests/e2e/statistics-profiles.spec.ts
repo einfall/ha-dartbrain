@@ -1,7 +1,7 @@
 import { expect, type Page, type Locator } from '@playwright/test';
 import { test } from './dartbrain-fixtures';
 import { setupLocalMatch, winLegAt501 } from './appHelpers';
-import type { LocalProfile, ProfileHistory } from '../../src/shared/profiles';
+import type { LocalProfile, ProfileHistory, ProfileLegStats, ProfileMatchResult } from '../../src/shared/profiles';
 
 async function createProfile(page: Page, name: string, avatarId: string | null = null): Promise<LocalProfile> {
   const response = await page.request.post('/api/dartbrain/profiles', { data: { name, avatarId } });
@@ -29,6 +29,81 @@ async function expectBounds(page: Page) {
   expect(box.x).toBeGreaterThanOrEqual(10);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width - 10);
 }
+
+test('applies the same period to board percentages, checkout and win rates', async ({ page }, testInfo) => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  await page.clock.setFixedTime(now);
+  const profile: LocalProfile = { id: 'statistics-test', name: 'Kim', avatarId: null };
+  const match = (daysAgo: number, startScore: number, hits: Record<string, number>, won: boolean,
+    checkoutVisits: number, partial = false): ProfileMatchResult => {
+    const darts = Object.values(hits).reduce((sum, count) => sum + count, 0);
+    const leg: ProfileLegStats = {
+      points: won ? startScore : 40, darts, firstNinePoints: 40, firstNineDarts: darts,
+      checkout: won ? 32 : null, visits: [0, 0, 0, 0], hits,
+      detail: { positions: [], lowVisits: [0, 1], busts: 0, checkoutVisits },
+    };
+    return {
+      matchId: String(daysAgo), finishedAt: now.getTime() - daysAgo * 86_400_000, mode: 'x01',
+      startScore, won, points: leg.points, darts, bestVisit: 40, bestCheckout: leg.checkout ?? 0,
+      count180: 0, legs: partial ? 0 : 1, legsWon: won ? 1 : 0,
+      ...(partial ? { completed: false, openLegStats: leg } : { legStats: [leg] }),
+    };
+  };
+  const history: ProfileHistory = { profile, matches: [
+    match(1, 501, { S20: 5 }, false, 0, true),
+    match(2, 301, { S20: 2, T20: 1, D16: 1, miss: 2 }, true, 2),
+    match(15, 301, { S20: 1, D16: 2, SB: 1 }, false, 2),
+    match(45, 501, { S20: 1, D16: 1, SB: 2 }, false, 2),
+    match(75, 301, { S20: 1, D16: 3 }, true, 3),
+  ] };
+  await page.route('**/api/dartbrain/profiles', route => route.fulfill({ json: [profile] }));
+  await page.route('**/api/dartbrain/profiles/' + profile.id, route => route.fulfill({ json: history }));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openStatistics(page);
+  const stats = page.getByRole('tabpanel', { name: 'Kim', exact: true });
+  const board = stats.getByRole('img', { name: 'Trefferverteilung nach Zahl', exact: true });
+  const checkout = stats.getByTestId('profile-stat-checkout-rate');
+  const wins = stats.getByTestId('profile-stat-win-rate');
+  const period = (label: string) => stats.getByText(label, { exact: true });
+  const sector20 = board.locator('g > title').filter({ hasText: /^20:/ });
+
+  await expect(stats.getByRole('radio', { name: 'Gesamt', exact: true })).toBeChecked();
+  await expect(board.getByText('52,4 %', { exact: true })).toBeVisible();
+  await expect(sector20).toHaveText('20: 11 von 21 gespeicherten Treffern (52,4 %)');
+  await expect(checkout).toContainText('22,2 %');
+  await expect(checkout).toContainText('2 von 9 möglichen Aufnahmen');
+  await expect(wins).toContainText('50,0 %');
+  await expect(wins).toContainText('2 von 4 Spielen');
+  await expect(stats.getByText(/Prozentpunkte/)).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('profile-percentages-desktop.png'), fullPage: true });
+
+  await period('Letzte 30 Tage').click();
+  await expect(sector20).toHaveText('20: 9 von 13 gespeicherten Treffern (69,2 %)');
+  await expect(checkout).toContainText('1 von 4 möglichen Aufnahmen');
+  await expect(checkout).toContainText('+25,0 Prozentpunkte');
+  await expect(wins).toContainText('1 von 2 Spielen');
+  await expect(wins).toContainText('+50,0 Prozentpunkte');
+  await stats.getByLabel('Spielvariante').selectOption('301');
+  await expect(checkout).toContainText('1 von 4 möglichen Aufnahmen');
+  await expect(stats.getByText(/Prozentpunkte/)).toHaveCount(0);
+  await stats.getByLabel('Spielvariante').selectOption('all');
+
+  await period('Letztes Spiel').click();
+  await expect(sector20).toHaveText('20: 3 von 4 gespeicherten Treffern (75 %)');
+  await expect(checkout).toContainText('1 von 2 möglichen Aufnahmen');
+  await expect(wins).toContainText('1 von 1 Spiel');
+  await stats.getByLabel('Trefferring').selectOption('T');
+  await expect(sector20).toHaveText('20: 1 von 4 gespeicherten Treffern (25 %)');
+  await expect(board.getByText('25 %', { exact: true })).toBeVisible();
+  await stats.getByRole('tab', { name: 'Matchverlauf', exact: true }).click();
+  await expect(stats.getByRole('article')).toHaveCount(1);
+  await expect(stats.getByRole('article').getByText('Gewonnen', { exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stats.getByRole('tab', { name: 'Übersicht', exact: true }).click();
+  await expectBounds(page);
+  await board.screenshot({ path: testInfo.outputPath('profile-percentages-phone.png') });
+});
 
 test('makes profile controls, statistics and charts readable on desktop while preserving the touch layout', async ({ page, browser, dartbrainServer }, testInfo) => {
   for (const name of ['Ben', 'Jan', 'Marco', 'Tom']) await createProfile(page, name);

@@ -3,9 +3,11 @@ import type { ReactNode } from 'react';
 import { BOARD_MAX, NORMALIZED_RADII, SECTOR_ORDER } from '../../../shared/boardGeometry';
 import type { HitStats } from '../../../shared/profileHitStats';
 import { setsWon, summarizeProfile, type LocalProfile, type ProfileMatchResult } from '../../../shared/profiles';
+import { ProfileHitDistribution } from './ProfileHitDistribution';
 import './profileViews.css';
 
 const decimal = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const signedDecimal = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 const mean = (points: number, darts: number) => darts ? decimal.format(3 * points / darts) : '–';
 const percent = (part: number, total: number) => total ? decimal.format(100 * part / total) + ' %' : '–';
 
@@ -37,9 +39,23 @@ interface NumberProps {
   matches: ProfileMatchResult[];
   compact?: boolean;
   collected?: ReturnType<typeof collect>;
+  previous?: ProfileMatchResult[];
 }
 
-export function ProfileNumbers({ profile, matches, compact, collected }: NumberProps) {
+function Rate({ part, total, unit, previous }: { part: number; total: number; unit: string; previous?: number }) {
+  const difference = total && previous !== undefined ? 100 * (part / total - previous) : null;
+  return <>
+    {percent(part, total)}
+    {total > 0 && <Text component="span" display="block" fw={500} size="xs" c="dimmed">
+      {part} von {total} {unit}
+    </Text>}
+    {difference !== null && <Text component="span" display="block" fw={600} size="xs">
+      {signedDecimal.format(difference)} Prozentpunkte zu den 30 Tagen davor
+    </Text>}
+  </>;
+}
+
+export function ProfileNumbers({ profile, matches, compact, collected, previous }: NumberProps) {
   const stats = summarizeProfile(matches);
   const ownFormats = matches.flatMap(match => match.setResult ? [match.setResult] : []);
   const sets = ownFormats.reduce((total, format) => {
@@ -56,12 +72,17 @@ export function ProfileNumbers({ profile, matches, compact, collected }: NumberP
     { label: 'Gewertete Punkte', value: stats.points, id: 'profile-stat-points' },
   ];
   const data = collected ?? (compact ? null : collect(matches));
+  const priorData = data && previous?.length ? collect(previous) : undefined;
+  const priorStats = data && previous?.length ? summarizeProfile(previous) : undefined;
   const numbers: { label: string; value: ReactNode; id?: string }[] = data ? [summary[0],
     { label: 'First 9', value: mean(data.firstNinePoints, data.firstNineDarts) }, summary[5], summary[6], summary[1], summary[4], summary[2], summary[3],
     { label: 'Busts', value: data.hasDetail ? data.busts : '–' }, { label: '180er', value: stats.count180 },
-    { label: 'Checkout-Aufnahmen', value: data.hasDetail ? `${data.checkouts} / ${data.checkoutVisits}` : '–' },
-    { label: 'Checkoutquote', value: percent(data.checkouts, data.checkoutVisits) },
-    { label: 'Siegquote', value: percent(stats.wins, stats.matches) },
+    { label: 'Checkoutquote', id: 'profile-stat-checkout-rate',
+      value: <Rate part={data.checkouts} total={data.checkoutVisits} unit="möglichen Aufnahmen"
+        previous={priorData?.checkoutVisits ? priorData.checkouts / priorData.checkoutVisits : undefined} /> },
+    { label: 'Siegquote', id: 'profile-stat-win-rate',
+      value: <Rate part={stats.wins} total={stats.matches} unit="Spielen"
+        previous={priorStats?.matches ? priorStats.wins / priorStats.matches : undefined} /> },
   ] : summary;
   return <SimpleGrid component="dl" m={0} spacing="xs" cols={compact ? 2 : { base: 2, sm: 3 }}>
     {numbers.map(({ label, value, id }) => <div className="profile-number" key={label}>
@@ -118,21 +139,6 @@ function Heatmap({ positions }: { positions: [number, number][] }) {
   </Stack>;
 }
 
-function HitDistribution({ hits }: { hits: Record<string, number> }) {
-  const values = SECTOR_ORDER.map(sector => (hits['S' + sector] ?? 0) + (hits['D' + sector] ?? 0) + (hits['T' + sector] ?? 0));
-  const peak = Math.max(1, ...values);
-  return <Stack align="center" gap={4}>
-    <Plot label="Trefferverteilung nach Zahl" round={[0, OUTER / 4, OUTER / 2, 3 * OUTER / 4, OUTER]}>
-      <polygon points={values.map((value, i) => pointAt(angleAt(i), value * OUTER / peak).join(',')).join(' ')}
-        fill="var(--dartbrain-accent)" fillOpacity={0.18} stroke="var(--dartbrain-accent)" strokeWidth={1.6}>
-        <title>{values.map((n, i) => `${SECTOR_ORDER[i]}: ${n}`).join(' · ')}</title>
-      </polygon>
-    </Plot>
-    <Text size="xs" c="dimmed" ta="center">Treffer je Zahl über alle Ringe.</Text>
-    <Text size="sm">Bull {hits.DB ?? 0} · 25 {hits.SB ?? 0} · Fehlwürfe {hits.miss ?? 0}</Text>
-  </Stack>;
-}
-
 function OverviewCard({ title, children }: { title: string; children: ReactNode }) {
   return <Paper withBorder p="md" radius="lg" className="profile-overview__panel" component="section">
     <Title order={4} size="h5" mb="md">{title}</Title>
@@ -147,18 +153,20 @@ export function ProfileHeatmap({ positions }: Pick<HitStats, 'positions'>) {
 export function ProfileHitCharts({ positions, hits, live }: HitStats & { live?: boolean }) {
   return <div className={live ? 'profile-hit-charts profile-hit-charts--live' : 'profile-hit-charts'}>
     <ProfileHeatmap positions={positions} />
-    <OverviewCard title="Trefferverteilung"><HitDistribution hits={hits} /></OverviewCard>
+    <OverviewCard title="Trefferverteilung"><ProfileHitDistribution hits={hits} /></OverviewCard>
   </div>;
 }
 
-export function ProfileOverview({ profile, matches }: { profile: LocalProfile; matches: ProfileMatchResult[] }) {
+export function ProfileOverview({ profile, matches, previous }: {
+  profile: LocalProfile; matches: ProfileMatchResult[]; previous?: ProfileMatchResult[];
+}) {
   const data = collect(matches);
   const peak = Math.max(1, ...data.visits);
   return <div className="profile-overview">
     <ProfileHitCharts positions={data.positions} hits={data.hits} />
     <Stack gap="md">
       <OverviewCard title="Deine Zahlen">
-        <ProfileNumbers profile={profile} matches={matches} collected={data} />
+        <ProfileNumbers profile={profile} matches={matches} collected={data} previous={previous} />
         {data.partial && <Text size="xs" c="dimmed" mt="sm">Busts und Checkoutquote basieren auf Spielen mit erfassten Aufnahmen.</Text>}
       </OverviewCard>
       <OverviewCard title="Punkte pro Aufnahme">

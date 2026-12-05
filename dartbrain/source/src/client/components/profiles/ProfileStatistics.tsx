@@ -4,6 +4,7 @@ import type { Standings } from '../../../shared/matchFormat';
 import { textOf, type MatchState, type ModeView } from '../../../shared/types';
 import { liveX01Stats } from '../../../shared/x01Stats';
 import { liveHitStats } from '../../../shared/profileHitStats';
+import { profilePeriods, type ProfilePeriod } from '../../../shared/profilePeriods';
 import { mostRecentProfileGame, setsWon, summarizeOpponents, type LocalProfile, type ProfileHistory, type ProfileMatchResult } from '../../../shared/profiles';
 import { ProfileAvatar } from './AvatarPicker';
 import { LastPlayed } from './LastPlayed';
@@ -150,10 +151,11 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
   const [filter, setFilter] = useState('all');
   const [limit, setLimit] = useState(10);
   const [view, setView] = useState<string | null>(live ? 'current' : 'overview');
-  const [period, setPeriod] = useState('all');
+  const [period, setPeriod] = useState<ProfilePeriod>('all');
   const formats = Array.from(new Set(['301', '501', ...matches.map(formatOf)])).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
-  const cutoff = period === '30' ? Date.now() - 30 * 24 * 60 * 60 * 1000 : 0;
-  const filtered = matches.filter(match => match.finishedAt >= cutoff && (filter === 'all' || formatOf(match) === filter));
+  const byFormat = filter === 'all' ? matches : matches.filter(match => formatOf(match) === filter);
+  const { current: filtered, previous } = profilePeriods(byFormat, period);
+  const last = period === 'last' ? filtered[0] : undefined;
   const hasX01 = filtered.some((match) => match.startScore !== null);
   return (
     <Tabs className="profile-statistics__sections" value={view} onChange={setView} variant="pills" radius="md">
@@ -164,15 +166,19 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
       </Tabs.List>
       <div className="profile-statistics__content" key={view}>
         {view !== 'current' && !archiveStatus && <Group justify="center" gap="xs" mt="md">
-          <SegmentedControl aria-label="Statistikzeitraum" value={period} onChange={value => { setPeriod(value); setLimit(10); }}
-            data={[{ value: 'all', label: 'Gesamt' }, { value: '30', label: '30 Tage' }]} />
+          <SegmentedControl<ProfilePeriod> aria-label="Statistikzeitraum" value={period} onChange={value => { setPeriod(value); setLimit(10); }}
+            data={[{ value: 'all', label: 'Gesamt' }, { value: '30', label: 'Letzte 30 Tage' }, { value: 'last', label: 'Letztes Spiel' }]} />
           <NativeSelect aria-label="Spielvariante" value={filter}
             data={[{ value: 'all', label: 'Alle Spiele' }, ...formats.map(value => ({ value, label: value }))]}
             onChange={event => { setFilter(event.currentTarget.value); setLimit(10); }} />
         </Group>}
+        {view !== 'current' && !archiveStatus && period === 'last' && <Text c="dimmed" size="sm" ta="center" mt="xs">
+          {last ? `Letztes abgeschlossenes Spiel · ${date.format(last.finishedAt)} · ${formatOf(last)}`
+            : 'Kein abgeschlossenes Spiel für diese Auswahl.'}
+        </Text>}
         {live && <Tabs.Panel value="current" pt="md">{view === 'current' && <LiveStats {...live} />}</Tabs.Panel>}
         <Tabs.Panel value="overview" pt="md">{view === 'overview' && (archiveStatus ?? <Stack>
-          <ProfileOverview profile={profile} matches={filtered} />
+          <ProfileOverview profile={profile} matches={filtered} previous={previous} />
           {filtered.some(match => match.completed === false) && <Text size="sm" c="dimmed">Gewertete Aufnahmen zählen bereits. Matchsiege und Niederlagen zählen erst nach einem regulär entschiedenen Match.</Text>}
           {filtered.some(match => match.legStats?.some(leg => leg.darts > 0))
             ? <ProfileLegAnalytics matches={filtered} />
