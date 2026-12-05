@@ -63,8 +63,7 @@
 .home-recent__rematch { border-top: 1px solid var(--dartbrain-border); border-radius: 0; }
 
 
-/* A desktop dashboard keeps the main actions beside the useful match/device summary.
-   Tablet and phone keep the established compact, single-column flow. */
+/* Desktop places the main actions beside the match and device summary. */
 @media (min-width: 1200px) {
   .home-page { max-width: 1240px; }
   .home-dashboard {
@@ -126,6 +125,30 @@
     min-height: 3rem;
     font-size: clamp(.9375rem, .7vw, 1.25rem);
   }
+}
+
+@media (min-width: 600px) and (max-width: 1199.98px), (min-width: 600px) and (hover: none) and (pointer: coarse) {
+  .home-page.mantine-Container-root {
+    max-width: 62rem;
+    padding-inline: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .home-dashboard, .home-page .home-actions { grid-template-columns: minmax(0, 1fr); }
+  .home-page .home-actions { max-width: none; gap: .75rem; }
+  .home-summary { --home-summary-padding: 1.25rem; }
+
+  .home-actions .home-action {
+    grid-template-columns: 2.625rem minmax(0, 1fr);
+    min-height: 5.75rem;
+    padding: 1rem 1.25rem;
+    column-gap: 1rem;
+  }
+  .home-actions .home-action__icon svg { width: 2.125rem; height: 2.125rem; }
+  .home-actions .home-action__label { font-size: 1.125rem; }
+  .home-action__description, .home-summary p,
+  .home-watch-list p, .home-resumable-session p { font-size: 1rem; }
+  .home-summary h2, .home-watch-list h2 { font-size: 1.25rem; }
+  :is(.home-session-actions, .home-watch-actions, .home-recent) :is(button, a) { min-height: 2.75rem; }
 }
 
 .home-watch-actions { flex: 1 1 20rem; min-width: 0; justify-content: flex-end; }

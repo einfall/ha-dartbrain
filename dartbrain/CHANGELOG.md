@@ -1,3 +1,7 @@
+## 1.15.12
+
+- Auf Tablets nutzen die Startseitenkarten dieselbe Inhaltsbreite und größere Beschriftungen. In der Profilverwaltung sind Suche, Profilkarten und Avatare größer, und die Liste beginnt direkt unter der Suche.
+
 ## 1.15.11
 
 - Die Spielerstatistik zeigt Prozentanteile direkt an der Scheibe und erlaubt den Wechsel zwischen Gesamt, den letzten 30 Tagen und dem letzten abgeschlossenen Spiel. Checkout- und Siegquote zeigen die Anzahl und im 30-Tage-Zeitraum den Vergleich mit den 30 Tagen davor.

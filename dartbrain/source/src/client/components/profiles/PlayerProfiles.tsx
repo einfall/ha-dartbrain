@@ -21,7 +21,7 @@ export function CreatePlayerProfileDialog({ onClose }: { onClose: () => void }) 
 
 export function PlayerProfiles() {
   const navigate = useNavigate();
-  return <Stack className="app-page profile-page" gap="md">
+  return <Stack className="app-page profile-page profile-page--library" gap="md">
     <ProfileLibrary onBack={() => navigate('/')} />
   </Stack>;
 }
@@ -59,36 +59,38 @@ function ProfileLibrary({ onBack }: { onBack: () => void }) {
   return <>
     <PageHeader title="Spielerprofile" onBack={onBack} backLabel="Zurück zur Startseite" />
     <div className="profile-library">
-    <Group className="profile-library__toolbar" wrap="nowrap" gap="xs">
-      <TextInput className="profile-library__search" type="search" aria-label="Spieler suchen" placeholder="Spieler suchen"
-        value={query} onChange={event => setQuery(event.currentTarget.value)} />
-      <Button aria-label="Profil anlegen" disabled={result.loading || 'error' in result}
-        onClick={() => setAction({ kind: 'edit' })}>+ Neu</Button>
-    </Group>
-    <Stack className="profile-library__list" gap="xs" role="group" aria-label="Spielerliste">
-      {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result ? (
-        <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
-      ) : !matches.length ? <Text c="dimmed" size="sm">{profiles.length ? 'Keine passenden Spielerprofile.' : 'Noch keine Spielerprofile angelegt.'}</Text>
-        : matches.map(profile => <UnstyledButton key={profile.id} className="profile-library__player"
-          aria-label={profile.name + ' öffnen'} aria-pressed={selected?.id === profile.id}
-          onClick={() => { setSelectedId(profile.id); setAction(null); }}>
-          <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size="var(--profile-player-avatar, 40px)" />
-          <div className="profile-library__player-name">
-            <Text fw={650} truncate>{profile.name}</Text>
-            <LastPlayed lastPlayedAt={profile.lastPlayedAt} />
-          </div>
-          <span aria-hidden="true">›</span>
-        </UnstyledButton>)}
-    </Stack>
-    {action?.kind === 'edit' ? <Paper withBorder p="md" radius="lg" className="profile-library__detail">
-      <Title order={3} size="h4" mb="md">{action.profile ? 'Profil bearbeiten' : 'Profil anlegen'}</Title>
-      <ProfileForm key={(action.profile?.id ?? 'new') + Boolean(action.deleting)} profile={action.profile} deleting={action.deleting}
-        onCancel={() => setAction(null)} onDeleted={() => { setAction(null); setSelectedId(null); retry(); }}
-        onSave={profile => { setAction(null); setSelectedId(profile.id); setQuery(''); retry(); }} />
-    </Paper> : selected && <ProfilePreview key={selected.id} profile={selected}
-      onView={() => setAction({ kind: 'statistics', profile: selected })}
-      onEdit={() => setAction({ kind: 'edit', profile: selected })}
-      onDelete={() => setAction({ kind: 'edit', profile: selected, deleting: true })} />}
+      <Stack className="profile-library__roster" gap="sm">
+        <Group className="profile-library__toolbar" wrap="nowrap" gap="xs">
+          <TextInput className="profile-library__search" type="search" aria-label="Spieler suchen" placeholder="Spieler suchen"
+            value={query} onChange={event => setQuery(event.currentTarget.value)} />
+          <Button aria-label="Profil anlegen" disabled={result.loading || 'error' in result}
+            onClick={() => setAction({ kind: 'edit' })}>+ Neu</Button>
+        </Group>
+        <Stack className="profile-library__list" gap="xs" role="group" aria-label="Spielerliste">
+          {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result ? (
+            <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
+          ) : !matches.length ? <Text c="dimmed" size="sm">{profiles.length ? 'Keine passenden Spielerprofile.' : 'Noch keine Spielerprofile angelegt.'}</Text>
+            : matches.map(profile => <UnstyledButton key={profile.id} className="profile-library__player"
+              aria-label={profile.name + ' öffnen'} aria-pressed={selected?.id === profile.id}
+              onClick={() => { setSelectedId(profile.id); setAction(null); }}>
+              <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size="var(--profile-list-avatar)" />
+              <div className="profile-library__player-name">
+                <Text fw={650} truncate>{profile.name}</Text>
+                <LastPlayed lastPlayedAt={profile.lastPlayedAt} />
+              </div>
+              <span aria-hidden="true">›</span>
+            </UnstyledButton>)}
+        </Stack>
+      </Stack>
+      {action?.kind === 'edit' ? <Paper withBorder p="md" radius="lg" className="profile-library__detail">
+        <Title order={3} size="h4" mb="md">{action.profile ? 'Profil bearbeiten' : 'Profil anlegen'}</Title>
+        <ProfileForm key={(action.profile?.id ?? 'new') + Boolean(action.deleting)} profile={action.profile} deleting={action.deleting}
+          onCancel={() => setAction(null)} onDeleted={() => { setAction(null); setSelectedId(null); retry(); }}
+          onSave={profile => { setAction(null); setSelectedId(profile.id); setQuery(''); retry(); }} />
+      </Paper> : selected && <ProfilePreview key={selected.id} profile={selected}
+        onView={() => setAction({ kind: 'statistics', profile: selected })}
+        onEdit={() => setAction({ kind: 'edit', profile: selected })}
+        onDelete={() => setAction({ kind: 'edit', profile: selected, deleting: true })} />}
     </div>
   </>;
 }

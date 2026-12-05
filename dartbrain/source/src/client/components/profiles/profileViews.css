@@ -6,23 +6,28 @@
   min-width: 0;
 }
 
+.profile-page--library:has(> .profile-library) { container: profile-library / inline-size; }
+
 .profile-library {
+  --profile-list-avatar: var(--profile-player-avatar, 40px);
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  grid-template-areas: 'toolbar detail' 'list detail';
-  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--mantine-spacing-md);
   align-items: start;
 }
 
-.profile-library__toolbar { grid-area: toolbar; min-width: 0; }
+.profile-library__roster,
+.profile-library__toolbar,
+.profile-library__list { min-width: 0; }
+
 .profile-library__search { flex: 1 1 0; min-width: 0; }
+.profile-library__toolbar .mantine-Button-root { flex-shrink: 0; }
 .profile-library__search input {
   background: var(--dartbrain-surface);
   border-color: var(--dartbrain-border);
 }
 .profile-library__search input:focus { border-color: var(--dartbrain-accent); }
-.profile-library__list { grid-area: list; min-width: 0; }
-.profile-library__detail { grid-area: detail; min-width: 0; background: var(--dartbrain-surface); }
+.profile-library__detail { min-width: 0; background: var(--dartbrain-surface); }
 
 button.profile-library__player {
   display: grid;
@@ -38,6 +43,7 @@ button.profile-library__player {
 .profile-library__player-name { min-width: 0; }
 
 .profile-library__player:hover { border-color: var(--dartbrain-accent); }
+.profile-library__player:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: -2px; }
 .profile-library__player[aria-pressed='true'] {
   background: var(--dartbrain-tone-accent-bg);
   border-color: var(--dartbrain-accent);
@@ -45,13 +51,26 @@ button.profile-library__player {
 
 .profile-library__player > span:last-child { color: var(--dartbrain-accent); font-size: 1.25rem; }
 
-@media (max-width: 42rem) {
+@container profile-library (max-width: 37.999rem) {
   .profile-library {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'toolbar' 'list' 'detail';
     gap: var(--mantine-spacing-sm);
   }
   .profile-library__list { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; }
+}
+
+@container profile-library (min-width: 34rem) {
+  .profile-library { --profile-list-avatar: var(--profile-player-avatar, 3rem); }
+  .profile-library__toolbar :is(.mantine-Input-input, .mantine-Button-root) {
+    min-height: 3.125rem;
+    font-size: max(1rem, var(--mantine-font-size-sm));
+  }
+  button.profile-library__player {
+    min-height: 4.375rem;
+    padding-block: .625rem;
+  }
+  .profile-library__player-name > :first-child { font-size: max(1.125rem, var(--mantine-font-size-md)); }
+  .profile-library__player-name > :last-child { font-size: max(.875rem, var(--mantine-font-size-xs)); }
 }
 
 .profile-statistics { container-type: inline-size; }
@@ -235,13 +254,15 @@ button.profile-statistics-selector__card {
 
   .profile-page :is(.profile-library, .profile-statistics) { max-width: none; }
 
-  .profile-page .profile-library {
-    grid-template-columns: minmax(0, min(35%, 38rem)) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+  @container profile-library (min-width: 38rem) {
+    .profile-page .profile-library {
+      grid-template-columns: minmax(0, min(35%, 38rem)) minmax(0, 1fr);
+      column-gap: var(--mantine-spacing-lg);
+    }
   }
 
-  .profile-page :is(.profile-library__search input, .mantine-NativeSelect-input) { min-height: 2.875rem; }
-  .profile-page :is(.profile-library__toolbar, .profile-library__detail) .mantine-Button-root { min-height: 2.875rem; }
+  .profile-page .mantine-NativeSelect-input { min-height: 2.875rem; }
+  .profile-page .profile-library__detail .mantine-Button-root { min-height: 2.875rem; }
   .profile-page .profile-library__detail .mantine-ActionIcon-root { min-width: 2.75rem; min-height: 2.75rem; }
 
   .profile-page :is(button.profile-library__player, button.profile-statistics-selector__card) {
