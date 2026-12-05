@@ -55,6 +55,7 @@ test('publishes each hit and then the corrected visit on separate topics for the
     await expect.poll(() => legacyMessages().length).toBe(3);
     await page.getByRole('button', { name: /^Wurf 2 korrigieren:/ }).click();
     const correction = page.getByRole('dialog', { name: 'Wurf 2 korrigieren' });
+    await correction.getByRole('tab', { name: 'Scheibe', exact: true }).click();
     const correctBoard = correction.getByTestId('dartboard');
     const bounds = await correctBoard.boundingBox();
     if (!bounds) throw new Error('Correction board missing');

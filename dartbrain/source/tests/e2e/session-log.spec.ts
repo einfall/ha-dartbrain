@@ -39,6 +39,7 @@ test('reviews real throws and corrections live, separates view pause from loggin
 
     await page.getByRole('button', { name: /^Wurf 1 korrigieren:/ }).click();
     const correction = page.getByRole('dialog', { name: 'Wurf 1 korrigieren', exact: true });
+    await correction.getByRole('tab', { name: 'Scheibe', exact: true }).click();
     const board = correction.getByTestId('dartboard');
     const bounds = await board.boundingBox();
     if (!bounds) throw new Error('Correction board missing');

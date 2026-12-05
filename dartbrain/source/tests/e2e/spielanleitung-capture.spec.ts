@@ -60,7 +60,7 @@ test('captures Home, persistent setup, the match, corrections and a round overvi
   await capture(page, '03-spiel.jpg');
   await page.getByRole('button', { name: 'Wurf 2 korrigieren: T20', exact: true }).click();
   const correction = page.getByRole('dialog', { name: 'Wurf 2 korrigieren', exact: true });
-  await correction.getByRole('button', { name: 'Punkte eingeben', exact: true }).click();
+  await correction.getByRole('tab', { name: 'Punkte', exact: true }).click();
   await expect(correction.getByRole('button', { name: 'Wurf löschen', exact: true })).toBeVisible();
   await capture(page, '07-wurf-korrigieren.jpg');
   await page.keyboard.press('Escape');

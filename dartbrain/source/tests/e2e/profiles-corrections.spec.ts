@@ -18,6 +18,7 @@ test('corrects the middle dart of a full visit and keeps the surrounding throws'
   await dialog.getByRole('button', { name: 'Abbrechen' }).tap();
   await expect(slots).toHaveText(['T20', 'S20', 'T19']);
   await middle.tap();
+  await dialog.getByRole('tab', { name: 'Scheibe', exact: true }).tap();
   const board = dialog.getByTestId('dartboard');
   await expect(board).toHaveAttribute('data-can-throw', 'true');
   // Double 20, at the top of the outer scoring ring.

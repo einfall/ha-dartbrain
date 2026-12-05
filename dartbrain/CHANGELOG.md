@@ -1,3 +1,7 @@
+## 1.15.10
+
+- Die manuelle Wurfeingabe hat größere Punktefelder, eine direkt bedienbare Scheibe und „Wurf löschen“. DartBrain merkt sich die gewählte Ansicht „Alle“, „Punkte“ oder „Scheibe“ im Browser.
+
 ## 1.15.9
 
 - Farbige Wertschaltflächen öffnen zentrierte, thematisch gestaltete Auswahldialoge im lokalen Spielaufbau. Gewinnziele sind größer und ihre Zahlen hervorgehoben.

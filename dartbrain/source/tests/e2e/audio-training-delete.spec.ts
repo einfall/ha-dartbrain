@@ -66,7 +66,7 @@ test('deletes a chosen middle dart through the points picker, preserves other th
  await setupLocalMatch(page,['Ben'],501);await clickS20(page);await clickT20(page);await clickD20(page);
  await page.getByRole('button',{name:'Wurf 2 korrigieren: T20',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Wurf 2 korrigieren',exact:true});
- await dialog.getByRole('button',{name:'Punkte eingeben',exact:true}).click();
+ await dialog.getByRole('tab',{name:'Punkte',exact:true}).click();
  await expect(dialog.getByRole('button',{name:'Miss',exact:true})).toBeVisible();
  await dialog.screenshot({path:info.outputPath('delete-next-to-miss.png')});
  await dialog.getByRole('button',{name:'Wurf löschen',exact:true}).click();

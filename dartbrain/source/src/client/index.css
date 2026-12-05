@@ -849,13 +849,6 @@ html[data-app="scorer"] #root {
   outline-offset: -2px;
 }
 
-.visit-input__correction-board {
-  container-type: size;
-  width: min(100%, 60dvh);
-  aspect-ratio: 1;
-  margin-inline: auto;
-}
-
 .visit-input__evidence-space {
   container-type: size;
   display: grid;

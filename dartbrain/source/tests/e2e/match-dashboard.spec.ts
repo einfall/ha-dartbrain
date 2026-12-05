@@ -13,6 +13,55 @@ async function openCurrentGameOnHome(page: Page) {
   return game;
 }
 
+test('combines the board and larger score fields, remembers the selected view and deletes the chosen dart', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1024, height: 1180 });
+  await setupLocalMatch(page, ['Ben'], 301);
+
+  await page.getByRole('button', { name: 'Dart 1 eintragen', exact: true }).tap();
+  const entry = page.getByRole('dialog', { name: 'Ben · Dart 1', exact: true });
+  const point = entry.getByRole('button', { name: '20', exact: true });
+  const entryBoard = entry.getByTestId('dartboard');
+  await expect(entry.getByRole('tab', { name: 'Alle', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(entryBoard).toBeVisible();
+  await expect(point).toBeVisible();
+  const [boardBox, pointBox] = await Promise.all([entryBoard.boundingBox(), point.boundingBox()]);
+  expect(boardBox!.y + boardBox!.height).toBeLessThan(pointBox!.y);
+  expect(pointBox!.height).toBeGreaterThanOrEqual(44);
+  await expect(entry.getByRole('button', { name: 'Wurf löschen', exact: true })).toBeDisabled();
+  await entry.screenshot({ path: testInfo.outputPath('throw-editor-all.png') });
+
+  await entry.getByRole('tab', { name: 'Punkte', exact: true }).tap();
+  await expect(entryBoard).toBeHidden();
+  await point.tap();
+  await entry.getByRole('button', { name: '20 Punkte bestätigen', exact: true }).tap();
+  await expect(entry).toBeHidden();
+  await expect(page.getByTestId('visit-total')).toHaveText('20');
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Wurf 1 korrigieren: S20', exact: true }).tap();
+  const edit = page.getByRole('dialog', { name: 'Wurf 1 korrigieren', exact: true });
+  await expect(edit.getByRole('tab', { name: 'Punkte', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(edit.getByRole('button', { name: 'Wurf löschen', exact: true })).toBeEnabled();
+  await edit.getByRole('tab', { name: 'Scheibe', exact: true }).tap();
+  const board = edit.getByTestId('dartboard');
+  await expect(board).toBeVisible();
+  await expect(edit.getByRole('button', { name: '20', exact: true })).toBeHidden();
+  const position = (await board.boundingBox())!;
+  await board.tap({ position: { x: position.width / 2, y: position.height * 0.274 } });
+  await expect(edit).toBeHidden();
+  await expect(page.getByTestId('visit-total')).toHaveText('60');
+
+  await page.setViewportSize({ width: 390, height: 680 });
+  await page.getByRole('button', { name: 'Wurf 1 korrigieren: T20', exact: true }).tap();
+  await expect(edit.getByRole('tab', { name: 'Scheibe', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await edit.getByRole('tab', { name: 'Alle', exact: true }).tap();
+  await expect(board).toBeHidden();
+  await expect(edit.getByRole('button', { name: 'Miss', exact: true })).toBeVisible();
+  await edit.getByRole('button', { name: 'Wurf löschen', exact: true }).tap();
+  await expect(edit).toBeHidden();
+  await expect(page.getByTestId('visit-total')).toHaveText('0');
+});
+
 
 test('fills any dart slot and edits previous players’ visits without changing the live turn', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dartbrain.play.advance', 'off'));

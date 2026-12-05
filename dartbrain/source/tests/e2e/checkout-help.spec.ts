@@ -22,7 +22,9 @@ test('shows a reachable finish on the current player card and updates it after a
   await expect(hint).toHaveText('Checkout · D10');
 
   await page.getByRole('button', { name: /^Wurf 1 korrigieren:/ }).tap();
-  const board = page.getByRole('dialog', { name: 'Wurf 1 korrigieren' }).getByTestId('dartboard');
+  const correction = page.getByRole('dialog', { name: 'Wurf 1 korrigieren' });
+  await correction.getByRole('tab', { name: 'Scheibe', exact: true }).tap();
+  const board = correction.getByTestId('dartboard');
   const bounds = await board.boundingBox();
   if (!bounds) throw new Error('Correction board is not visible');
   await board.tap({ position: { x: bounds.width / 2, y: bounds.height * 0.134 } });

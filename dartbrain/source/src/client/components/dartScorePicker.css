@@ -1,0 +1,152 @@
+.dart-score-dialog {
+  border: 1px solid var(--dartbrain-border);
+  background: var(--dartbrain-surface);
+  color: var(--mantine-color-text);
+}
+
+.dart-score-dialog__header {
+  background: var(--dartbrain-surface-header);
+  border-bottom: 1px solid var(--dartbrain-border);
+}
+
+.dart-score-dialog__header .mantine-Modal-title {
+  color: var(--dartbrain-tone-accent-fg);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.dart-score-dialog__body {
+  padding-block: .875rem;
+}
+
+.dart-score-picker {
+  --dart-picker-control-height: 2.75rem;
+}
+
+.dart-score-picker__tabs .mantine-Tabs-list {
+  padding: .2rem;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--dartbrain-surface-header);
+}
+
+.dart-score-picker__tabs .mantine-Tabs-list::before { display: none; }
+
+.dart-score-picker__tabs .mantine-Tabs-tab {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--dart-picker-control-height);
+  padding: .3rem .5rem;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--dartbrain-tone-muted-fg);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.dart-score-picker__tabs .mantine-Tabs-tab[data-active] {
+  border-color: var(--dartbrain-accent);
+  background: var(--dartbrain-tone-accent-bg);
+  color: var(--dartbrain-tone-accent-fg);
+}
+
+.dart-score-picker__combined-board { display: none; }
+
+@media (min-width: 600px) and (min-height: 800px) {
+  .dart-score-picker__combined-board { display: flex; }
+}
+
+.dart-score-picker__board {
+  container-type: size;
+  width: min(100%, 28dvh, 20.625rem, max(11rem, calc(100dvh - 40rem)));
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.dart-score-picker[data-view='board'] .dart-score-picker__board {
+  width: min(100%, 55dvh, 26rem);
+}
+
+.dart-score-picker__controls > .mantine-Stack-root { gap: .5rem; }
+
+.dart-score-picker__controls .mantine-SegmentedControl-root {
+  border: 1px solid var(--dartbrain-border);
+  background: var(--dartbrain-surface-header);
+}
+
+.dart-score-picker__controls .mantine-SegmentedControl-label {
+  display: grid;
+  min-height: calc(var(--dart-picker-control-height) - .5rem);
+  place-items: center;
+  color: var(--dartbrain-tone-muted-fg);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.dart-score-picker__controls .mantine-SegmentedControl-label[data-active] { color: var(--dartbrain-tone-accent-fg); }
+.dart-score-picker__controls .mantine-SegmentedControl-indicator { background: var(--dartbrain-tone-accent-bg); }
+
+.dart-score-picker__controls .mantine-Button-root,
+.dart-score-picker__actions .mantine-Button-root {
+  min-height: var(--dart-picker-control-height);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.dart-score-picker__controls .mantine-Button-root[aria-pressed='false'] {
+  border-color: var(--dartbrain-border-strong);
+  background: var(--dartbrain-surface-header);
+  color: var(--mantine-color-text);
+}
+
+.dart-score-picker__controls .mantine-Button-root[aria-pressed='false']:hover {
+  border-color: var(--dartbrain-accent);
+  background: var(--dartbrain-tone-accent-bg);
+  color: var(--dartbrain-tone-accent-fg);
+}
+
+.dart-score-picker__controls .mantine-Button-root[aria-pressed='true'] {
+  border-color: var(--dartbrain-accent);
+  background: var(--dartbrain-tone-accent-bg);
+  color: var(--dartbrain-tone-accent-fg);
+  box-shadow: inset 0 0 0 1px var(--dartbrain-accent);
+}
+
+.dart-score-picker__actions {
+  gap: .5rem;
+  align-items: stretch;
+}
+
+.dart-score-picker__actions .mantine-Button-root {
+  height: auto;
+  max-width: 100%;
+  padding: .3rem .75rem;
+}
+
+.dart-score-picker__actions .mantine-Button-label {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.dart-score-picker__delete.mantine-Button-root:not(:disabled, [data-disabled]) {
+  background: var(--dartbrain-tone-danger-bg);
+  color: var(--dartbrain-tone-danger-fg);
+  border-color: var(--dartbrain-tone-danger-fg);
+}
+
+.dart-score-picker__delete.mantine-Button-root:not(:disabled, [data-disabled]):hover {
+  background: color-mix(in srgb, var(--dartbrain-tone-danger-fg) 12%, var(--dartbrain-tone-danger-bg));
+}
+
+@media (min-height: 62rem) {
+  .dart-score-picker { --dart-picker-control-height: 3rem; }
+}
+
+@media (max-width: 22rem) {
+  .dart-score-dialog__body { padding-inline: .75rem; }
+  .dart-score-picker__actions .mantine-Button-root { flex: 1 1 auto; }
+}

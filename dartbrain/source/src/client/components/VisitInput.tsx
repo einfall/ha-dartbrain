@@ -6,10 +6,9 @@ import { distanceToWireMm, WIRE_REVIEW_MM } from '../../shared/wireDistance';
 import { DartReview } from './DartReview';
 import { useTrainingEvidence } from '../hooks/useTrainingEvidence';
 import { useCollectionStatus } from './dartbrain/collectionApi';
-import { DartScorePicker } from './DartScorePicker';
+import { DartScorePicker, dartScoreDialogClassNames } from './DartScorePicker';
 import { dartSlotVersion } from '../../shared/visitEdits';
 import { DartEvidence } from './DartEvidence';
-import { Dartboard } from './Dartboard';
 import { dartOrigin } from './dartOrigin';
 import { modeTextProps, slotStyle } from './modeText';
 import { DartIcon } from './AppIcons';
@@ -81,11 +80,12 @@ export function VisitInput({
   const rootRef = useRef<HTMLDivElement>(null);
   // The dart is taken with the picture, so the caption stays with it if the visit moves on.
   const [open, setOpen] = useState<{ image: string; dart?: DartThrow } | null>(null);
-  const [editing, setEditing] = useState<{ key?: string; index: number; expected: string; mode: 'review' | 'photo' | 'board' | 'points' } | null>(null);
+  const [editing, setEditing] = useState<{ key?: string; index: number; expected: string; mode: 'review' | 'photo' | 'score' | 'board' | 'points' } | null>(null);
   const [reviewed, setReviewed] = useState<{ visitId?: string; versions: string[] }>();
   const editIndex = editing && editing.key === turnKey && !readOnly
     && dartSlotVersion(darts[editing.index]) === editing.expected ? editing.index : -1;
   const editingDart = darts[editIndex];
+  const editingPhoto = (editing?.mode === 'review' || editing?.mode === 'photo') && Boolean(editingDart?.id);
   const canCorrect = Boolean(visitId && editingDart?.id && onCorrectDart && !navigation?.forward);
   const canReviewCameraDarts = !readOnly && Boolean(visitId && onCorrectDart && !navigation?.forward);
   const [missPromptTurn, setMissPromptTurn] = useState<string | null>(null);
@@ -226,7 +226,7 @@ export function VisitInput({
                   aria-label={editTarget ? editLabel + (nearWire ? ' – Treffer prüfen' : '') : undefined}
                   title={editTarget ? editLabel : undefined}
                   onClick={editTarget ? () => setEditing({ key: turnKey, index, expected,
-                    mode: correct ? (dart?.detection ? 'photo' : 'board') : 'points' }) : undefined}
+                    mode: correct && dart?.detection ? 'photo' : 'score' }) : undefined}
                   py={5}
                   px="xs"
                   radius="sm"
@@ -330,26 +330,16 @@ export function VisitInput({
         title={canCorrect ? `Wurf ${editIndex + 1} ${editing?.mode === 'review' ? 'prüfen' : 'korrigieren'}` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
         closeButtonProps={{ 'aria-label': 'Schließen' }}
         centered
-        size="md"
+        size={editingPhoto ? 'md' : '36rem'}
+        xOffset=".75rem"
+        yOffset=".75rem"
+        classNames={dartScoreDialogClassNames}
       >
-        {editIndex >= 0 && editing && (
+        {editIndex >= 0 && editing && (editingPhoto && editingDart?.id ? (
           <Stack>
-            {editing.mode === 'points' ? <DartScorePicker key={editIndex} dart={editingDart} onAccept={acceptEdit} onDelete={deleteEdit} />
-              : (editing.mode === 'review' || editing.mode === 'photo') && editingDart?.id ? (
-              <DartReview key={editingDart.id} dartId={editingDart.id} dart={editingDart} preview={editing.mode === 'review'}
-                evidence={evidence?.[editIndex]} evidenceTip={evidenceTips?.[editIndex]}
-                onBoard={() => setEditing({ ...editing, mode: 'board' })} onAccept={acceptEdit} />
-            ) : (
-              <>
-                {editingDart && <Text size="sm">
-                  Aktuell ist <strong>{editingDart.score.label}</strong> eingetragen. Tippe auf den richtigen Treffer.
-                  Zum genauen Zielen gedrückt halten und ziehen.
-                </Text>}
-                <Box className="visit-input__correction-board">
-                  <Dartboard darts={editingDart && !editingDart.unfilled ? [editingDart] : []} aimOffset={{ x: -72, y: 18 }} onDartClick={acceptEdit} />
-                </Box>
-              </>
-            )}
+            <DartReview key={editingDart.id} dartId={editingDart.id} dart={editingDart} preview={editing.mode === 'review'}
+              evidence={evidence?.[editIndex]} evidenceTip={evidenceTips?.[editIndex]}
+              onBoard={() => setEditing({ ...editing, mode: 'board' })} onAccept={acceptEdit} />
             {editing.mode === 'review' ? (
               <Stack gap="xs">
                 <Button size="md" onClick={confirmReview}>Bestätigen</Button>
@@ -357,14 +347,16 @@ export function VisitInput({
                 {deleteEdit && <Button size="md" color="red" variant="outline" onClick={deleteEdit}>Doppelzählung löschen</Button>}
               </Stack>
             ) : <>
-              {onSetSlot && <Button variant="light" onClick={() => setEditing({ ...editing, mode: editing.mode === 'points' ? 'board' : 'points' })}>
-                {editing.mode === 'points' ? 'Auf der Scheibe setzen' : 'Punkte eingeben'}
-              </Button>}
-              {editing.mode !== 'points' && deleteEdit && <Button color="red" variant="outline" onClick={deleteEdit}>Wurf löschen</Button>}
+              <Button variant="light" onClick={() => setEditing({ ...editing, mode: 'points' })}>Punkte eingeben</Button>
+              {deleteEdit && <Button color="red" variant="outline" onClick={deleteEdit}>Wurf löschen</Button>}
               <Button variant="default" onClick={() => setEditing(null)}>Abbrechen</Button>
             </>}
           </Stack>
-        )}
+        ) : (
+          <DartScorePicker key={editIndex} dart={editingDart}
+            initialView={editing.mode === 'board' || editing.mode === 'points' ? editing.mode : undefined}
+            onAccept={acceptEdit} onDelete={deleteEdit} onCancel={() => setEditing(null)} />
+        ))}
       </Modal>
       <Modal opened={open !== null} onClose={() => setOpen(null)} title="Dart evidence" centered size="auto">
         {open && <img src={open.image} alt="" style={{ display: 'block', maxWidth: '90vw', maxHeight: '80dvh', objectFit: 'contain' }} />}

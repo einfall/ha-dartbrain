@@ -59,7 +59,9 @@ test('resumes a corrected local visit after sleep and a hard restart, then perma
   const matchId = new URL(url).pathname.split('/').at(-1)!;
   await clickT20(page);
   await page.getByRole('button', { name: /^Wurf 1 korrigieren:/ }).click();
-  const board = page.getByRole('dialog', { name: 'Wurf 1 korrigieren' }).getByTestId('dartboard');
+  const correction = page.getByRole('dialog', { name: 'Wurf 1 korrigieren' });
+  await correction.getByRole('tab', { name: 'Scheibe', exact: true }).click();
+  const board = correction.getByTestId('dartboard');
   const bounds = await board.boundingBox();
   if (!bounds) throw new Error('Correction board not visible');
   await board.click({ position: { x: bounds.width / 2, y: bounds.height * 0.134 } });

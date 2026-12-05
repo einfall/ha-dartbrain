@@ -14,7 +14,7 @@ import { dartSlotVersion, type DartSlotTarget } from '../../shared/visitEdits';
 import type { VideoFeedId } from '../../shared/media';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
-import { DartScorePicker } from '../components/DartScorePicker';
+import { DartScorePicker, dartScoreDialogClassNames } from '../components/DartScorePicker';
 import { CameraIcon, DartboardIcon, DartIcon, StatisticsIcon } from '../components/AppIcons';
 import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitHistoryDialog';
 import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
@@ -494,9 +494,10 @@ export function MatchScreen({
         compactPortraitBoard={match.players.length >= 3}
         desktopViewportHeight={desktop ? viewport.height : undefined}
       />
-      {manualEntryOpen && <Modal opened centered title={`Punkte eingeben · Dart ${manualSlot + 1}`}
+      {manualEntryOpen && <Modal opened centered size="36rem" xOffset=".75rem" yOffset=".75rem"
+        classNames={dartScoreDialogClassNames} title={`Punkte eingeben · Dart ${manualSlot + 1}`}
         onClose={manualInput.close} closeButtonProps={{ 'aria-label': 'Schließen' }}>
-        <DartScorePicker onAccept={enterManualDart} />
+        <DartScorePicker key={manualSlot} onAccept={enterManualDart} onCancel={manualInput.close} />
       </Modal>}
       {x01 && visitHistoryOpen && onCloseVisitHistory && (
         <VisitHistoryDialog match={match} entries={entries} onClose={onCloseVisitHistory} onSelect={entry => {
