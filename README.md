@@ -1,8 +1,6 @@
 # -- WIP -- DartBrain für Home Assistant OS
 
-**Aktuelle Version auf `main`: [1.15.18](dartbrain/config.yaml).**
-
-## DartBrain auf dem iPad
+## DartBrain
 
 **Startseite**
 
