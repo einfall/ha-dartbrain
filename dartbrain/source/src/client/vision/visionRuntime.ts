@@ -550,7 +550,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (waitingForClear) {
         // A projected tip can confirm occupancy immediately. Re-arming requires two fresh
         // frames with sufficient landmarks and no unresolved model tips outside the projection.
-        const occupancy = boardClear.observe(observed, tipStability.reobservedTips(reviewTips).filter(isOnScoringFace),
+        const occupancy = boardClear.observe(observed, reviewTips, tipStability.reobservedTips(reviewTips).filter(isOnScoringFace),
           result.boardVisibleForEmptyCheck && observed.length === result.tipKeypoints, frameKey);
         if (occupancy === null) return decision('awaiting-confirmation', observed);
         onTips(occupancy, undefined, scanId);

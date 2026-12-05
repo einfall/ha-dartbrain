@@ -1,3 +1,7 @@
+## 1.15.23
+
+- Bereits in der Leerprüfung sichtbare schwache Kandidaten außerhalb des Doppelrings werden beim Freigeben auch dann wiedererkannt, wenn ihre Konfidenz erst anschließend über die Wertungsschwelle steigt.
+
 ## 1.15.22
 
 - Die Leerprüfung verwendet frische Beobachtungen auf der Scheibe. Alte Dartpositionen und Fehlkandidaten außerhalb der Scheibe blockieren die Freigabe nicht mehr.

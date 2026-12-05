@@ -184,9 +184,9 @@ describe('camera still warm-up', () => {
     await freshFrame(runtime, video);
     expect(onTips).toHaveBeenCalledExactlyOnceWith([weakPrevious], undefined, undefined);
     onTips.mockClear();
-    mocks.processPredictions.mockReturnValueOnce(withTips(phantom));
     await freshFrame(runtime, video);
     expect(onTips).not.toHaveBeenCalled();
+    mocks.projectTipKeypoints.mockReturnValueOnce({ tips: [{ ...phantom, confidence: 0.52 }], imageTips: [] });
     await freshFrame(runtime, video);
     expect(onTips).toHaveBeenCalledExactlyOnceWith([], undefined, undefined);
 

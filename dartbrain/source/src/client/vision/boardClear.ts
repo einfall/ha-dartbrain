@@ -20,7 +20,7 @@ export class BoardClearCheck {
     this.clearFrames = [];
   }
 
-  observe(tips: BoardTip[], knownOnFace: BoardTip[], visible: boolean, frame: string): BoardTip[] | null {
+  observe(tips: BoardTip[], reviewTips: BoardTip[], knownOnFace: BoardTip[], visible: boolean, frame: string): BoardTip[] | null {
     if (frame === this.lastFrame) return null;
     this.lastFrame = frame;
     const strong = tips.filter(tip => !isWeakSurroundTip(tip));
@@ -29,7 +29,7 @@ export class BoardClearCheck {
       this.resetCandidate();
       return occupied.length ? occupied : null;
     }
-    this.clearFrames = [...this.clearFrames.slice(-1), tips];
+    this.clearFrames = [...this.clearFrames.slice(-1), reviewTips.filter(isWeakSurroundTip)];
     if (this.clearFrames.length < 2) return null;
     // Keep only weak surround sightings present while the board was visibly clear. Without
     // this baseline the same stationary false tip could be scored as soon as the board re-arms.
