@@ -14,17 +14,19 @@ export function recordDartHit(dart: DartThrow, hits: HitStats['hits'], positions
   if (score.label !== 'miss' && (tipConfirmed || (detection && !corrected))) positions?.push([x, y]);
 }
 
+export function recordedX01Darts(visit: Visit): readonly DartThrow[] {
+  // X01 can pad unused slots or remove uncredited throws from its scoring darts.
+  return visit.recordedDarts ?? visit.darts.filter(dart =>
+    dart.score.label !== 'miss' || dart.id || dart.detection || dart.x !== 0 || dart.y !== 0);
+}
+
 export function liveHitStats(match: MatchState, playerId: string): HitStats {
   const hits: HitStats['hits'] = {};
   const positions: HitStats['positions'] = [];
   function collectVisit(visit: Visit) {
     if (visit.playerId !== playerId) return;
-    for (const dart of visit.recordedDarts ?? visit.darts) {
-      // Completed X01 visits can contain synthetic misses added for unused slots.
-      if (!visit.recordedDarts && match.settings.mode === 'x01' && dart.score.label === 'miss' &&
-          !dart.id && !dart.detection && dart.x === 0 && dart.y === 0) continue;
-      recordDartHit(dart, hits, positions);
-    }
+    const darts = match.settings.mode === 'x01' ? recordedX01Darts(visit) : visit.recordedDarts ?? visit.darts;
+    for (const dart of darts) recordDartHit(dart, hits, positions);
   }
   for (const leg of match.legs) leg.visits.forEach(collectVisit);
   match.visits.forEach(collectVisit);

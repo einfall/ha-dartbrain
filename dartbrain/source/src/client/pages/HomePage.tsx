@@ -167,6 +167,7 @@ export function HomePage({
         {endTarget && <Stack gap="md">
           <Text fw={700} style={{ overflowWrap: 'anywhere' }}>{endTarget.players}</Text>
           <Text>Diese laufende Partie wird für alle Mitspieler abgebrochen. Sie zählt für niemanden als Sieg oder Niederlage.</Text>
+          <Text size="sm">Unbestätigte Würfe und Checkouts werden verworfen. Setze die Partie fort, um sie zuerst zu prüfen und zu bestätigen.</Text>
           <Text size="sm" c="dimmed">Gespeicherte Bilder und Logs bleiben erhalten.</Text>
           <AppNotification message={endError} title="Spiel beenden" color="red" />
           <Group justify="flex-end">

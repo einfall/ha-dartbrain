@@ -75,8 +75,22 @@ button.profile-library__player {
 
 .profile-statistics {
   container-type: inline-size;
-  --profile-statistics-navigation-top: var(--app-shell-header-height, 52px);
+  --profile-statistics-navigation-top: calc(var(--app-shell-header-height, 52px) + var(--profile-statistics-page-header-height, 0px));
 }
+
+.profile-statistics__page-header {
+  position: sticky;
+  top: var(--app-shell-header-height, 52px);
+  z-index: 4;
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  padding-block: .375rem;
+  background: var(--dartbrain-app-bg);
+}
+
+.profile-statistics__page-header .page-dots { justify-content: center; }
+.profile-statistics__page-header .profile-statistics__identity { padding-inline: .5rem; }
 
 .profile-statistics-dialog.mantine-Modal-content {
   display: flex;
@@ -171,6 +185,23 @@ button.profile-library__player {
   outline-offset: -2px;
 }
 
+@media (max-height: 28rem) {
+  .profile-statistics__page-header { gap: .375rem; }
+  .profile-statistics__page-header .page-header { padding-block: .25rem; }
+  .profile-statistics__page-header button.profile-statistics-selector__card { padding-block: .375rem; }
+  .profile-page .profile-statistics__navigation {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .profile-page :is(.profile-statistics__tabs, .profile-statistics__jumps) {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    max-width: none;
+  }
+}
+
 .profile-statistics__tabs button[data-active] {
   background: var(--dartbrain-tone-accent-bg);
   color: var(--dartbrain-tone-accent-fg);
@@ -246,7 +277,6 @@ button.profile-library__player {
 .profile-history__entry { background: var(--dartbrain-surface-header); }
 
 
-.profile-statistics-selector { display: grid; gap: var(--mantine-spacing-sm); min-width: 0; }
 .profile-statistics-selector__viewport {
   display: flex;
   width: 100%;
@@ -289,7 +319,6 @@ button.profile-statistics-selector__card {
 .profile-statistics-selector__identity { min-width: 0; }
 .profile-statistics-selector__name,
 .profile-statistics-selector__identity [data-testid='profile-last-played'] { overflow-wrap: anywhere; }
-.profile-statistics-selector .page-dots { justify-content: center; }
 .profile-statistics-selector__panel { min-width: 0; border-radius: var(--mantine-radius-md); }
 
 @media (min-width: 80rem) and (hover: hover) and (pointer: fine) {

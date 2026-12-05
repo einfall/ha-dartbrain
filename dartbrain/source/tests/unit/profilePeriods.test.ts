@@ -23,17 +23,16 @@ it('keeps archive order and separates adjoining 30-day periods', () => {
   });
 });
 
-it('finds the latest completed match even if unsorted and the completed marker is absent', () => {
-  const latest = { finishedAt: now - 2 * day };
+it('finds the latest saved game even if unsorted and without a final result', () => {
+  const latest = { finishedAt: now - day, completed: false as const };
   const matches = [
     { finishedAt: now - 3 * day },
-    { finishedAt: now - day, completed: false as const },
     latest,
+    { finishedAt: now - 2 * day },
     { finishedAt: now - 70 * day },
   ];
 
   expect(profilePeriods(matches, 'last', now)).toEqual({ current: [latest], previous: [] });
-  expect(profilePeriods([{ finishedAt: now, completed: false }], 'last', now)).toEqual({ current: [], previous: [] });
 });
 
 it('returns empty periods for profiles without matches', () => {

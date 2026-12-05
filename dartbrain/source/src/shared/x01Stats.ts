@@ -1,7 +1,7 @@
 import { numberOr } from './settings';
 import type { MatchState, ModeView, Visit } from './types';
 import type { ProfileLegStats } from './profiles';
-import { recordDartHit } from './profileHitStats';
+import { recordDartHit, recordedX01Darts } from './profileHitStats';
 
 /**
  * How many darts a player threw, out of these visits.
@@ -59,7 +59,7 @@ export function archiveX01Leg(visits: Visit[], playerId: string, winnerId: strin
       remaining -= points;
       if (points > 0) needsDoubleIn = false;
     }
-    for (const dart of visit.darts) recordDartHit(dart, totals.hits, detail?.positions);
+    for (const dart of recordedX01Darts(visit)) recordDartHit(dart, totals.hits, detail?.positions);
   }
   if (detail) totals.detail = detail;
   return totals;

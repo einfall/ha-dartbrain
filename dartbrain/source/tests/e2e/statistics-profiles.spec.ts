@@ -60,7 +60,7 @@ async function seedStatisticsArchive(page: Page) {
   await page.route('**/api/dartbrain/profiles/' + profile.id, route => route.fulfill({ json: history }));
 }
 
-test('jumps to statistics sections from both views and keeps the navigation visible while scrolling', async ({ page }, testInfo) => {
+test('keeps the statistics heading, profile and tabs visible during jumps, scrolling and tab changes', async ({ page }, testInfo) => {
   await seedStatisticsArchive(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const sections = ['Treffer-Heatmap', 'Trefferverteilung', 'X01 nach Legs'];
@@ -70,6 +70,8 @@ test('jumps to statistics sections from both views and keeps the navigation visi
   const overview = stats.getByRole('tab', { name: 'Übersicht', exact: true });
   const history = stats.getByRole('tab', { name: 'Matchverlauf', exact: true });
   const shellHeader = page.getByRole('banner');
+  const statisticsHeader = page.getByTestId('page-header');
+  const profileStrip = page.getByRole('tablist', { name: 'Spielerstatistiken' });
   const linkTo = (name: string) => jumpLinks.getByRole('link', { name, exact: true });
 
   for (const viewport of [{ width: 670, height: 970 }, { width: 1920, height: 1080 }]) {
@@ -108,11 +110,22 @@ test('jumps to statistics sections from both views and keeps the navigation visi
     await page.mouse.wheel(0, 240);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
     await expect.poll(async () => {
-      const [navigationBox, headerBox] = await Promise.all([navigationBar.boundingBox(), shellHeader.boundingBox()]);
-      return Math.abs(navigationBox!.y - headerBox!.y - headerBox!.height);
-    }).toBeLessThanOrEqual(2);
+      const [navigationBox, shellBox, headerBox, stripBox] = await Promise.all([
+        navigationBar.boundingBox(), shellHeader.boundingBox(), statisticsHeader.boundingBox(), profileStrip.boundingBox(),
+      ]);
+      return Math.max(
+        Math.abs(headerBox!.y - shellBox!.y - shellBox!.height),
+        Math.abs(navigationBox!.y - stripBox!.y - stripBox!.height),
+      );
+    }).toBeLessThanOrEqual(8);
     await expect(navigationBar).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`statistics-navigation-${viewport.width}.png`) });
+    await history.click();
+    await expect(history).toHaveAttribute('aria-selected', 'true');
+    await expect(statisticsHeader).toBeInViewport({ ratio: 1 });
+    await expect(profileStrip).toBeInViewport({ ratio: 1 });
+    await expect(navigationBar).toBeInViewport({ ratio: 1 });
+    await overview.click();
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -121,6 +134,16 @@ test('jumps to statistics sections from both views and keeps the navigation visi
   const firstLinkBox = (await linkTo(sections[0]).boundingBox())!;
   expect(firstLinkBox.y).toBeGreaterThanOrEqual(tabBox.y + tabBox.height - 1);
   for (const name of sections) await expect(linkTo(name)).toBeInViewport({ ratio: 1 });
+
+  await page.setViewportSize({ width: 568, height: 360 });
+  await linkTo('Treffer-Heatmap').click();
+  await expect(statisticsHeader).toBeInViewport({ ratio: 1 });
+  await expect(profileStrip).toBeInViewport({ ratio: 1 });
+  const heatmap = stats.getByRole('heading', { name: 'Treffer-Heatmap', exact: true });
+  await expect(heatmap).toBeInViewport({ ratio: 1 });
+  const navigationBox = (await navigationBar.boundingBox())!;
+  expect(navigationBox.y + navigationBox.height).toBeLessThan(270);
+  expect((await heatmap.boundingBox())!.y).toBeGreaterThan(navigationBox.y + navigationBox.height - 1);
 });
 
 test('applies the same period to board percentages, checkout and win rates', async ({ page }, testInfo) => {
@@ -156,6 +179,15 @@ test('applies the same period to board percentages, checkout and win rates', asy
   await stats.getByLabel('Spielvariante').selectOption('all');
 
   await period('Letztes Spiel').click();
+  await expect(sector20).toHaveText(/20: 5 von 5 gespeicherten Treffern \(100\s%\)/);
+  await expect(checkout).toHaveText('–');
+  await expect(wins).toHaveText('–');
+  await stats.getByRole('tab', { name: 'Matchverlauf', exact: true }).click();
+  await expect(stats.getByRole('article')).toHaveCount(1);
+  await expect(stats.getByRole('article').getByText('Ohne Matchwertung', { exact: true })).toBeVisible();
+  await stats.getByRole('tab', { name: 'Übersicht', exact: true }).click();
+
+  await stats.getByLabel('Spielvariante').selectOption('301');
   await expect(sector20).toHaveText('20: 3 von 4 gespeicherten Treffern (75 %)');
   await expect(checkout).toContainText('1 von 2 möglichen Aufnahmen');
   await expect(wins).toContainText('1 von 1 Spiel');

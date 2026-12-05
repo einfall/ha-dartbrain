@@ -5,14 +5,14 @@ export type ProfilePeriod = 'all' | '30' | 'last';
 const thirtyDays = 30 * 24 * 60 * 60 * 1000;
 
 /** Matches already follow the selected game format. Partial results count in date ranges. */
-export function profilePeriods<T extends Pick<ProfileMatchResult, 'finishedAt' | 'completed'>>(
+export function profilePeriods<T extends Pick<ProfileMatchResult, 'finishedAt'>>(
   matches: T[], period: ProfilePeriod, now = Date.now(),
 ): { current: T[]; previous: T[] } {
   if (period === 'all') return { current: matches, previous: [] };
   if (period === 'last') {
     let latest: T | undefined;
     for (const match of matches) {
-      if (match.completed !== false && (!latest || match.finishedAt > latest.finishedAt)) latest = match;
+      if (!latest || match.finishedAt > latest.finishedAt) latest = match;
     }
     return { current: latest ? [latest] : [], previous: [] };
   }

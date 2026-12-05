@@ -11,6 +11,7 @@ import { LastPlayed } from './LastPlayed';
 import { ProfileFormCurve } from './ProfileFormCurve';
 import { ProfileLegAnalytics } from './ProfileLegAnalytics';
 import { ProfileHitCharts, ProfileOverview } from './ProfileOverview';
+import { StatisticsPageHeader } from './StatisticsPageHeader';
 import { useProfileResource } from './profileApi';
 
 const number = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -38,8 +39,8 @@ interface LiveProfile {
   standings: Standings;
 }
 
-export function ProfileStatistics({ profile, onBack, live, showIdentity = true }: {
-  profile: LocalProfile; onBack?: () => void; live?: LiveProfile; showIdentity?: boolean;
+export function ProfileStatistics({ profile, onBack, live, pageHeading, showIdentity = true }: {
+  profile: LocalProfile; onBack?: () => void; live?: LiveProfile; pageHeading?: ReactNode; showIdentity?: boolean;
 }) {
   const revision = live?.match;
   const { result, retry } = useProfileResource<ProfileHistory>(profile.id, revision);
@@ -47,17 +48,18 @@ export function ProfileStatistics({ profile, onBack, live, showIdentity = true }
   const archiveStatus = result.loading ? <Text role="status">Statistik wird geladen …</Text> : 'error' in result ? (
     <Alert color="red" role="alert">{result.error} <Button variant="subtle" size="xs" onClick={retry}>Erneut versuchen</Button></Alert>
   ) : null;
+  const identity = showIdentity && <Group wrap="nowrap" gap="sm" className="profile-statistics__identity">
+    {!live && onBack && <Button variant="subtle" size="compact-sm" aria-label="Zurück" onClick={onBack}>←</Button>}
+    <ProfileAvatar avatarId={current.avatarId} name={current.name} size="var(--profile-detail-avatar, 48px)" />
+    <div>
+      <Title order={3} style={{ overflowWrap: 'anywhere' }}>{current.name}</Title>
+      <Text c="dimmed" size="xs">Spielerstatistik</Text>
+      <LastPlayed lastPlayedAt={'data' in result ? mostRecentProfileGame(result.data.matches) : current.lastPlayedAt} />
+    </div>
+  </Group>;
   return (
     <Stack className="profile-statistics">
-      {showIdentity && <Group wrap="nowrap" gap="sm">
-        {!live && onBack && <Button variant="subtle" size="compact-sm" aria-label="Zurück" onClick={onBack}>←</Button>}
-        <ProfileAvatar avatarId={current.avatarId} name={current.name} size="var(--profile-detail-avatar, 48px)" />
-        <div>
-          <Title order={3} style={{ overflowWrap: 'anywhere' }}>{current.name}</Title>
-          <Text c="dimmed" size="xs">Spielerstatistik</Text>
-          <LastPlayed lastPlayedAt={'data' in result ? mostRecentProfileGame(result.data.matches) : current.lastPlayedAt} />
-        </div>
-      </Group>}
+      {pageHeading ? <StatisticsPageHeader>{pageHeading}{identity}</StatisticsPageHeader> : identity}
       <StatisticsTabs profile={current} matches={'data' in result ? result.data.matches : []} live={live} archiveStatus={archiveStatus} />
       {live && onBack && <Button variant="default" onClick={onBack} style={{ alignSelf: 'flex-start' }}>Schließen</Button>}
     </Stack>
@@ -145,6 +147,26 @@ function ArchivedScore({ match, profile }: { match: ProfileMatchResult; profile:
   </details>;
 }
 
+function LastGameLegs({ match }: { match: ProfileMatchResult }) {
+  const finished = match.legStats ?? [];
+  const open = match.openLegStats;
+  if (!finished.length && !open) return null;
+  const rows = finished.map((stats, index) => ({ number: index + 1, stats, open: false }));
+  if (open) rows.push({ number: match.legs + 1, stats: open, open: true });
+  return <Paper withBorder p="sm" component="section" aria-label="Legs im letzten Spiel">
+    <Title order={4} mb="xs">Legs im letzten Spiel</Title>
+    <Table>
+      <Table.Thead><Table.Tr><Table.Th>Leg</Table.Th><Table.Th ta="right">Punkte</Table.Th>
+        <Table.Th ta="right">Darts</Table.Th><Table.Th ta="right">3-Dart-Average</Table.Th></Table.Tr></Table.Thead>
+      <Table.Tbody>{rows.map(leg => <Table.Tr key={leg.number}>
+        <Table.Th scope="row">{leg.number}{leg.open && ' · Unvollständig'}</Table.Th>
+        <Table.Td ta="right">{leg.stats.points}</Table.Td><Table.Td ta="right">{leg.stats.darts}</Table.Td>
+        <Table.Td ta="right">{average(leg.stats.points, leg.stats.darts, 3)}</Table.Td>
+      </Table.Tr>)}</Table.Tbody>
+    </Table>
+  </Paper>;
+}
+
 function StatisticsTabs({ matches, profile, live, archiveStatus }: {
   matches: ProfileMatchResult[]; profile: LocalProfile; live?: LiveProfile; archiveStatus: ReactNode;
 }) {
@@ -217,12 +239,13 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
             onChange={event => { setFilter(event.currentTarget.value); setLimit(10); }} />
         </Group>}
         {view !== 'current' && !archiveStatus && period === 'last' && <Text c="dimmed" size="sm" ta="center" mt="xs">
-          {last ? `Letztes abgeschlossenes Spiel · ${date.format(last.finishedAt)} · ${formatOf(last)}`
-            : 'Kein abgeschlossenes Spiel für diese Auswahl.'}
+          {last ? `Letztes Spiel · ${date.format(last.finishedAt)} · ${formatOf(last)}${last.completed === false ? ' · Ohne Matchwertung' : ''}`
+            : 'Noch kein gespeichertes Spiel für diese Auswahl.'}
         </Text>}
         {live && <Tabs.Panel value="current" pt="md">{view === 'current' && <LiveStats {...live} />}</Tabs.Panel>}
         <Tabs.Panel value="overview" pt="md">{view === 'overview' && (archiveStatus ?? <Stack>
           <ProfileOverview profile={profile} matches={filtered} previous={previous} anchors={anchors} />
+          {last && <LastGameLegs match={last} />}
           {filtered.some(match => match.completed === false) && <Text size="sm" c="dimmed">Gewertete Aufnahmen zählen bereits. Matchsiege und Niederlagen zählen erst nach einem regulär entschiedenen Match.</Text>}
           {hasLegStats
             ? <ProfileLegAnalytics matches={filtered} anchorId={anchors.legs} />

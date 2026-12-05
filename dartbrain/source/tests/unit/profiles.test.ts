@@ -111,6 +111,23 @@ describe('household player profiles', () => {
     expect(summarizeOpponents([{ ...matches[0], opponents: undefined }])).toEqual([]);
   });
 
+  it('archives actual X01 throws without counting unused slots as misses', () => {
+    const profile = saveProfile({ name: 'Spieler' });
+    const players = [{ id: 'p1', profileId: profile.id, name: profile.name }];
+    let match = makeMatch({ players, settings: { startScore: 72, doubleIn: true, legsToWinSet: 2 } });
+    match = playVisit(match, 'p1', []);
+    match = playVisit(match, 'p1', ['miss', 'S20', 'D20']);
+    match = playVisit(match, 'p1', ['D16']);
+    match = playVisit(match, 'p1', ['miss', 'D20']);
+    recordProfileMatch(match);
+
+    expect(profileHistory(profile.id).matches[0]).toMatchObject({
+      points: 112, darts: 10,
+      legStats: [{ points: 72, darts: 7, hits: { miss: 1, S20: 1, D20: 1, D16: 1 } }],
+      openLegStats: { points: 40, darts: 3, hits: { miss: 1, D20: 1 } },
+    });
+  });
+
   it('retains each seat’s actual legs in each set, including guests and players renamed after the final', () => {
     const ben = saveProfile({ name: 'Ben' });
     const mia = saveProfile({ name: 'Mia' });

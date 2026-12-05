@@ -32,13 +32,16 @@ export function PlayerStatisticsPage() {
   const [selectedId, setSelectedId] = useState<string>();
   const players = 'data' in result ? result.data : [];
   const selected = players.find(player => player.id === selectedId) ?? players[0];
+  const heading = <PageHeader title="Statistiken" onBack={() => navigate('/')} backLabel="Zurück zur Startseite" />;
   return <Stack className="app-page profile-page" gap="md">
-    <PageHeader title="Statistiken" onBack={() => navigate('/')} backLabel="Zurück zur Startseite" />
-    {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result
-      ? <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
-      : selected ? <ProfileStatisticsSelector profiles={players} selected={selected} onSelect={setSelectedId}>
-        <ProfileStatistics key={selected.id} profile={selected} showIdentity={false} />
-      </ProfileStatisticsSelector> : <Text c="dimmed">Noch keine Spielerprofile angelegt.</Text>}
+    {selected ? <ProfileStatisticsSelector profiles={players} selected={selected} onSelect={setSelectedId} heading={heading}>
+      <ProfileStatistics key={selected.id} profile={selected} showIdentity={false} />
+    </ProfileStatisticsSelector> : <>
+      {heading}
+      {result.loading ? <Text role="status">Profile werden geladen …</Text> : 'error' in result
+        ? <Alert color="red" role="alert">{result.error} <Button size="xs" variant="subtle" onClick={retry}>Erneut versuchen</Button></Alert>
+        : <Text c="dimmed">Noch keine Spielerprofile angelegt.</Text>}
+    </>}
   </Stack>;
 }
 
@@ -51,10 +54,8 @@ function ProfileLibrary({ onBack }: { onBack: () => void }) {
   const matches = profiles.filter(profile => profile.name.toLocaleLowerCase('de-DE').includes(query.trim().toLocaleLowerCase('de-DE')));
   const selected = matches.find(profile => profile.id === selectedId) ?? matches[0];
 
-  if (action?.kind === 'statistics') return <>
-    <PageHeader title="Statistiken" onBack={() => setAction(null)} backLabel="Zurück zu Spielerprofilen" />
-    <ProfileStatistics profile={action.profile} />
-  </>;
+  if (action?.kind === 'statistics') return <ProfileStatistics profile={action.profile}
+    pageHeading={<PageHeader title="Statistiken" onBack={() => setAction(null)} backLabel="Zurück zu Spielerprofilen" />} />;
 
   return <>
     <PageHeader title="Spielerprofile" onBack={onBack} backLabel="Zurück zur Startseite" />
