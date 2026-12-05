@@ -30,6 +30,7 @@ import { createBoardMask } from './boardMask';
 import { validateReferenceBoards } from '../lib/onboarding';
 import { readReferencePhoto, referenceCounts } from '../lib/referenceBoards';
 import { PeriodicBoardChecks } from './periodicChecks';
+import { BoardClearCheck, isOnScoringFace } from './boardClear';
 import type { RecognitionUncertainty } from '../../shared/vision/types';
 import { TipStability } from './tipStability';
 import { DEFAULT_CONFIRMATION_FRAMES, normalizeConfirmationFrames } from '../../shared/vision/recognitionSettings';
@@ -184,6 +185,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
   let modelNeedsReload = false;
   let periodicChecksEnabled = false;
   let awaitingBoardClear = false;
+  let boardClear = new BoardClearCheck();
   let hasFreshBoardFit = false;
   let boardConfirmationPending = true;
   let periodicGeneration = 0;
@@ -229,6 +231,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     periodicGeneration++;
     periodicReports.clearCandidate();
     tipStability.clearCandidate();
+    boardClear.resetCandidate();
     nextPeriodicCheck = performance.now() + periodicIntervalMs;
   }
 
@@ -299,6 +302,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
    */
   function forgetBoard(): void {
     tipStability = new TipStability();
+    boardClear = new BoardClearCheck();
     finishConfirmation();
     boardSettled = false;
     reportUncertainty(null);
@@ -467,6 +471,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
         pendingBoardFit = null;
         periodicReports.clearCandidate();
         tipStability.clearCandidate();
+        boardClear.resetCandidate();
         return decision('model-outputs-missing');
       }
 
@@ -519,57 +524,66 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (!result) {
         periodicReports.clearCandidate();
         tipStability.clearCandidate();
+        boardClear.resetCandidate();
         return decision('board-not-located');
       }
       if (!confirmed) {
         periodicReports.clearCandidate();
         tipStability.clearCandidate();
+        boardClear.resetCandidate();
         return decision('awaiting-board-fit-confirmation');
       }
       // Calibration frames are measurements and must never become throws or takeouts.
       if (calibrating || keepInputFrame) return decision('calibration');
       if (result.geometrySource !== 'verified-cache') lastBoardFit = { homography: result.homography, width, height };
 
-      const tips = result.tips.map((tip) => ({ x: tip.x, y: tip.y, confidence: tip.confidence }));
+      const observed = result.tips;
       const rememberFrame = (images: PipelineResult['imageTips'], observed: BoardTip[]) => frozen && trainingFrames?.remember(frozen, {
         homography: result.homography.flat(), lensCalibration: calibratedLens, modelKey: selectedModel, modelSize: size,
         modelVersion: selectedModel === 's_960' ? 'sha256:8bc56422c81db6ae7e929b9624648bda0e1ba4a5738de2cabfbe921cc80faca6' : 'sha256:fbda0a67a728b8f7a7aea605238a7bd9713d3a466ad0400fe620f8fad74f3983',
         keypoints: keypoints.map(point=>[...point]),
       }, images, observed);
-      if(reason==='training') { rememberFrame(result.imageTips, tips); return decision('training-only',tips); }
+      if(reason==='training') { rememberFrame(result.imageTips, observed); return decision('training-only', observed); }
 
-      if (!tips.length && (!result.emptyBoardVerified || (result.geometrySource === 'verified-cache' && !waitingForClear))) {
+      // Review candidates share this frame's geometry but never cross the scoring threshold.
+      const reviewTips = projectTipKeypoints(keypoints, Math.min(0.5, tipThreshold), calibratedLens, result.homography).tips;
+      if (waitingForClear) {
+        // A projected tip can confirm occupancy immediately. Re-arming requires two fresh
+        // frames with sufficient landmarks and no unresolved model tips outside the projection.
+        const occupancy = boardClear.observe(observed, tipStability.reobservedTips(reviewTips).filter(isOnScoringFace),
+          result.boardVisibleForEmptyCheck && observed.length === result.tipKeypoints, frameKey);
+        if (occupancy === null) return decision('awaiting-confirmation', observed);
+        onTips(occupancy, undefined, scanId);
+        return decision(occupancy.length ? 'darts-still-on-board' : 'publish', occupancy);
+      }
+
+      if (result.boardVisibleForEmptyCheck) boardClear.updateBackground(reviewTips, frameKey);
+      const tipIndexes = observed.flatMap((tip, index) => boardClear.isBackground(tip) ? [] : [index]);
+      const tips = tipIndexes.map(index => observed[index]);
+      const emptyVerified = result.emptyBoardVerified || (result.boardVisibleForEmptyCheck
+        && observed.length === result.tipKeypoints && tips.length === 0);
+      if (!tips.length && (!emptyVerified || result.geometrySource === 'verified-cache')) {
         tipStability.clearCandidate();
         periodicReports.clearCandidate();
         return decision('insufficient-board-evidence-for-empty');
       }
-      // Review candidates share this frame's geometry but never cross the scoring threshold.
-      const reviewTips = projectTipKeypoints(keypoints, Math.min(0.5, tipThreshold), calibratedLens, result.homography).tips;
       if (expireConfirmation() && periodic !== undefined) return decision('confirmation-expired');
-      const observation = tipStability.observe(tips, reviewTips, result.emptyBoardVerified,
+      const observation = tipStability.observe(tips, reviewTips.filter(tip => !boardClear.isBackground(tip)), emptyVerified,
         periodic !== undefined ? Math.max(2, confirmationFrames) : confirmationFrames, tipThreshold, frameKey);
       reportUncertainty(observation.uncertainty);
       if (periodic === undefined && tipStability.hasCandidate) confirmationUntil = performance.now() + 3000;
       if (tipStability.hasCandidate) scheduleConfirmation();
       else finishConfirmation();
       const stableTips = observation.tips;
-      // While disarmed, retain non-empty evidence even if one existing tip drops below threshold.
-      if (waitingForClear && (stableTips.length || tips.length)) {
-        // A disarmed board must immediately revoke an old empty report, even before a newly
-        // attached camera has confirmed tip identities. These are occupancy reports, not scores.
-        const occupied = stableTips.length ? stableTips : tips;
-        onTips(occupied, undefined, scanId);
-        return decision('darts-still-on-board', occupied);
-      }
       if (!observation.ready) return decision('awaiting-confirmation', tips);
-      if (!waitingForClear && periodic !== undefined && periodicReports.matchesReport(stableTips)) {
+      if (periodic !== undefined && periodicReports.matchesReport(stableTips)) {
         return decision('same-as-last-report', stableTips);
       }
-      if (!waitingForClear) periodicReports.recordReport(stableTips);
+      periodicReports.recordReport(stableTips);
       decision('publish', stableTips);
       // Preserve current frame/index correspondence when anchors retain their earlier coordinates.
       // Invisible retained tips cannot provide a fresh evidence crop and are never new scores.
-      const frameId = observation.imageIndexes && rememberFrame(observation.imageIndexes.map(index => result.imageTips[index]), stableTips);
+      const frameId = observation.imageIndexes && rememberFrame(observation.imageIndexes.map(index => result.imageTips[tipIndexes[index]]), stableTips);
       onTips(stableTips, frameId || undefined, scanId);
       return stableTips;
     } catch (err) {
@@ -579,6 +593,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       pendingBoardFit = null;
       periodicReports.clearCandidate();
       tipStability.clearCandidate();
+      boardClear.resetCandidate();
       if (backgroundInference && (!backgroundModel || backgroundModel.failed)) motion.disarm();
       onStatus({ stage: 'error', text: err instanceof Error ? err.message : String(err) });
       return decision('error');

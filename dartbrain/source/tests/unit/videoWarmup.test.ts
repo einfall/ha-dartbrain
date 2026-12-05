@@ -35,7 +35,8 @@ vi.mock('../../src/client/vision/stillCapture', async (original) => ({
 
 const capture = vi.mocked(captureCrop);
 const result: Capture = { blob: new Blob(['jpeg']), timing: { drawMs: 1, encodeMs: 2 } };
-const boardFit = { homography: [[1e6, 0, 0], [0, 1e6, 0], [0, 0, 1]], geometrySource: 'frame', emptyBoardVerified: true, tips: [], imageTips: [[0.5, 0.44]] };
+const boardFit = { homography: [[1e6, 0, 0], [0, 1e6, 0], [0, 0, 1]], geometrySource: 'frame',
+  emptyBoardVerified: true, boardVisibleForEmptyCheck: true, tipKeypoints: 0, tips: [], imageTips: [[0.5, 0.44]] };
 function expectCenteredStill(still: Capture | null) {
   expect(still?.blob).toBe(result.blob);
   expect(still?.timing).toEqual(result.timing);
@@ -115,7 +116,7 @@ describe('camera still warm-up', () => {
     const verified = { ...boardFit, geometrySource: 'verified-cache' };
     mocks.processPredictions
       .mockReturnValueOnce(verified)
-      .mockReturnValueOnce({ ...verified, emptyBoardVerified: false })
+      .mockReturnValueOnce({ ...verified, emptyBoardVerified: false, boardVisibleForEmptyCheck: false })
       .mockReturnValue(verified);
 
     await freshFrame(runtime, video);
@@ -163,6 +164,52 @@ describe('camera still warm-up', () => {
     expect(onTips).not.toHaveBeenCalled();
     await freshFrame(runtime,video);
     expect(onTips).toHaveBeenCalledExactlyOnceWith([],undefined,undefined);
+    await runtime.stop();
+  });
+  it('clears stale tips and the observed weak surround candidate without re-counting it', async () => {
+    const { runtime, video, onTips } = harness();
+    await runtime.start('camera');
+    runtime.setConfirmationFrames(1);
+    const previous = { x: 505_000, y: 675_000, confidence: 0.95 };
+    const phantom = { x: 839_068, y: 823_227, confidence: 0.672 };
+    const withTips = (...tips: typeof previous[]) => ({ ...boardFit, emptyBoardVerified: false, tips, tipKeypoints: tips.length });
+    mocks.processPredictions.mockReturnValueOnce(withTips(previous, phantom));
+    await freshFrame(runtime, video);
+    expect(onTips).toHaveBeenLastCalledWith([previous, phantom], undefined, undefined);
+
+    runtime.setAwaitingBoardClear(true);
+    onTips.mockClear();
+    const weakPrevious = { ...previous, confidence: 0.53 };
+    mocks.projectTipKeypoints.mockReturnValueOnce({ tips: [weakPrevious], imageTips: [] });
+    await freshFrame(runtime, video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([weakPrevious], undefined, undefined);
+    onTips.mockClear();
+    mocks.processPredictions.mockReturnValueOnce(withTips(phantom));
+    await freshFrame(runtime, video);
+    expect(onTips).not.toHaveBeenCalled();
+    await freshFrame(runtime, video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([], undefined, undefined);
+
+    runtime.setAwaitingBoardClear(false);
+    onTips.mockClear();
+    const realMiss = { ...phantom, x: 900_000, y: 640_000 };
+    mocks.processPredictions.mockReturnValueOnce(withTips(phantom, realMiss));
+    await freshFrame(runtime, video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([realMiss], undefined, undefined);
+    await runtime.stop();
+  });
+  it('does not clear from unprojected tips or when a strong surround dart remains', async () => {
+    const { runtime, video, onTips } = harness();
+    await runtime.start('camera');
+    runtime.setAwaitingBoardClear(true);
+    mocks.processPredictions.mockReturnValue({ ...boardFit, emptyBoardVerified: false, tipKeypoints: 1 });
+    await freshFrame(runtime, video);
+    await freshFrame(runtime, video);
+    expect(onTips).not.toHaveBeenCalled();
+    const miss = { x: 839_068, y: 823_227, confidence: 0.95 };
+    mocks.processPredictions.mockReturnValueOnce({ ...boardFit, emptyBoardVerified: false, tipKeypoints: 1, tips: [miss] });
+    await freshFrame(runtime, video);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith([miss], undefined, undefined);
     await runtime.stop();
   });
   it('expires pending counts with periodic checks off while retaining already confirmed anchors', async () => {

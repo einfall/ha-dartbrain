@@ -1,3 +1,7 @@
+## 1.15.22
+
+- Die Leerprüfung verwendet frische Beobachtungen auf der Scheibe. Alte Dartpositionen und Fehlkandidaten außerhalb der Scheibe blockieren die Freigabe nicht mehr.
+
 ## 1.15.21
 
 - Die Checkout-Heatmap zeigt die Trefferquote der Runde und Prozentanteile pro Zahl um die Dartscheibe.

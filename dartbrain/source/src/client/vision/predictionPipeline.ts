@@ -21,6 +21,8 @@ export interface PipelineResult {
   geometrySource: 'frame' | 'supported-frame' | 'verified-cache';
   /** Empty view with current landmark evidence spanning the board. */
   emptyBoardVerified: boolean;
+  /** Current landmark coverage sufficient to verify an empty view independently of its tips. */
+  boardVisibleForEmptyCheck: boolean;
   /** Original normalized model coordinates, indexed in the same order as tips. */
   imageTips: Point2D[];
   tips: TipProjection[];
@@ -141,17 +143,18 @@ export function processPredictions(
 
   const { tips, imageTips } = projectTipKeypoints(tipKps, tipThreshold, lensCalibrationValue, homography);
 
-  let emptyBoardVerified = Boolean(fresh || supported) && tipKps.length === 0;
-  if (inverse && tipKps.length === 0) {
+  let boardVisibleForEmptyCheck = Boolean(fresh || supported);
+  if (!boardVisibleForEmptyCheck && inverse) {
     const supportingPoints = boardKeypointsAtConfidence(data, Math.min(boardThreshold, EMPTY_BOARD_SUPPORT_CONFIDENCE));
     const corrected = useLensCorrection ? undistortBoardKeypoints(supportingPoints, lensK1) : supportingPoints;
-    emptyBoardVerified = hasBoardLandmarkCoverage(corrected.filter(point => matchesLandmark(point, inverse)).map(point => point[3]));
+    boardVisibleForEmptyCheck = hasBoardLandmarkCoverage(corrected.filter(point => matchesLandmark(point, inverse)).map(point => point[3]));
   }
 
   return {
     homography,
     geometrySource: fresh ? 'frame' : supported ? 'supported-frame' : 'verified-cache',
-    emptyBoardVerified,
+    emptyBoardVerified: boardVisibleForEmptyCheck && tipKps.length === 0,
+    boardVisibleForEmptyCheck,
     tips,
     imageTips,
     boardKeypoints: boardKps.length,

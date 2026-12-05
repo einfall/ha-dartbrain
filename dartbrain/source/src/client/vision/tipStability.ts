@@ -37,6 +37,10 @@ export class TipStability {
 
   get hasCandidate(): boolean { return this.pending; }
 
+  reobservedTips(tips: BoardTip[]): BoardTip[] {
+    return [...matchBoardTips(this.tracked.map(item => item.observed), tips).values()].map(index => tips[index]);
+  }
+
   clearCandidate(): void {
     this.candidates = [];
     this.emptyFrames = 0;
