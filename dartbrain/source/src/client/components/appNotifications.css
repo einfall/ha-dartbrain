@@ -14,3 +14,48 @@
 
 .app-notifications .mantine-Notification-closeButton,
 .app-notifications__action { pointer-events: auto; }
+
+.top-bar__notifications { position: relative; overflow: visible; }
+
+.top-bar__notification-count {
+  position: absolute;
+  inset: -.25rem -.25rem auto auto;
+  min-width: 1.125rem;
+  padding-inline: .2rem;
+  border: 1px solid var(--dartbrain-tone-danger-fg);
+  border-radius: 999px;
+  background: var(--dartbrain-tone-danger-bg);
+  color: var(--dartbrain-tone-danger-fg);
+  font-size: .625rem;
+  font-weight: 800;
+  line-height: 1rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.notification-inbox.mantine-Popover-dropdown {
+  padding: 0;
+  background: var(--dartbrain-surface);
+  border-color: var(--dartbrain-border);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.notification-inbox__header { padding: .625rem .875rem; }
+.notification-inbox__empty { padding: .625rem .875rem 1rem; }
+
+.notification-inbox__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(60dvh, 24rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.notification-inbox__list > li {
+  display: grid;
+  gap: .25rem;
+  padding: .75rem .875rem;
+  border-top: 1px solid var(--dartbrain-border);
+  overflow-wrap: anywhere;
+}

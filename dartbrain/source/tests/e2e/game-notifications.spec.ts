@@ -2,6 +2,68 @@ import { expect } from '@playwright/test';
 import { test } from './dartbrain-fixtures';
 import { setupLocalMatch } from './appHelpers';
 
+test('opens a notification history beside fullscreen and clears its unread badge', async ({ page }, testInfo) => {
+  let sendError: ((message: string) => void) | undefined;
+  await page.routeWebSocket('**/ws', socket => {
+    socket.connectToServer();
+    sendError = message => socket.send(JSON.stringify({ type: 'error', message }));
+  });
+  await page.setViewportSize({ width: 393, height: 852 });
+  await setupLocalMatch(page, ['Ben'], 501);
+
+  const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  const fullscreen = page.getByTestId('fullscreen');
+  const badge = page.getByTestId('notification-unread-count');
+  const history = page.getByRole('dialog', { name: 'Benachrichtigungen', exact: true });
+  await expect(bell).toBeInViewport({ ratio: 1 });
+  await expect(fullscreen).toBeInViewport({ ratio: 1 });
+  const bellBox = (await bell.boundingBox())!;
+  const fullscreenBox = (await fullscreen.boundingBox())!;
+  const controlGap = fullscreenBox.x - bellBox.x - bellBox.width;
+  expect(controlGap).toBeGreaterThanOrEqual(0);
+  expect(controlGap).toBeLessThan(16);
+  expect(bellBox.y).toBeCloseTo(fullscreenBox.y, 0);
+
+  await expect(badge).toHaveCount(0);
+  await bell.click();
+  await expect(history).toBeInViewport({ ratio: 1 });
+  await expect(history.getByText(/Keine.*(?:Meldungen|Benachrichtigungen)/i)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+
+  const first = 'Test: Der erste Wurf konnte nicht gespeichert werden.';
+  const second = 'Test: Der zweite Wurf konnte nicht gespeichert werden.';
+  const toast = (message: string) => page.getByRole('alert').filter({ hasText: message });
+  sendError!(first);
+  await expect(toast(first)).toBeVisible();
+  await expect(badge).toHaveText('1');
+  sendError!(first);
+  await expect(toast(first)).toHaveCount(1);
+  await expect(badge).toHaveText('1');
+  sendError!(second);
+  await expect(toast(second)).toBeVisible();
+  await expect(badge).toHaveText('2');
+  await page.screenshot({ path: testInfo.outputPath('notification-badge.png') });
+
+  await bell.click();
+  await expect(history.getByText(first, { exact: true })).toBeVisible();
+  await expect(history.getByText(second, { exact: true })).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  const third = 'Test: Die Aufnahme wurde abgebrochen.';
+  sendError!(third);
+  await expect(history.getByText(third, { exact: true })).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('notification-history.png') });
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+  await toast(third).getByRole('button', { name: 'Meldung schließen' }).click();
+  await expect(toast(third)).toBeHidden();
+
+  await bell.click();
+  await expect(history.getByText(third, { exact: true })).toBeVisible();
+  await expect(badge).toHaveCount(0);
+});
+
 test('game errors float above the board, close, clear and return without shifting the layout', async ({ page }) => {
   await page.addInitScript(() => {
     const state = window as unknown as { notificationSocket?: WebSocket };

@@ -1,3 +1,7 @@
+## 1.15.7
+
+- Benachrichtigungsglocke neben Vollbild mit Meldungsverlauf und Badge für ungelesene Spiel-, Verbindungs- und Kamerameldungen.
+
 ## 1.15.6
 
 - Gleich hohe Bedienelemente für Sortierung und Spielerzahl. Board, Scores und Darts haben eigene Symbole in den Kartenüberschriften.

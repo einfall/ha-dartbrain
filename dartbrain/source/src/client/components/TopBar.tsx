@@ -19,6 +19,7 @@ import type { DeviceView, PairingCode } from '../hooks/useScoringDevices';
 import type { IpadCameraAction } from './IpadCameraPanel';
 import { DartBrainSettings } from './dartbrain/DartBrainSettings';
 import { FullscreenButton } from './FullscreenButton';
+import { NotificationInboxButton } from './NotificationInboxButton';
 import { HomeButton } from './HomeButton';
 import { ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
@@ -183,8 +184,7 @@ export function TopBar({
           <Group gap="xs" wrap="nowrap" className="top-bar__actions">
             {matchHeader?.spectator && <Badge className="top-bar__spectator" color="yellow" aria-label="Zuschauermodus">Beobachten</Badge>}
             {matchHeader ? <VisuallyHidden>{connection}</VisuallyHidden> : connection}
-
-
+            <NotificationInboxButton />
             <FullscreenButton />
             {!home && <>
             {matchHeader?.onOpenVisitHistory && (

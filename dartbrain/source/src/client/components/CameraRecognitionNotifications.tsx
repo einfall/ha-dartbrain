@@ -57,10 +57,15 @@ export function BoardRecognitionNotices({ warnings }: {
 }) {
   if (!warnings.length) return null;
   return <Stack gap={4}>
-    {warnings.map(device => <div key={device.deviceId} role="alert" className="match-board__recognition-warning">
-      <Text size="xs" fw={700}>Wurf unsicher – bitte prüfen.</Text>
-      <Text size="xs">{device.label} · {device.recognition ? recognitionExplanation(device.recognition)
-        : 'Bitte Dart-Einträge mit der Scheibe vergleichen.'}</Text>
-    </div>)}
+    {warnings.map(device => {
+      const title = 'Wurf unsicher – bitte prüfen.';
+      const message = device.label + ' · ' + (device.recognition ? recognitionExplanation(device.recognition)
+        : 'Bitte Dart-Einträge mit der Scheibe vergleichen.');
+      return <div key={device.deviceId} role="alert" className="match-board__recognition-warning">
+        <Text size="xs" fw={700}>{title}</Text>
+        <Text size="xs">{message}</Text>
+        <AppNotification title={title} message={message} historyOnly />
+      </div>;
+    })}
   </Stack>;
 }

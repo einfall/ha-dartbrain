@@ -47,6 +47,13 @@ export function ExitIcon() {
   );
 }
 
+export function BellIcon() {
+  return <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor"
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 9a6 6 0 0 1 12 0c0 3.5.7 5.3 2 7H4c1.3-1.7 2-3.5 2-7Zm4 11a2 2 0 0 0 4 0" />
+  </svg>;
+}
+
 export function HomeIcon() {
   return (
     <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor"
