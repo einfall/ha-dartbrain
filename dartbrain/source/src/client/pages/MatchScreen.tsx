@@ -399,7 +399,7 @@ export function MatchScreen({
           ) : undefined}
           actions={isMyTurn && !reviewed ? (
             <Group gap={5} wrap="nowrap">
-              {manualInput && <Button size="compact-xs" variant={manualInput.active ? 'filled' : 'default'}
+              {manualInput && <Button className="match-header-pill" size="compact-xs" variant={manualInput.active ? 'filled' : 'default'}
                 disabled={!canEnterManually} onClick={manualInput.open}>
                 {manualInput.active ? 'Punkte eingeben' : 'Manuell werten'}
               </Button>}

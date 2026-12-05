@@ -195,7 +195,7 @@ export function VisitInput({
     <Stack
       ref={rootRef}
       className="visit-input"
-      gap="sm"
+      gap="var(--visit-dart-gap)"
       h="100%"
       align="stretch"
       style={{ '--visit-count': dartsPerVisit } as CSSProperties}

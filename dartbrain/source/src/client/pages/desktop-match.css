@@ -103,7 +103,9 @@
 
 @container (min-width: 32rem) and (max-height: 22rem) {
   [data-desktop-match] .visit-input {
-    gap: .5rem;
+    --visit-review-height: 1.375rem;
+    --visit-review-gap: .125rem;
+    --visit-dart-gap: .5rem;
   }
 
   [data-desktop-match] .visit-input [data-visit-slot] {
@@ -112,16 +114,8 @@
     line-height: 1;
   }
 
-  [data-desktop-match] .visit-input__label {
-    gap: .125rem;
-  }
-
-  [data-desktop-match] .visit-input__review {
-    flex-basis: 1.375rem;
-  }
-
   [data-desktop-match] .visit-input__darts {
-    min-height: calc(var(--visit-slot-height) + .5rem + 60px);
+    min-height: calc(var(--visit-slot-height) + var(--visit-dart-gap) + 60px);
   }
 
   [data-desktop-match] .visit-input__evidence-space {
@@ -148,8 +142,4 @@
     white-space: normal;
     line-height: 1.15;
   }
-}
-
-[data-desktop-match] .visit-input__evidence-space .mantine-Text-root {
-  font-size: min(var(--mantine-font-size-xs), 19cqh, 19cqw);
 }

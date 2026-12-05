@@ -20,7 +20,8 @@ export function BoardCameraPicker({ choices, selected, publicView, cameraCount, 
   return <div className="board-camera-picker" data-selected-camera={selected??''}>
     <Group gap={5} wrap="nowrap" justify="flex-end" className="board-camera-picker__actions">
       <Menu withinPortal position="bottom-end">
-        <Menu.Target><Button size="compact-xs" variant="default" aria-label="Ansicht wählen" title="Grafik oder Livebild wählen">Ansicht</Button></Menu.Target>
+        <Menu.Target><Button className="match-header-pill" size="compact-xs" variant="default"
+          aria-label="Ansicht wählen" title="Grafik oder Livebild wählen">Ansicht</Button></Menu.Target>
         <Menu.Dropdown>
           <Menu.Item onClick={() => onSelect(null)}>Grafik</Menu.Item>
           {publicView&&<Menu.Item onClick={()=>onSelect(undefined)}>{publicView.label}</Menu.Item>}
@@ -28,7 +29,7 @@ export function BoardCameraPicker({ choices, selected, publicView, cameraCount, 
             onClick={() => onSelect(camera.id)}>{camera.label}</Menu.Item>)}
         </Menu.Dropdown>
       </Menu>
-      <Button size="compact-xs" variant="default" leftSection={<CameraIcon />} aria-label="Kameras"
+      <Button className="match-header-pill" size="compact-xs" variant="default" leftSection={<CameraIcon />} aria-label="Kameras"
         title={`${cameraCount} Kameras verbunden – verbinden, verwalten und einstellen`} onClick={onManage}>
         <span data-testid="connected-camera-count">{cameraCount}</span>
       </Button>

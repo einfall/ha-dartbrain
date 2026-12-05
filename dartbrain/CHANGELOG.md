@@ -1,3 +1,7 @@
+## 1.15.4
+
+- Höhere Spielbuttons für Ansicht, Kameras und manuelle Wertung. Trefferbilder und Leerzustände erhalten eine Kontur im Theme, und der Platzhaltertext sitzt mittig.
+
 ## 1.15.3
 
 - Größere Desktop-Ansichten für Startseite, Spielaufbau, Profile und Statistiken. Das Match nutzt die Fensterhöhe für die Scheibe und zeigt den Restscore und die Bedienflächen größer an.

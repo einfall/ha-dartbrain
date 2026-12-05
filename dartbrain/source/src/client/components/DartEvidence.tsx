@@ -1,6 +1,7 @@
-import { AspectRatio, Box, Text, UnstyledButton } from '@mantine/core';
+import { UnstyledButton } from '@mantine/core';
 import type { DartThrow } from '../../shared/types';
 import { dartOrigin } from './dartOrigin';
+import './dartEvidence.css';
 
 interface DartEvidenceProps {
   image?: string;
@@ -13,36 +14,24 @@ interface DartEvidenceProps {
 
 export function DartEvidence({ image, dart, index, unavailable, onOpen }: DartEvidenceProps) {
   return (
-    <AspectRatio
-      ratio={1}
-      bg="var(--dartbrain-surface-raised)"
-      w="100%"
+    <div
+      className="dart-evidence"
       title={dart ? dartOrigin(dart) : undefined}
       data-testid="dart-evidence"
-      style={{
-        borderRadius: 'var(--mantine-radius-sm)',
-        maxWidth: '100cqh',
-        overflow: 'hidden',
-      }}
     >
       {image ? (
         <UnstyledButton
+          className="dart-evidence__open"
           onClick={() => onOpen(image)}
           aria-label={`Dart ${index + 1} evidence`}
-          style={{ cursor: 'zoom-in', display: 'block' }}
         >
-          <img src={image} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+          <img src={image} alt="" />
         </UnstyledButton>
-      ) : (
-        <Box
-          role={unavailable ? 'img' : undefined}
-          aria-label={unavailable ? `Dart ${index + 1} evidence unavailable` : undefined}
-          c="dimmed"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-        >
-          {unavailable && <Text size="xs" c="var(--dartbrain-tone-default-fg)" ta="center" px={4}>Kein Trefferbild</Text>}
-        </Box>
+      ) : unavailable && (
+        <div className="dart-evidence__empty" role="img" aria-label={`Dart ${index + 1} evidence unavailable`}>
+          <span className="dart-evidence__label">Kein Trefferbild</span>
+        </div>
       )}
-    </AspectRatio>
+    </div>
   );
 }

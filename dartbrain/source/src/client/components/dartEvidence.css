@@ -1,0 +1,29 @@
+.dart-evidence {
+  box-sizing: border-box;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  inline-size: min(100%, 100cqh);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--dartbrain-surface-raised);
+}
+
+.dart-evidence__open { display: block; cursor: zoom-in; }
+.dart-evidence__open:focus-visible { outline: 2px solid var(--dartbrain-accent); outline-offset: -2px; }
+.dart-evidence__open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.dart-evidence__empty {
+  display: grid;
+  place-items: center;
+  padding-inline: 2px;
+}
+
+.dart-evidence__label {
+  color: var(--dartbrain-tone-default-fg);
+  font-size: min(var(--mantine-font-size-xs), calc((min(100cqh, 100cqw) - 6px) / 5));
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

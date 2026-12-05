@@ -182,6 +182,15 @@ body {
   min-height: 3rem;
 }
 
+.frontend-grid-box__header .match-header-pill {
+  min-height: 1.875rem;
+  padding-inline: .5rem;
+}
+
+[data-desktop-match] .frontend-grid-box__header button.match-header-pill {
+  min-height: 2.125rem;
+}
+
 .match-board__view-switch { padding: 2px; }
 .match-board__view-switch .mantine-SegmentedControl-label { padding: 3px 6px; line-height: 1.15; }
 
@@ -500,6 +509,9 @@ html[data-app="scorer"] #root {
 .visit-input {
   --visit-slot-height: auto;
   --visit-item-gap: 12px;
+  --visit-dart-gap: var(--mantine-spacing-sm);
+  --visit-review-height: 32px;
+  --visit-review-gap: 4px;
   min-height: 0;
 }
 
@@ -509,20 +521,20 @@ html[data-app="scorer"] #root {
   grid-template-rows: minmax(0, 1fr);
   gap: var(--visit-item-gap);
   flex: 1 0 0;
-  min-height: calc(var(--visit-slot-height) + var(--mantine-spacing-sm) + 48px);
+  min-height: calc(var(--visit-slot-height) + var(--visit-dart-gap) + 48px);
 }
 
 .visit-input[data-visit-direction="column"] .visit-input__darts {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(var(--visit-count), minmax(0, 1fr));
-  min-height: calc(var(--visit-count) * (var(--visit-slot-height) + var(--mantine-spacing-sm) + 48px)
+  min-height: calc(var(--visit-count) * (var(--visit-slot-height) + var(--visit-dart-gap) + 48px)
     + (var(--visit-count) - 1) * var(--visit-item-gap));
 }
 
 .visit-input__dart {
   display: flex;
   flex-direction: column;
-  gap: var(--mantine-spacing-sm);
+  gap: var(--visit-dart-gap);
   min-width: 0;
   min-height: 0;
 }
@@ -532,11 +544,11 @@ html[data-app="scorer"] #root {
   height: var(--visit-slot-height);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--visit-review-gap);
 }
 
 .visit-input__review {
-  flex: 0 0 32px;
+  flex: 0 0 var(--visit-review-height);
   min-width: 0;
   padding-inline: 3px;
 }
@@ -813,6 +825,11 @@ html[data-app="scorer"] #root {
   flex: 1 1 0;
   min-height: 48px;
   place-items: center;
+}
+
+/* An empty review row reserves room without pushing the visible thumbnails down. */
+.visit-input:has(div.visit-input__review):not(:has(button.visit-input__review)) .visit-input__evidence-space {
+  translate: 0 calc((var(--visit-review-height) + var(--visit-review-gap)) / -2);
 }
 
 .visit-input [data-testid="visit-footer"] {

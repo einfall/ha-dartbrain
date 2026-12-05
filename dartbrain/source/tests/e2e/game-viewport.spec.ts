@@ -2,6 +2,58 @@ import {expect} from '@playwright/test';
 import {test} from './dartbrain-fixtures';
 import {clickT20,setupLocalMatch} from './appHelpers';
 
+test('keeps match header controls tall and evidence placeholders centered', async ({ page }, testInfo) => {
+  const viewports = [
+    { width: 820, height: 1180, pillHeight: 30 },
+    { width: 1920, height: 1080, pillHeight: 34 },
+  ];
+  await page.setViewportSize(viewports[0]);
+  await setupLocalMatch(page, ['Ben'], 301);
+
+  const controls = ['Ansicht wählen', 'Kameras', 'Manuell werten'].map(name =>
+    page.getByRole('button', { name, exact: true }));
+  const visit = page.locator('[data-grid-item="visit"]');
+  const evidenceSlots = visit.getByTestId('visit-evidence-space');
+  await expect(evidenceSlots).toHaveCount(3);
+
+  for (const { width, height, pillHeight } of viewports) {
+    await page.setViewportSize({ width, height });
+    for (const control of controls) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      await expect(control).toHaveCSS('height', `${pillHeight}px`);
+    }
+
+    await expect.poll(() => visit.evaluate(element => {
+      const score = element.querySelector('[data-visit-slot]')!.getBoundingClientRect();
+      const footer = element.querySelector('[data-testid="visit-footer"]')!.getBoundingClientRect();
+      const tile = element.querySelector('[data-testid="dart-evidence"]')!.getBoundingClientRect();
+      return Math.abs(tile.y + tile.height / 2 - (score.bottom + footer.y) / 2);
+    }), { message: `evidence is centered between the score and footer at ${width}px` }).toBeLessThan(1);
+    for (const slot of await evidenceSlots.all()) {
+      const tile = slot.getByTestId('dart-evidence');
+      const caption = tile.getByText('Kein Trefferbild', { exact: true });
+      await expect(tile).toBeInViewport({ ratio: 1 });
+      await expect(tile).toHaveCSS('border-top-style', 'solid');
+      await expect(tile).toHaveCSS('border-top-width', '1px');
+      const wordLines = await caption.evaluate(element => {
+        const text = element.firstChild!;
+        const start = text.textContent!.indexOf('Trefferbild');
+        const range = document.createRange();
+        range.setStart(text, start);
+        range.setEnd(text, start + 'Trefferbild'.length);
+        return range.getClientRects().length;
+      });
+      expect(wordLines).toBe(1);
+      const [slotBox, tileBox, captionBox] = await Promise.all([slot.boundingBox(), tile.boundingBox(), caption.boundingBox()]);
+      expect(Math.abs(tileBox!.width - tileBox!.height)).toBeLessThan(1);
+      expect(Math.abs(slotBox!.y + slotBox!.height / 2 - (tileBox!.y + tileBox!.height / 2))).toBeLessThan(1);
+      expect(Math.abs(tileBox!.y + tileBox!.height / 2 - (captionBox!.y + captionBox!.height / 2))).toBeLessThan(1);
+    }
+    await expect(visit.getByRole('button', { name: 'Weiter', exact: true })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`centered-evidence-${width}.png`) });
+  }
+});
+
 test('makes the board, score and visit controls readable on wide desktops', async ({ page }, testInfo) => {
   let offerMissReview: (() => void) | undefined;
   await page.routeWebSocket('**/ws', socket => {
