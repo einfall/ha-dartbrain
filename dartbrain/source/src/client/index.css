@@ -182,13 +182,50 @@ body {
   min-height: 3rem;
 }
 
+.frontend-grid-box__header { --match-header-pill-height: 1.875rem; }
+[data-desktop-match] .frontend-grid-box__header { --match-header-pill-height: 2.125rem; }
+
 .frontend-grid-box__header .match-header-pill {
-  min-height: 1.875rem;
+  min-height: var(--match-header-pill-height);
   padding-inline: .5rem;
 }
 
 [data-desktop-match] .frontend-grid-box__header button.match-header-pill {
-  min-height: 2.125rem;
+  min-height: var(--match-header-pill-height);
+}
+
+.match-header-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--dartbrain-accent);
+}
+
+.match-header-icon svg { width: 100%; max-height: 100%; }
+
+.match-scores__sort { padding: 2px; }
+.match-scores__sort .mantine-SegmentedControl-label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(var(--match-header-pill-height) - 4px);
+  padding: 0 .45rem;
+  line-height: 1.15;
+}
+.match-scores__actions .match-scores__player-count { height: var(--match-header-pill-height); }
+
+[data-desktop-match] [data-grid-item='scores'] .frontend-grid-box__header {
+  --mantine-spacing-sm: .4375rem;
+}
+
+@media (max-width: 24rem) {
+  [data-grid-item='scores'] .frontend-grid-box__header {
+    --mantine-spacing-md: .5rem;
+    --mantine-spacing-sm: .375rem;
+    --mantine-spacing-xs: .3125rem;
+  }
 }
 
 .match-board__view-switch { padding: 2px; }

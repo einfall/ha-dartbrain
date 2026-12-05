@@ -15,7 +15,7 @@ import type { VideoFeedId } from '../../shared/media';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
 import { DartScorePicker } from '../components/DartScorePicker';
-import { CameraIcon } from '../components/AppIcons';
+import { CameraIcon, DartboardIcon, DartIcon, StatisticsIcon } from '../components/AppIcons';
 import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitHistoryDialog';
 import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
 import { VirtualBoard } from '../components/VirtualBoard';
@@ -269,7 +269,8 @@ export function MatchScreen({
       items.push({
         id: 'board',
         content: (
-          <GridBox title="Board" subtitle={boardHeadline} padding="sm">
+          <GridBox title="Board" titlePrefix={<span className="match-header-icon" aria-hidden="true"><DartboardIcon /></span>}
+            subtitle={boardHeadline} padding="sm">
             <VirtualBoard darts={lastVisit?.darts ?? []} dartsPerVisit={view.dartsPerVisit}
               onAddDart={onAddDart} disabled effectHost={effectHost} />
           </GridBox>
@@ -305,13 +306,16 @@ export function MatchScreen({
       || liveX01Stats(match, a.id, openScoring).remaining - liveX01Stats(match, b.id, openScoring).remaining)
     : [...match.players.slice(match.currentPlayerIndex), ...match.players.slice(0, match.currentPlayerIndex)];
   const items: ResponsiveBoxItem[] = [
-    { id: 'scores', content: <GridBox title="Scores" padding={scores.length > scorePageSize ? 'xs' : 'md'} actions={<Group className="match-scores__actions" gap={6} wrap="nowrap">
-      {x01 && <SegmentedControl size="xs" className="match-board__view-switch" aria-label="Scores sortieren"
+    { id: 'scores', content: <GridBox title="Scores"
+      titlePrefix={<span className="match-header-icon" aria-hidden="true"><StatisticsIcon /></span>}
+      padding={scores.length > scorePageSize ? 'xs' : 'md'} actions={<Group className="match-scores__actions" gap={6} wrap="nowrap">
+      {x01 && <SegmentedControl size="xs" className="match-scores__sort" aria-label="Scores sortieren"
         value={currentFirst ? 'current' : 'best'} data={[
           { label: 'Am Zug', value: 'current' }, { label: 'Bestwert', value: 'best' },
         ]} title="Bestwert zeigt die wenigsten Restpunkte zuerst"
         onChange={value => savePlayPreference('currentPlayerFirst', value === 'current')} />}
-      <Badge size="sm" variant="light" aria-label={`${match.players.length} Spieler`} title={`${match.players.length} Spieler`}
+      <Badge className="match-scores__player-count" size="sm" variant="light"
+        aria-label={`${match.players.length} Spieler`} title={`${match.players.length} Spieler`}
         leftSection={<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
           <circle cx="6" cy="4.7" r="2" /><path d="M2 13v-1a4 4 0 0 1 8 0v1M10 3a2 2 0 0 1 0 4m.8 2a3.1 3.1 0 0 1 3.2 3v1" />
         </svg>}>
@@ -324,7 +328,8 @@ export function MatchScreen({
       id: 'board',
       autoHeight: portrait,
       content: (
-        <GridBox title="Board" subtitle={boardHeadline} padding="sm" actions={cameraPicker??<SegmentedControl size="xs" className="match-board__view-switch" aria-label="Board-Ansicht"
+        <GridBox title="Board" titlePrefix={<span className="match-header-icon" aria-hidden="true"><DartboardIcon /></span>}
+          subtitle={boardHeadline} padding="sm" actions={cameraPicker??<SegmentedControl size="xs" className="match-board__view-switch" aria-label="Board-Ansicht"
           value={showCamera ? 'camera' : 'virtual'} data={[{ label: 'Grafik', value: 'virtual' }, { label: 'Live', value: 'camera', disabled: !cameraAvailable || Boolean(reviewed) }]}
           onChange={value => {
             const next = value === 'camera' ? 'camera' : 'virtual';
@@ -380,6 +385,7 @@ export function MatchScreen({
       content: (
         <GridBox
           title="Darts"
+          titlePrefix={<span className="match-header-icon" aria-hidden="true"><DartIcon /></span>}
           padding="sm"
           headerCenter={reviewed ? (
             <Group gap={5} wrap="nowrap" justify="center">

@@ -12,13 +12,24 @@ test('keeps match header controls tall and evidence placeholders centered', asyn
 
   const controls = ['Ansicht wählen', 'Kameras', 'Manuell werten'].map(name =>
     page.getByRole('button', { name, exact: true }));
+  const scores = page.locator('[data-grid-item="scores"]');
+  const scoreSort = scores.getByRole('radiogroup', { name: 'Scores sortieren' });
+  const playerCount = scores.locator('.match-scores__player-count');
   const visit = page.locator('[data-grid-item="visit"]');
   const evidenceSlots = visit.getByTestId('visit-evidence-space');
   await expect(evidenceSlots).toHaveCount(3);
 
+  for (const [gridItem, title] of [['board', 'Board'], ['scores', 'Scores'], ['visit', 'Darts']]) {
+    const header = page.locator(`[data-grid-item="${gridItem}"] .frontend-grid-box__header`);
+    const icon = header.locator('.match-header-icon');
+    await expect(header.getByText(title, { exact: true })).toBeVisible();
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveAttribute('aria-hidden', 'true');
+  }
+
   for (const { width, height, pillHeight } of viewports) {
     await page.setViewportSize({ width, height });
-    for (const control of controls) {
+    for (const control of [...controls, scoreSort, playerCount]) {
       await expect(control).toBeInViewport({ ratio: 1 });
       await expect(control).toHaveCSS('height', `${pillHeight}px`);
     }
@@ -52,6 +63,30 @@ test('keeps match header controls tall and evidence placeholders centered', asyn
     await expect(visit.getByRole('button', { name: 'Weiter', exact: true })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`centered-evidence-${width}.png`) });
   }
+
+  await page.setViewportSize({ width: 320, height: 680 });
+  const scoreHeader = scores.locator('.frontend-grid-box__header');
+  await scoreHeader.scrollIntoViewIfNeeded();
+  const scoreTitle = scoreHeader.getByText('Scores', { exact: true });
+  await expect.poll(() => scoreTitle.evaluate(element => element.scrollWidth - element.clientWidth))
+    .toBeLessThanOrEqual(0);
+  for (const control of [scoreSort, playerCount, scoreHeader.locator('.match-header-icon')]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  for (const control of [scoreSort, playerCount]) {
+    await expect(control).toHaveCSS('height', '30px');
+  }
+  for (const label of ['Am Zug', 'Bestwert']) {
+    const option = scoreSort.getByText(label, { exact: true });
+    await expect(option).toBeInViewport({ ratio: 1 });
+    expect(await option.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  await scoreSort.getByText('Bestwert', { exact: true }).click();
+  await expect(scoreSort.getByRole('radio', { name: 'Bestwert' })).toBeChecked();
+  await scoreSort.getByText('Am Zug', { exact: true }).click();
+  await expect(scoreSort.getByRole('radio', { name: 'Am Zug' })).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await scoreHeader.screenshot({ path: testInfo.outputPath('score-header-320.png') });
 });
 
 test('makes the board, score and visit controls readable on wide desktops', async ({ page }, testInfo) => {
