@@ -29,6 +29,7 @@ import {
   setupLocalMatch,
   skipOnboarding,
   submitVisit,
+  selectLocalSetting,
 } from './appHelpers';
 
 const UI_STORAGE_KEYS = [
@@ -188,7 +189,7 @@ async function startLocalMode(page: Page, mode: 'count-up' | 'x01'): Promise<voi
     await expect(game).toHaveCount(0);
   }
   await prepareLocalProfiles(page, ['Alice']);
-  await page.getByLabel('Spielmodus', { exact: true }).selectOption(mode);
+  await selectLocalSetting(page, 'Spielmodus', mode === 'count-up' ? 'Count-Up' : 'x01');
   await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator('[data-grid-item="visit"]')).toBeVisible();

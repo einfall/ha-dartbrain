@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { clickD12, clickD20, clickS20, clickT19, clickT20, submitVisit } from './appHelpers';
+import { clickD12, clickD20, clickS20, clickT19, clickT20, submitVisit, localSetting, selectLocalSetting, fillLocalSetting } from './appHelpers';
 import { test } from './dartbrain-fixtures';
 
 test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
@@ -23,14 +23,10 @@ test('shows only the points earned after double-in, including a later bust', asy
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
   await page.getByRole('button', { name: 'Lisa', exact: true }).click();
-  await expect(page.getByLabel('Startpunktzahl')).toHaveValue('301');
-  const startRule = page.getByRole('combobox', { name: 'Startregel' });
-  const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
-  await expect(finishRule).toHaveValue('straight');
-  await finishRule.selectOption('double');
-  await expect(finishRule).toHaveValue('double');
-  await startRule.selectOption('double');
-  await expect(startRule).toHaveValue('double');
+  await expect(localSetting(page, 'Startpunktzahl')).toHaveText('301');
+  await expect(localSetting(page, 'Abschlussregel')).toHaveText('Straight Out');
+  await selectLocalSetting(page, 'Abschlussregel', 'Double Out');
+  await selectLocalSetting(page, 'Startregel', 'Double In');
   await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click();
   const card = page.locator('[data-player="Lisa"]');
   await clickS20(page);
@@ -59,12 +55,12 @@ test('selects profiles on the tablet and plays 301 through a deciding third leg'
   }
   await page.goto('/');
   await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
-  await expect(page.getByLabel('Spielmodus', { exact: true })).toHaveValue('x01');
-  await expect(page.getByLabel('Startpunktzahl')).toHaveValue('301');
-  await expect(page.getByRole('combobox', { name: 'Abschlussregel' })).toHaveValue('straight');
-  await expect(page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true })).toHaveValue('2');
-  await expect(page.getByRole('textbox', { name: 'Gewinnsätze', exact: true })).toHaveValue('3');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+  await expect(localSetting(page, 'Spielmodus')).toHaveText('x01');
+  await expect(localSetting(page, 'Startpunktzahl')).toHaveText('301');
+  await expect(localSetting(page, 'Abschlussregel')).toHaveText('Straight Out');
+  await expect(localSetting(page, 'Legs zum Sieg')).toHaveText('2');
+  await expect(localSetting(page, 'Gewinnsätze')).toHaveText('3');
+  await fillLocalSetting(page, 'Gewinnsätze', '1');
   const start = page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ });
   await expect(start).toBeDisabled();
 

@@ -24,11 +24,15 @@ const labels: Record<string, string> = {
   doubleOut: 'Abschlussregel',
 };
 
+export function localSettingTitle(setting: string, label: string) {
+  return labels[setting] ?? label;
+}
+
 export function LocalSettingLabel({ setting, label, hint }: { setting: string; label: string; hint?: string }) {
   return <span className="local-match-settings__label">
     <span className="local-match-settings__icon" aria-hidden="true">{icons[setting] ?? <SettingsIcon />}</span>
     <span className="local-match-settings__text">
-      {labels[setting] ?? label}
+      {localSettingTitle(setting, label)}
       {hint && <span className="local-match-settings__hint" aria-hidden="true">{hint}</span>}
     </span>
   </span>;

@@ -307,21 +307,47 @@ export async function prepareLocalProfiles(page: Page, players: string[]) {
 /** Start a single-leg local match with given player names and starting score. */
 export async function setupLocalMatch(page: Page, players: string[], startScore = 501) {
   await prepareLocalProfiles(page, players);
-  // Configure settings
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
-  await page.getByLabel('Startpunktzahl').selectOption(String(startScore));
-  const startRule = page.getByRole('combobox', { name: 'Startregel' });
-  const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
-  await startRule.selectOption('straight');
-  await finishRule.selectOption('double');
-  await expect(startRule).toHaveValue('straight');
-  await expect(finishRule).toHaveValue('double');
+  await selectLocalSetting(page, 'Legs zum Sieg', '1');
+  await fillLocalSetting(page, 'Gewinnsätze', '1');
+  await selectLocalSetting(page, 'Startpunktzahl', String(startScore));
+  await selectLocalSetting(page, 'Startregel', 'Straight In');
+  await selectLocalSetting(page, 'Abschlussregel', 'Double Out');
 
   // Start match
   await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator(`text=${startScore}`).first()).toBeVisible();
+}
+
+export function localSetting(page: Page, label: string) {
+  return page.getByTestId('local-match-settings').getByRole('button', { name: label, exact: true });
+}
+
+export async function openLocalSetting(page: Page, label: string) {
+  await localSetting(page, label).click();
+  const dialog = page.getByRole('dialog', { name: label, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+export async function selectLocalSetting(page: Page, label: string, choice: string) {
+  const setting = localSetting(page, label);
+  if ((await setting.innerText()).trim() === choice) return;
+  const dialog = await openLocalSetting(page, label);
+  await dialog.getByRole('radio', { name: choice, exact: true }).check();
+  await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(setting).toHaveText(choice);
+}
+
+export async function fillLocalSetting(page: Page, label: string, value: string) {
+  const setting = localSetting(page, label);
+  if ((await setting.innerText()).trim() === value) return;
+  const dialog = await openLocalSetting(page, label);
+  await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
+  await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(setting).toHaveText(value);
 }
 
 // ============================================================

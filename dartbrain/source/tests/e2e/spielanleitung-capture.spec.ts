@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from './dartbrain-fixtures';
-import { clickD12, clickD20, clickS20, clickT19, clickT20, closeScorerSettings, pairingCode, renameScorerDevice, skipOnboarding, startScorerCamera, submitVisit } from './appHelpers';
+import { clickD12, clickD20, clickS20, clickT19, clickT20, closeScorerSettings, pairingCode, renameScorerDevice, skipOnboarding, startScorerCamera, submitVisit, selectLocalSetting, fillLocalSetting } from './appHelpers';
 import { installFakeCamera } from './fakeCamera';
 
 // Opt-in documentation capture: a private temporary server, demo profiles and test photographs.
@@ -44,15 +44,15 @@ test('captures Home, persistent setup, the match, corrections and a round overvi
   const profiles = page.getByRole('group', { name: 'Spieler auswählen' });
   await profiles.getByRole('button', { name: 'Ben', exact: true }).click();
   await profiles.getByRole('button', { name: 'Julia', exact: true }).click();
-  await page.getByLabel('Startpunktzahl').selectOption('501');
+  await selectLocalSetting(page, 'Startpunktzahl', '501');
   // The format stores wins required: 3 wins = Best of 5 Legs.
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('3');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('3');
+  await selectLocalSetting(page, 'Legs zum Sieg', '3');
+  await fillLocalSetting(page, 'Gewinnsätze', '3');
   await capture(page, '02-spiel-starten.jpg');
   // Keep the illustrated round short without changing the saved-options example above.
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('2');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
-  await page.getByRole('combobox', { name: 'Abschlussregel' }).selectOption('double');
+  await selectLocalSetting(page, 'Legs zum Sieg', '2');
+  await fillLocalSetting(page, 'Gewinnsätze', '1');
+  await selectLocalSetting(page, 'Abschlussregel', 'Double Out');
   await page.getByRole('button', { name: /^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   await selectView(page, 'Grafik');

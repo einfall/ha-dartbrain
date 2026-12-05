@@ -1,3 +1,7 @@
+## 1.15.9
+
+- Farbige Wertschaltflächen öffnen zentrierte, thematisch gestaltete Auswahldialoge im lokalen Spielaufbau. Gewinnziele sind größer und ihre Zahlen hervorgehoben.
+
 ## 1.15.8
 
 - Die bebilderte Spielanleitung öffnet sich von der Startseite und den Einstellungen direkt in DartBrain.

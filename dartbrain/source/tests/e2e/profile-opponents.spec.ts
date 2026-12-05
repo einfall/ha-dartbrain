@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { clickT20, winLegAt501 } from './appHelpers';
+import { clickT20, winLegAt501, selectLocalSetting, fillLocalSetting } from './appHelpers';
 import { test } from './dartbrain-fixtures';
 
 test('keeps the current match tab up to date at checkout and removes deleted opponents from the comparison', async ({ page, browser, baseURL }, testInfo) => {
@@ -13,9 +13,9 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
   for (const name of ['Alice', 'Bob']) {
     await selection.getByRole('button', { name, exact: true }).click();
   }
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
-  await page.getByLabel('Startpunktzahl', { exact: true }).selectOption('501');
+  await selectLocalSetting(page, 'Legs zum Sieg', '1');
+  await fillLocalSetting(page, 'Gewinnsätze', '1');
+  await selectLocalSetting(page, 'Startpunktzahl', '501');
   await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   const observer = await browser.newContext({ baseURL, viewport: { width: 1180, height: 560 } });

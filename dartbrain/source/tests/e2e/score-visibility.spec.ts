@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './dartbrain-fixtures';
-import { clickBoard, clickT20, submitVisit } from './appHelpers';
+import { clickBoard, clickT20, submitVisit, selectLocalSetting, fillLocalSetting } from './appHelpers';
 
 async function visibleScore(page: Page) {
   const card = page.locator('[data-player="Ben"]');
@@ -20,9 +20,9 @@ test('keeps remaining points visible with an avatar and checkout hint when playi
   await page.goto('/');
   await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
-  await page.getByLabel('Startpunktzahl').selectOption('301');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('3');
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('3');
+  await selectLocalSetting(page, 'Startpunktzahl', '301');
+  await fillLocalSetting(page, 'Gewinnsätze', '3');
+  await selectLocalSetting(page, 'Legs zum Sieg', '3');
   await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   for (let n = 0; n < 3; n++) await clickT20(page);

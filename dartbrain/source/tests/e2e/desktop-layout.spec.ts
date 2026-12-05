@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { test } from './dartbrain-fixtures';
+import { localSetting } from './appHelpers';
 
 const appVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
@@ -77,10 +78,13 @@ test('makes the home menu and the local game setup readable on large desktop dis
 
   await play.click();
   const player = page.getByRole('button', { name: 'Desktop-Spieler', exact: true });
-  const score = page.getByLabel('Startpunktzahl', { exact: true });
+  const score = localSetting(page, 'Startpunktzahl');
   const start = page.getByRole('button', { name: 'Spiel erstellen', exact: true });
   await expect(player).toBeVisible();
   await expect(score).toHaveCSS('font-size', '20px');
+  const summary = page.getByTestId('local-match-settings').getByText(/Wer zuerst/);
+  await expect(summary.locator('strong')).toHaveText(['2', '3']);
+  await expect(summary).toHaveCSS('font-size', '22px');
   const playerBox = (await player.boundingBox())!;
   expect((await score.boundingBox())!.x).toBeGreaterThan(playerBox.x + playerBox.width);
   await player.click();

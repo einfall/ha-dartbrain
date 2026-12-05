@@ -45,7 +45,7 @@ die Diagnose wieder ab.
 
 ## Ein lokales 301 mit Legs spielen
 
-Öffne **Spielen**. Wähle unter **Spielmodus** den Modus **x01** und bei **Startpunktzahl** die
+Öffne **Spielen**. Tippe auf die farbigen Werte, wähle unter **Spielmodus** den Modus **x01** und bei **Startpunktzahl** die
 **301**. Über **Eigene Startpunktzahl eingeben** kannst du einen anderen Wert festlegen.
 Tippe unter **Spieler auswählen** auf die Profile. Die Nummer markiert die Startposition.
 Ein zweiter Tipp nimmt die Person aus der Partie. Über die Positionsnummer kannst du die

@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Locator } from '@playwright/test';
 import { test } from './dartbrain-fixtures';
 import { installFakeCamera, showScene } from './fakeCamera';
-import { clickT20 } from './appHelpers';
+import { clickT20, selectLocalSetting } from './appHelpers';
 
 test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, cameraDebug: true });
 
@@ -102,7 +102,7 @@ test('selects a USB camera, plays and corrects a camera dart on the same tablet,
 
   await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
-  await page.getByLabel('Startpunktzahl').selectOption('301');
+  await selectLocalSetting(page, 'Startpunktzahl', '301');
   await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).tap();
   await page.waitForURL('**/match/**');
   await expect(page.getByTestId('visit-total')).toHaveText('0');
@@ -192,7 +192,7 @@ test('restores the local match and camera, then checks and calibrates the select
   expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: null } })).ok()).toBe(true);
   await page.getByRole('button', { name: 'Spielen', exact: true }).tap();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).tap();
-  await page.getByLabel('Startpunktzahl').selectOption('501');
+  await selectLocalSetting(page, 'Startpunktzahl', '501');
   await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).tap();
   await page.waitForURL('**/match/**');
   const url = page.url();

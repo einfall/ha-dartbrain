@@ -1,6 +1,6 @@
 import {expect, type Page} from '@playwright/test';
 import {test} from './dartbrain-fixtures';
-import {clickBoard,clickS20,clickT19,clickT20,setupLocalMatch,submitVisit} from './appHelpers';
+import {clickBoard,clickS20,clickT19,clickT20,setupLocalMatch,submitVisit,selectLocalSetting,fillLocalSetting} from './appHelpers';
 
 async function benHistory(page:Page){
  const profiles=await (await page.request.get('/api/dartbrain/profiles')).json();
@@ -67,9 +67,9 @@ test('counts a completed 301 leg before the match result and awards one win only
  await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}});
  await page.goto('/');await page.getByRole('button',{name:'Spielen',exact:true}).click();
  await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
- await page.getByLabel('Startpunktzahl').selectOption('301');
- await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('2');
- await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+ await selectLocalSetting(page, 'Startpunktzahl', '301');
+ await selectLocalSetting(page, 'Legs zum Sieg', '2');
+ await fillLocalSetting(page, 'Gewinnsätze', '1');
  await page.getByRole('button',{name:'Spiel erstellen',exact:true}).click();
  const winLeg=async()=>{
   await clickT20(page);await clickT20(page);await clickT20(page);await submitVisit(page);

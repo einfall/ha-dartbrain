@@ -2,7 +2,7 @@ import {openCollectionTab} from './collectionHelpers';
 import { expect } from '@playwright/test';
 import { networkInterfaces } from 'node:os';
 import { test, operatorKey } from './dartbrain-fixtures';
-import { clickT20, clickT19, clickD12, clickD20, submitVisit, setupLocalMatch } from './appHelpers';
+import { clickT20, clickT19, clickD12, clickD20, submitVisit, setupLocalMatch, selectLocalSetting, fillLocalSetting } from './appHelpers';
 
 const gif = Buffer.from('R0lGODlhAgACAIEAAAAA/wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAKAAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBKAABACwAAAAAAgACAIEAgAAAAAAAAAAAAAAIBgABCAQQEAA7', 'base64');
 for (let i=0;i<gif.length-7;i++) if(gif[i]===0x21&&gif[i+1]===0xf9&&gif[i+2]===4)gif.writeUInt16LE(150,i+4);
@@ -38,9 +38,9 @@ test('plays one random checkout effect immediately, then shows this round and wa
   await page.goto('/');
   await page.getByRole('button',{name:'Spielen',exact:true}).click();
   await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
-  await page.getByLabel('Startpunktzahl').selectOption('501');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('2');
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('2');
+  await selectLocalSetting(page, 'Startpunktzahl', '501');
+  await fillLocalSetting(page, 'Gewinnsätze', '2');
+  await selectLocalSetting(page, 'Legs zum Sieg', '2');
   await page.getByRole('button',{name:/^(?:Spiel erstellen|Start Match)$/}).click();
   await page.waitForURL('**/match/**');
   const matchId=page.url().split('/match/')[1];

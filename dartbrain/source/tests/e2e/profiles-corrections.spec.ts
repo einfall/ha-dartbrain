@@ -1,5 +1,5 @@
 import { expect, type Route } from '@playwright/test';
-import { clickS20, clickT19, clickT20, setupLocalMatch, submitVisit, winLegAt501 } from './appHelpers';
+import { clickS20, clickT19, clickT20, setupLocalMatch, submitVisit, winLegAt501, selectLocalSetting, fillLocalSetting } from './appHelpers';
 import { test } from './dartbrain-fixtures';
 
 test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
@@ -84,12 +84,10 @@ test('plays with a selected profile, then opens its picture and career on anothe
   const selection = page.getByRole('group', { name: 'Spieler auswählen' });
   await selection.getByRole('button', { name: 'Alice', exact: true }).tap();
   await selection.getByRole('button', { name: 'Bob', exact: true }).tap();
-  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
-  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
-  await page.getByLabel('Startpunktzahl').selectOption('501');
-  const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
-  await finishRule.selectOption('double');
-  await expect(finishRule).toHaveValue('double');
+  await selectLocalSetting(page, 'Legs zum Sieg', '1');
+  await fillLocalSetting(page, 'Gewinnsätze', '1');
+  await selectLocalSetting(page, 'Startpunktzahl', '501');
+  await selectLocalSetting(page, 'Abschlussregel', 'Double Out');
   await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator('[data-player="Bob"]')).toBeVisible();

@@ -1,7 +1,7 @@
 import {openCameraMenu,openCameraDevice,closeCameraMenu} from './cameraMenuHelpers';
 import {createOnlineLobby,joinOnlineLobby,addOnlinePlayer} from './onlineLobbyHelpers';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { pairingCode, prepareLocalProfiles, renameScorerDevice, scoringDeviceControls, setSwitch, skipOnboarding, winLegAt501 } from './appHelpers';
+import { pairingCode, prepareLocalProfiles, renameScorerDevice, scoringDeviceControls, setSwitch, skipOnboarding, winLegAt501, selectLocalSetting, fillLocalSetting } from './appHelpers';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
@@ -441,9 +441,9 @@ test('local shared-board recovery preserves same-peer consent and rebuilds on re
   const player = await local.newPage();
   await player.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
   await prepareLocalProfiles(player,['Alice','Bob']);
-  await player.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
-  await player.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
-  await player.getByLabel('Startpunktzahl',{exact:true}).selectOption('501');
+  await selectLocalSetting(player, 'Legs zum Sieg', '1');
+  await fillLocalSetting(player, 'Gewinnsätze', '1');
+  await selectLocalSetting(player, 'Startpunktzahl', '501');
   const scorer = await pairScorer(browser, player);
   await player.getByRole('button', { name: 'Spiel erstellen',exact:true }).click();
   await player.waitForURL('**/match/**');

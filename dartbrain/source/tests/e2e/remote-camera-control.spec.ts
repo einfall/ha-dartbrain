@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {test} from './dartbrain-fixtures';
 import {openCameraMenu} from './cameraMenuHelpers';
 import {installFakeCamera,showScene} from './fakeCamera';
-import {pairingCode,renameScorerDevice,setSwitch,skipOnboarding,startScorerCamera,openScorerSettings,closeScorerSettings} from './appHelpers';
+import {pairingCode,renameScorerDevice,setSwitch,skipOnboarding,startScorerCamera,openScorerSettings,closeScorerSettings,selectLocalSetting} from './appHelpers';
 
 // Private fixture server and test photographs only. No household cameras or games are controlled.
 test.use({mediaEnabled:true,viewport:{width:1024,height:768},hasTouch:true});
@@ -145,7 +145,7 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await closeSettings(cameras);
  await page.getByRole('button',{name:'Spielen',exact:true}).click();
  await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
- await page.getByLabel('Startpunktzahl').selectOption('301');
+ await selectLocalSetting(page, 'Startpunktzahl', '301');
  await page.getByRole('button',{name:'Spiel erstellen',exact:true}).click();
  await page.waitForURL('**/match/**');
  await expect(page.locator('.top-bar').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(0);

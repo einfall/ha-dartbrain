@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { clickT20, clickT19, clickD12, setSwitch, submitVisit, setupLocalMatch, prepareLocalProfiles } from './appHelpers';
+import { clickT20, clickT19, clickD12, setSwitch, submitVisit, setupLocalMatch, prepareLocalProfiles, selectLocalSetting } from './appHelpers';
 import { createOnlineLobby, joinOnlineLobby, addOnlinePlayer } from './onlineLobbyHelpers';
 
 async function autoFitMetrics(card: Locator, text: string) {
@@ -90,8 +90,7 @@ test.describe('N-players matches', () => {
     await prepareLocalProfiles(page, ['Alice', 'Bob', 'Carol']);
 
     // Switch to Count-Up
-    const selector = page.getByLabel('Spielmodus');
-    await selector.selectOption('count-up');
+    await selectLocalSetting(page, 'Spielmodus', 'Count-Up');
 
     // Start match
     await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
@@ -127,7 +126,7 @@ test.describe('N-players matches', () => {
     const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
     await prepareLocalProfiles(page, names);
     await expect(page.getByText('5/5', { exact: true })).toBeVisible();
-    await page.getByLabel('Startpunktzahl', { exact: true }).selectOption('501');
+    await selectLocalSetting(page, 'Startpunktzahl', '501');
 
     await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
@@ -236,9 +235,9 @@ test.describe('N-players matches', () => {
     // turns each, and short enough to play out here.
     const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
     await prepareLocalProfiles(page, names);
-    await page.getByLabel('Spielmodus').selectOption('whac-a-mole');
+    await selectLocalSetting(page, 'Spielmodus', 'Whac-A-Mole');
     // Exact, or it also matches "Dig time (turns)".
-    await page.getByLabel('Turns', { exact: true }).selectOption('20');
+    await selectLocalSetting(page, 'Turns', '20 — short');
 
     await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
@@ -282,7 +281,7 @@ test.describe('N-players matches', () => {
   test('Whac-A-Mole responds to card width and height while keeping content reachable', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await prepareLocalProfiles(page, ['Alice', 'Bob']);
-    await page.getByLabel('Spielmodus').selectOption('whac-a-mole');
+    await selectLocalSetting(page, 'Spielmodus', 'Whac-A-Mole');
     await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 

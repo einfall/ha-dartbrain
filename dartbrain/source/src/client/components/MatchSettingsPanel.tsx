@@ -3,6 +3,7 @@ import type { ModeDescriptor, SettingsField, SettingsValue } from '../../shared/
 import { MATCH_FIELDS } from '../../shared/matchFormat';
 import { SettingsFields } from './SettingsFields';
 import { LocalSettingLabel } from './LocalSettingLabel';
+import { LocalSettingValue } from './LocalSettingValue';
 import { NativeSelect, Stack, VisuallyHidden } from '@mantine/core';
 
 /**
@@ -54,14 +55,18 @@ const localFormatFields: SettingsField[] = [...MATCH_FIELDS].reverse().map(field
 });
 
 function GameModeField({ settings, modes, canEdit, onChange, compact = false }: MatchSettingsPanelProps & { compact?: boolean }) {
+  const options = modes.map(mode => ({ value: mode.id, label: mode.label }));
+  if (compact) {
+    return <LocalSettingValue setting="mode" label="Spielmodus" value={settings.mode}
+      options={options} canEdit={canEdit && modes.length > 0} onChange={value => onChange({ mode: String(value) })} />;
+  }
   return <NativeSelect
-    className={compact ? 'local-match-settings__row' : undefined}
     id="game-mode"
-    label={compact ? <LocalSettingLabel setting="mode" label="Spielmodus" /> : 'Game'}
+    label="Game"
     value={settings.mode}
     onChange={(event) => onChange({ mode: event.currentTarget.value })}
     disabled={!canEdit || modes.length === 0}
-    data={modes.map((mode) => ({ value: mode.id, label: mode.label }))}
+    data={options}
   />;
 }
 

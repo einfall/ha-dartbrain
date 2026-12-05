@@ -45,14 +45,14 @@ const SUBTITLE: Record<LobbyKind, string> = {
   managed: 'The organizer has fixed the players and match settings',
 };
 
-function formatGoal({ legsToWinSet: legs, setsToWinMatch: sets }: Lobby['settings'], playerCount: number): string {
-  const legGoal = legs === 1 ? 'ein Leg' : legs + ' Legs';
-  const goal = sets === 1 ? 'Wer zuerst ' + legGoal + ' gewinnt, gewinnt die Partie.'
-    : 'Wer zuerst ' + legGoal + ' gewinnt, gewinnt den Satz. Wer zuerst ' + sets + ' Sätze gewinnt, gewinnt die Partie.';
-  if (playerCount > 2 && (legs === 2 || legs === 3)) {
-    return goal + ' Mit ' + playerCount + ' Spielern sind mehr als ' + (2 * legs - 1) + ' Legs pro Satz möglich.';
-  }
-  return goal;
+function formatGoal({ legsToWinSet: legs, setsToWinMatch: sets }: Lobby['settings'], playerCount: number) {
+  return <>
+    Wer zuerst <strong>{legs}</strong> {legs === 1 ? 'Leg' : 'Legs'} gewinnt, gewinnt {sets === 1 ? 'die Partie.' : 'den Satz.'}
+    {sets > 1 && <> Wer zuerst <strong>{sets}</strong> Sätze gewinnt, gewinnt die Partie.</>}
+    {playerCount > 2 && (legs === 2 || legs === 3) && <>
+      {' '}Mit <strong>{playerCount}</strong> Spielern sind mehr als <strong>{2 * legs - 1}</strong> Legs pro Satz möglich.
+    </>}
+  </>;
 }
 
 interface LobbyPageProps {
