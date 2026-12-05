@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Badge, Button, Group, NativeSelect, Paper, SegmentedControl, SimpleGrid, Stack, Table, Tabs, Text, Title } from '@mantine/core';
 import type { Standings } from '../../../shared/matchFormat';
 import { textOf, type MatchState, type ModeView } from '../../../shared/types';
@@ -152,19 +152,63 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
   const [limit, setLimit] = useState(10);
   const [view, setView] = useState<string | null>(live ? 'current' : 'overview');
   const [period, setPeriod] = useState<ProfilePeriod>('all');
+  const [scrollRequest, setScrollRequest] = useState<{ target?: string } | null>(null);
+  const navigationRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const slug = useId();
+  const anchors = {
+    heatmap: slug + '-heatmap',
+    distribution: slug + '-distribution',
+    legs: slug + '-legs',
+  };
+  const inDialog = Boolean(live);
   const formats = Array.from(new Set(['301', '501', ...matches.map(formatOf)])).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   const byFormat = filter === 'all' ? matches : matches.filter(match => formatOf(match) === filter);
   const { current: filtered, previous } = profilePeriods(byFormat, period);
   const last = period === 'last' ? filtered[0] : undefined;
   const hasX01 = filtered.some((match) => match.startScore !== null);
+  const hasLegStats = filtered.some(match => match.legStats?.some(leg => leg.darts > 0));
+  const jumps = [
+    { label: 'Treffer-Heatmap', target: anchors.heatmap },
+    { label: 'Trefferverteilung', target: anchors.distribution },
+    ...(hasLegStats ? [{ label: 'X01 nach Legs', target: anchors.legs }] : []),
+  ];
+
+  useLayoutEffect(() => {
+    const navigation = navigationRef.current;
+    const content = contentRef.current;
+    if (!scrollRequest || !navigation || !content) return;
+    content.style.setProperty('--profile-statistics-navigation-height', `${navigation.offsetHeight}px`);
+    if (scrollRequest.target) {
+      const target = document.getElementById(scrollRequest.target);
+      if (!target || !content.contains(target)) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+    } else if (inDialog) {
+      content.scrollTop = 0;
+    } else if (content.getBoundingClientRect().top < navigation.getBoundingClientRect().bottom) {
+      content.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+    }
+  }, [scrollRequest, inDialog]);
+
   return (
-    <Tabs className="profile-statistics__sections" value={view} onChange={setView} variant="pills" radius="md">
-      <Tabs.List className="profile-statistics__tabs" aria-label="Spielerstatistik-Ansicht">
-        {live && <Tabs.Tab value="current">Aktuelles Spiel</Tabs.Tab>}
-        <Tabs.Tab value="overview">Übersicht</Tabs.Tab>
-        <Tabs.Tab value="history">Matchverlauf</Tabs.Tab>
-      </Tabs.List>
-      <div className="profile-statistics__content" key={view}>
+    <Tabs className="profile-statistics__sections" value={view} variant="pills" radius="md"
+      onChange={next => { setView(next); setScrollRequest({}); }}>
+      <div ref={navigationRef} className="profile-statistics__navigation">
+        <Tabs.List className="profile-statistics__tabs" aria-label="Spielerstatistik-Ansicht">
+          {live && <Tabs.Tab value="current">Aktuelles Spiel</Tabs.Tab>}
+          <Tabs.Tab value="overview" onClick={() => { if (view === 'overview') setScrollRequest({}); }}>Übersicht</Tabs.Tab>
+          <Tabs.Tab value="history">Matchverlauf</Tabs.Tab>
+        </Tabs.List>
+        {!archiveStatus && <nav className="profile-statistics__jumps" aria-label="In dieser Statistik">
+          {jumps.map(({ label, target }) => <a key={target} href={`#${target}`} onClick={event => {
+            event.preventDefault();
+            setView('overview');
+            setScrollRequest({ target });
+          }}>{label}</a>)}
+        </nav>}
+      </div>
+      <div ref={contentRef} className="profile-statistics__content" key={view}>
         {view !== 'current' && !archiveStatus && <Group justify="center" gap="xs" mt="md">
           <SegmentedControl<ProfilePeriod> aria-label="Statistikzeitraum" value={period} onChange={value => { setPeriod(value); setLimit(10); }}
             data={[{ value: 'all', label: 'Gesamt' }, { value: '30', label: 'Letzte 30 Tage' }, { value: 'last', label: 'Letztes Spiel' }]} />
@@ -178,10 +222,10 @@ function StatisticsTabs({ matches, profile, live, archiveStatus }: {
         </Text>}
         {live && <Tabs.Panel value="current" pt="md">{view === 'current' && <LiveStats {...live} />}</Tabs.Panel>}
         <Tabs.Panel value="overview" pt="md">{view === 'overview' && (archiveStatus ?? <Stack>
-          <ProfileOverview profile={profile} matches={filtered} previous={previous} />
+          <ProfileOverview profile={profile} matches={filtered} previous={previous} anchors={anchors} />
           {filtered.some(match => match.completed === false) && <Text size="sm" c="dimmed">Gewertete Aufnahmen zählen bereits. Matchsiege und Niederlagen zählen erst nach einem regulär entschiedenen Match.</Text>}
-          {filtered.some(match => match.legStats?.some(leg => leg.darts > 0))
-            ? <ProfileLegAnalytics matches={filtered} />
+          {hasLegStats
+            ? <ProfileLegAnalytics matches={filtered} anchorId={anchors.legs} />
             : (filter === 'all' || hasX01 || filter === '301' || filter === '501') &&
               <ProfileFormCurve matches={filtered} format={filter === 'all' ? 'x01 gesamt' : filter} />}
           <OpponentResults matches={filtered} profileId={profile.id} />

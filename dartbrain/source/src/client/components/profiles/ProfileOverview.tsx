@@ -139,31 +139,35 @@ function Heatmap({ positions }: { positions: [number, number][] }) {
   </Stack>;
 }
 
-function OverviewCard({ title, children }: { title: string; children: ReactNode }) {
-  return <Paper withBorder p="md" radius="lg" className="profile-overview__panel" component="section">
-    <Title order={4} size="h5" mb="md">{title}</Title>
+function OverviewCard({ title, children, anchorId }: { title: string; children: ReactNode; anchorId?: string }) {
+  return <Paper withBorder p="md" radius="lg" component="section" id={anchorId} tabIndex={anchorId ? -1 : undefined}
+    aria-labelledby={anchorId ? anchorId + '-heading' : undefined}
+    className={anchorId ? 'profile-overview__panel profile-statistics__anchor' : 'profile-overview__panel'}>
+    <Title order={4} size="h5" mb="md" id={anchorId ? anchorId + '-heading' : undefined}>{title}</Title>
     {children}
   </Paper>;
 }
 
-export function ProfileHeatmap({ positions }: Pick<HitStats, 'positions'>) {
-  return <OverviewCard title="Treffer-Heatmap"><Heatmap positions={positions} /></OverviewCard>;
+export function ProfileHeatmap({ positions, anchorId }: Pick<HitStats, 'positions'> & { anchorId?: string }) {
+  return <OverviewCard title="Treffer-Heatmap" anchorId={anchorId}><Heatmap positions={positions} /></OverviewCard>;
 }
 
-export function ProfileHitCharts({ positions, hits, live }: HitStats & { live?: boolean }) {
+type HitChartAnchors = { heatmap: string; distribution: string };
+
+export function ProfileHitCharts({ positions, hits, live, anchors }: HitStats & { live?: boolean; anchors?: HitChartAnchors }) {
   return <div className={live ? 'profile-hit-charts profile-hit-charts--live' : 'profile-hit-charts'}>
-    <ProfileHeatmap positions={positions} />
-    <OverviewCard title="Trefferverteilung"><ProfileHitDistribution hits={hits} /></OverviewCard>
+    <ProfileHeatmap positions={positions} anchorId={anchors?.heatmap} />
+    <OverviewCard title="Trefferverteilung" anchorId={anchors?.distribution}><ProfileHitDistribution hits={hits} /></OverviewCard>
   </div>;
 }
 
-export function ProfileOverview({ profile, matches, previous }: {
-  profile: LocalProfile; matches: ProfileMatchResult[]; previous?: ProfileMatchResult[];
+export function ProfileOverview({ profile, matches, previous, anchors }: {
+  profile: LocalProfile; matches: ProfileMatchResult[]; previous?: ProfileMatchResult[]; anchors: HitChartAnchors;
 }) {
   const data = collect(matches);
   const peak = Math.max(1, ...data.visits);
   return <div className="profile-overview">
-    <ProfileHitCharts positions={data.positions} hits={data.hits} />
+    <ProfileHitCharts positions={data.positions} hits={data.hits} anchors={anchors} />
     <Stack gap="md">
       <OverviewCard title="Deine Zahlen">
         <ProfileNumbers profile={profile} matches={matches} collected={data} previous={previous} />

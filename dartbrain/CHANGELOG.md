@@ -1,3 +1,7 @@
+## 1.15.13
+
+- Die Spielerstatistik hat eine beim Scrollen sichtbare Navigationsleiste mit direkten Sprüngen zu Treffer-Heatmap, Trefferverteilung und X01 nach Legs. Auf schmalen Bildschirmen bricht die Leiste um.
+
 ## 1.15.12
 
 - Auf Tablets nutzen die Startseitenkarten dieselbe Inhaltsbreite und größere Beschriftungen. In der Profilverwaltung sind Suche, Profilkarten und Avatare größer, und die Liste beginnt direkt unter der Suche.

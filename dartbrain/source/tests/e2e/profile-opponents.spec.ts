@@ -54,7 +54,16 @@ test('keeps the current match tab up to date at checkout and removes deleted opp
     await expect(currentMatch.getByText('Beendetes Spiel')).toBeVisible();
     await expect(currentMatch.getByTestId('live-profile-average')).toHaveText('167,0');
     await expect(distribution.locator('polygon title')).toContainText('20: 7');
-    await overviewTab.click();
+    const navigation = modal.getByRole('navigation', { name: 'In dieser Statistik', exact: true });
+    await navigation.getByRole('link', { name: 'X01 nach Legs', exact: true }).click();
+    await expect(overviewTab).toHaveAttribute('aria-selected', 'true');
+    const legsHeading = modal.getByRole('heading', { name: 'X01 nach Legs', exact: true });
+    await expect(legsHeading).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => {
+      const [headingBox, navigationBox] = await Promise.all([legsHeading.boundingBox(), navigation.boundingBox()]);
+      return headingBox!.y - navigationBox!.y - navigationBox!.height;
+    }).toBeGreaterThanOrEqual(-1);
+    await expect(navigation).toBeInViewport({ ratio: 1 });
     await expect(modal.getByTestId('profile-stat-matches')).toHaveText('1 / 1');
     const comparison = modal.getByRole('row', { name: 'Bob 1 1 0 1:0', exact: true });
     await comparison.scrollIntoViewIfNeeded();

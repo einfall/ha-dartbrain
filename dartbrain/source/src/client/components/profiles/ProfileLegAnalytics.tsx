@@ -104,7 +104,7 @@ function HitMap({ hits }: { hits: Record<string, number> }) {
   </Stack>;
 }
 
-export function ProfileLegAnalytics({ matches }: { matches: ProfileMatchResult[] }) {
+export function ProfileLegAnalytics({ matches, anchorId }: { matches: ProfileMatchResult[]; anchorId: string }) {
   const [period, setPeriod] = useState('10');
   const [tab, setTab] = useState('form');
   const legs = matches.flatMap(match => [...(match.legStats ?? [])].reverse()).filter(leg => leg.darts > 0);
@@ -119,7 +119,8 @@ export function ProfileLegAnalytics({ matches }: { matches: ProfileMatchResult[]
     { name: 'First 9 PPD', current: stats.firstNine, previous: prior.firstNine },
     { name: 'Ø Checkout-Punkte', current: stats.checkout, previous: prior.checkout },
   ];
-  return <Stack gap="sm" component="section" aria-label="X01 nach Legs">
+  return <Stack gap="sm" component="section" aria-label="X01 nach Legs" id={anchorId} tabIndex={-1}
+    className="profile-statistics__anchor">
     <Group justify="space-between" align="end" gap="xs">
       <Title order={4}>X01 nach Legs</Title>
       <NativeSelect label="Zeitraum" value={period} onChange={event => setPeriod(event.currentTarget.value)}

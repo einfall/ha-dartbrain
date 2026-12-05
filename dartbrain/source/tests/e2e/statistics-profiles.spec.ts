@@ -30,7 +30,7 @@ async function expectBounds(page: Page) {
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width - 10);
 }
 
-test('applies the same period to board percentages, checkout and win rates', async ({ page }, testInfo) => {
+async function seedStatisticsArchive(page: Page) {
   const now = new Date('2026-12-05T12:00:00Z');
   await page.clock.setFixedTime(now);
   const profile: LocalProfile = { id: 'statistics-test', name: 'Kim', avatarId: null };
@@ -58,6 +58,73 @@ test('applies the same period to board percentages, checkout and win rates', asy
   ] };
   await page.route('**/api/dartbrain/profiles', route => route.fulfill({ json: [profile] }));
   await page.route('**/api/dartbrain/profiles/' + profile.id, route => route.fulfill({ json: history }));
+}
+
+test('jumps to statistics sections from both views and keeps the navigation visible while scrolling', async ({ page }, testInfo) => {
+  await seedStatisticsArchive(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const sections = ['Treffer-Heatmap', 'Trefferverteilung', 'X01 nach Legs'];
+  const stats = page.getByRole('tabpanel', { name: 'Kim', exact: true });
+  const jumpLinks = stats.getByRole('navigation', { name: 'In dieser Statistik', exact: true });
+  const navigationBar = stats.locator('.profile-statistics__navigation');
+  const overview = stats.getByRole('tab', { name: 'Übersicht', exact: true });
+  const history = stats.getByRole('tab', { name: 'Matchverlauf', exact: true });
+  const shellHeader = page.getByRole('banner');
+  const linkTo = (name: string) => jumpLinks.getByRole('link', { name, exact: true });
+
+  for (const viewport of [{ width: 670, height: 970 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport);
+    await openStatistics(page);
+    await expect(jumpLinks.getByRole('link')).toHaveText(sections);
+    await expectBounds(page);
+    await history.click();
+    await expect(history).toHaveAttribute('aria-selected', 'true');
+    await expect(stats.getByRole('article')).toHaveCount(5);
+
+    if (viewport.width === 1920) {
+      const tabBox = (await overview.boundingBox())!;
+      const linkBoxes = await Promise.all(sections.map(name => linkTo(name).boundingBox()));
+      for (const linkBox of linkBoxes) {
+        expect(linkBox!.y).toBeLessThan(tabBox.y + tabBox.height);
+        expect(linkBox!.y + linkBox!.height).toBeGreaterThan(tabBox.y);
+      }
+    }
+
+    for (const name of sections) {
+      await linkTo(name).click();
+      await expect(overview).toHaveAttribute('aria-selected', 'true');
+      const heading = stats.getByRole('heading', { name, exact: true });
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const [headingBox, navigationBox] = await Promise.all([heading.boundingBox(), navigationBar.boundingBox()]);
+        return headingBox!.y - navigationBox!.y - navigationBox!.height;
+      }).toBeGreaterThanOrEqual(-1);
+      await expect(jumpLinks).toBeInViewport({ ratio: 1 });
+    }
+
+    await linkTo('Treffer-Heatmap').click();
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await page.mouse.wheel(0, 240);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
+    await expect.poll(async () => {
+      const [navigationBox, headerBox] = await Promise.all([navigationBar.boundingBox(), shellHeader.boundingBox()]);
+      return Math.abs(navigationBox!.y - headerBox!.y - headerBox!.height);
+    }).toBeLessThanOrEqual(2);
+    await expect(navigationBar).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`statistics-navigation-${viewport.width}.png`) });
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectBounds(page);
+  const tabBox = (await overview.boundingBox())!;
+  const firstLinkBox = (await linkTo(sections[0]).boundingBox())!;
+  expect(firstLinkBox.y).toBeGreaterThanOrEqual(tabBox.y + tabBox.height - 1);
+  for (const name of sections) await expect(linkTo(name)).toBeInViewport({ ratio: 1 });
+});
+
+test('applies the same period to board percentages, checkout and win rates', async ({ page }, testInfo) => {
+  await seedStatisticsArchive(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openStatistics(page);
   const stats = page.getByRole('tabpanel', { name: 'Kim', exact: true });
