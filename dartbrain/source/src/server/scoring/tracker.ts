@@ -22,7 +22,7 @@ export interface ScoredDart {
   /** The camera whose tip is the dart's position, and that tip's confidence. */
   deviceId: string;
   confidence: number;
-  /** How many distinct cameras contributed to this dart. */
+  /** Number of cameras agreeing within the normal tip tolerance. */
   cameraCount: number;
   frame?: TipFrameRef;
   views?: DartPoint[];
@@ -47,7 +47,7 @@ export class DartTracker {
    * Candidates come back ranked, because with three slots and possibly more candidates than that,
    * the order decides which darts get in.
    */
-  ingest(reports: TipReport[], onKnown?: Parameters<typeof filterKnownTips>[2]): ScoredDart[] {
+  ingest(reports: TipReport[], onKnown?: Parameters<typeof filterKnownTips>[2], firstDartFromEmptyBoard = false): ScoredDart[] {
     const points: DartPoint[] = reports.flatMap((report) =>
       report.tips.map((tip, tipIndex) => ({
         ...(report.frameId && { frame: { id: report.frameId, tipIndex } }),
@@ -62,7 +62,7 @@ export class DartTracker {
     this.tracked = tracked;
 
     const fresh: ScoredDart[] = [];
-    for (const candidate of clusterNewTips(survivors).sort(rankCandidates)) {
+    for (const candidate of clusterNewTips(survivors, firstDartFromEmptyBoard && !this.tracked.length).sort(rankCandidates)) {
       this.tracked.push({
         x: candidate.x,
         y: candidate.y,

@@ -34,6 +34,7 @@ const eventLabels: Record<string, string> = {
   'vision.scan-skipped': 'Erkennung übersprungen', 'vision.error': 'Fehler bei der Erkennung',
   'vision.model-status': 'Erkennungsmodell', 'vision.motion-settled': 'Kamerabild ist ruhig',
   'vision.tip-report': 'Erkannte Dartspitzen gemeldet', 'camera.track': 'Kamerabild-Spur', 'camera.stop': 'Kamera beendet',
+  'score.first-dart-views-reconciled': 'Abweichende Kamerapositionen als ein Wurf gewertet',
   'frame.dart-still': 'Trefferbild vorbereitet', 'frame.dart-still.error': 'Trefferbild fehlgeschlagen',
   'camera.model-selected': 'Kameramodell ausgewählt', 'camera.calibration-confirmed': 'Kalibrierung bestätigt',
   'capture.telemetry-dropped': 'Diagnoseereignisse ausgelassen',

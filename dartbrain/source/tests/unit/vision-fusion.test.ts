@@ -153,6 +153,15 @@ describe('DartTracker', () => {
     expect(tracker.count).toBe(1);
   });
 
+  it.each(['cam-a', 'cam-b'])('does not count a tight pair again when %s sees both tips drift', (camera) => {
+    const tracker = new DartTracker();
+    expect(tracker.ingest([report('cam-a', tip(T20), tip(nudged(T20, 10_000)))])).toHaveLength(2);
+    // +4,000 fits either old observation, but −7,000 only fits the first. The greedy nearest
+    // pair consumes that shared first position, leaving one perfectly explainable false dart.
+    expect(tracker.ingest([report(camera, tip(nudged(T20, 4_000), 0.96), tip(nudged(T20, -7_000), 0.9))])).toHaveLength(0);
+    expect(tracker.count).toBe(2);
+  });
+
   it('finds a dart only one camera can see', () => {
     const tracker = new DartTracker();
     // cam-b is occluded and reports only two of the three.

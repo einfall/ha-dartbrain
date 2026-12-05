@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TipStability } from '../../src/client/vision/tipStability';
 import { scoreFromBoardCoords } from '../../src/shared/scoring';
+import type { BoardTip } from '../../src/shared/vision/types';
 const a = { x: 544154, y: 579630, confidence: 0.984 };
 const b = { x: 503116, y: 596289, confidence: 0.848 };
 const read = (memory: TipStability, strong = [a], all = strong, frames = 2, frame?: string) => memory.observe(strong, all, true, frames, 0.8, frame);
@@ -66,9 +67,50 @@ describe('camera tip confirmation and association', () => {
     expect(blocked.ready).toBe(false);
     expect(blocked.tips).toEqual([first]);
     expect(blocked.uncertainty).not.toBeNull();
+    expect(read(memory, [swapped], [{ ...first, confidence: 0.76 }, swapped]).ready).toBe(false);
+    expect(read(memory, [swapped], [{ ...first, confidence: 0.76 }, swapped]).ready).toBe(false);
     // Distinct tips are allowed when both remain confidently visible together.
     expect(read(memory, [first, swapped]).ready).toBe(false);
     expect(read(memory, [first, swapped]).tips).toEqual([first, swapped]);
+  });
+
+  it('confirms a consistently strong new dart after a third frame with tightly matched weak old evidence', () => {
+    const memory = new TipStability();
+    const first = { x: 550000, y: 765000, confidence: 0.978 };
+    const olderWeak = { ...first, x: first.x + 1195, confidence: 0.538 };
+    const other = { x: 500000, y: 800000, confidence: 0.989 };
+    const added = { x: 680000, y: 780000, confidence: 0.965 };
+    const observe = (strong: BoardTip[], all = strong, frame?: string) => memory.observe(strong, all, true, 2, 0.6, frame);
+    observe([first, other], undefined, '1');
+    expect(observe([first, other], undefined, '2').tips).toEqual([first, other]);
+    expect(observe([other, added], undefined, '3').ready).toBe(false);
+    expect(observe([other, added], [other, added, olderWeak], '4').ready).toBe(false);
+    expect(observe([other, added], [olderWeak, added, other], '5').ready).toBe(false);
+    expect(observe([other, added], [olderWeak, added, other], '5').ready).toBe(false);
+    expect(observe([added, other], [added, olderWeak, other], '6')).toMatchObject({
+      ready: true, tips: [other, added], imageIndexes: [1, 0], uncertainty: null,
+    });
+  });
+
+  it.each([undefined, { x: a.x + 6000, y: a.y, confidence: 0.55 }])(
+    'does not confirm a new tip while a known dart lacks a tight re-sighting (%j)', weak => {
+      const memory = new TipStability();
+      read(memory); read(memory);
+      for (let frame = 1; frame <= 4; frame++) {
+        const observed = read(memory, [b], weak ? [b, weak] : [b], 2, String(frame));
+        expect(observed.tips).toEqual([a]);
+        expect(observed.ready).toBe(false);
+      }
+    },
+  );
+
+  it('does not use weak support that moves a tracked dart into an adjacent field', () => {
+    const memory = new TipStability();
+    const old = { x: 453500, y: 800000, confidence: 0.91 };
+    const weak = { x: 451500, y: 800000, confidence: 0.55 };
+    expect(scoreFromBoardCoords(old.x, old.y).label).not.toBe(scoreFromBoardCoords(weak.x, weak.y).label);
+    read(memory, [old]); read(memory, [old]);
+    for (let frame = 1; frame <= 4; frame++) expect(read(memory, [b], [b, weak], 2, String(frame)).ready).toBe(false);
   });
 
   it('retains the scored anchor while a known tip drifts and dips below threshold', () => {

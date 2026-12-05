@@ -145,6 +145,54 @@ describe('ScoringSession — detection record', () => {
     ]);
   });
 
+  it.each([
+    { left: [444_000, 765_000], right: [457_000, 798_000], elapsed: 240, score: 'S20' },
+    { left: [880_000, 672_000], right: [908_000, 705_000], elapsed: 95, score: 'miss' },
+  ] as const)('scores disputed first-dart observations as one $score after both views confirmed an empty board', ({ left, right, elapsed, score }) => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.session.setCameraActive('cam-b', true);
+    h.see('cam-a');
+    h.see('cam-b');
+    const a = { x: left[0], y: left[1], confidence: 0.9 };
+    const b = { x: right[0], y: right[1], confidence: 0.99 };
+    h.see('cam-a', a);
+    vi.advanceTimersByTime(elapsed);
+    h.see('cam-b', b);
+    expect(h.labels()).toEqual([score]);
+    expect(detections(h.match)).toMatchObject([{ reportingScorers: 2, contributingScorers: 1, winningScorer: 'Right' }]);
+    h.see('cam-a', a);
+    h.see('cam-b', b);
+    expect(h.labels()).toEqual([score]);
+    expect(h.session.trackedDarts).toBe(1);
+  });
+
+  it('keeps distinct tips when a camera observes both spots after takeout', () => {
+    const h = harness();
+    const nearby = tip([T20[0] + 43_000, T20[1]]);
+    h.session.setCameraActive('cam-b', true);
+    h.see('cam-a');
+    h.see('cam-b');
+    h.see('cam-a', tip(T20), nearby);
+    h.see('cam-b', nearby);
+    expect(h.labels()).toHaveLength(2);
+    expect(detections(h.match).map(entry => entry?.contributingScorers)).toEqual([2, 1]);
+  });
+
+  it.each(['missing empty confirmation', 'slow report', 'large offset'])('does not use the wider first-dart pairing with %s', (condition) => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.session.setCameraActive('cam-b', true);
+    if (condition !== 'missing empty confirmation') {
+      h.see('cam-a');
+      h.see('cam-b');
+    }
+    h.see('cam-a', tip([444_000, 765_000]));
+    if (condition === 'slow report') vi.advanceTimersByTime(310);
+    h.see('cam-b', tip(condition === 'large offset' ? T20 : [457_000, 798_000]));
+    expect(h.labels()).toHaveLength(2);
+  });
+
   it('counts a scorer that reported but did not see the dart as reporting, not contributing', () => {
     const h = harness();
     h.session.setCameraActive('cam-b', true);

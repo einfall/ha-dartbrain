@@ -1,3 +1,9 @@
+## 1.15.20
+
+- Eine laufende Kamera meldet ihren Zustand nach einer Wiederverbindung erneut, bevor sie weitere Würfe sendet.
+- Zwei zeitnahe Einzelmeldungen des ersten Darts nach bestätigtem Leerstand können trotz abweichender Position als ein Wurf gewertet werden. Bereits bekannte, eng gruppierte Spitzen werden pro Kamera eindeutig zugeordnet.
+- Ein stabiler neuer Treffer kann auch bestätigt werden, wenn ein früherer Dart weiter sichtbar ist, seine Konfidenz aber gesunken ist.
+
 ## 1.15.19
 
 - „Letztes Spiel“ zeigt gewertete Aufnahmen und die Legs der jüngsten gespeicherten Partie auch ohne reguläres Matchergebnis.

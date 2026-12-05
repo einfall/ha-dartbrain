@@ -82,6 +82,7 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
   nameRef.current = name;
   /** Set once `send` exists, so the pairing handler below can answer with this device's name. */
   const sendRef = useRef<(msg: object) => void>(() => {});
+  const cameraReport = useRef<{ type: 'scorer_camera'; active: boolean; error?: string } | null>(null);
 
   const extraHandlerRef = useRef(onServerMessage);
   extraHandlerRef.current = onServerMessage;
@@ -103,16 +104,20 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
         break;
       }
       case 'scorer_state': {
-        const previousContextId = awaitingFreshState.current
+        const freshConnection = awaitingFreshState.current;
+        const previousContextId = freshConnection
           ? reconnectBaseline.current
           : (stateRef.current?.scoringContextId ?? null);
         const kind = classifyScoringActivation(
           previousContextId,
           msg.scoringContextId,
-          awaitingFreshState.current && hasConfirmedState.current,
+          freshConnection && hasConfirmedState.current,
         );
         awaitingFreshState.current = false;
         hasConfirmedState.current = true;
+        // A dropped socket removes the camera from the server roster even if its stream stays open.
+        // Publish the current state after hello is accepted and before this connection reports tips.
+        if (freshConnection && cameraReport.current) sendRef.current(cameraReport.current);
         stateRef.current = msg;
         setState(msg);
         if (kind) {
@@ -137,6 +142,7 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
           }
           stateRef.current = null;
           setState(null);
+          cameraReport.current = null;
           reconnectBaseline.current = null;
           awaitingFreshState.current = true;
           hasConfirmedState.current = false;
@@ -168,6 +174,7 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
     setIdentity(null);
     stateRef.current = null;
     setState(null);
+    cameraReport.current = null;
     reconnectBaseline.current = null;
     awaitingFreshState.current = true;
     hasConfirmedState.current = false;
@@ -266,7 +273,8 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
    * for reasons only this phone knows — a backgrounded tab, a permission that was never granted.
    */
   const setCameraActive = useCallback((active: boolean, error?: string) => {
-    send({ type: 'scorer_camera', active, ...(error ? { error } : {}) });
+    cameraReport.current = { type: 'scorer_camera', active, ...(error ? { error } : {}) };
+    if (!awaitingFreshState.current) send(cameraReport.current);
   }, [send]);
 
   const scoring = connected && state?.scoring === true;
@@ -282,10 +290,11 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
    * spent on nothing — and a camera run for aiming or calibration produces them continuously.
    */
   const sendTips = useCallback((tips: BoardTip[], ms?: number, frameId?: string, scanId?: string) => {
+    const canDispatch = scoringRef.current && !awaitingFreshState.current && cameraReport.current?.active;
     if (scanId) cameraDiagnostic('scorer.tip-report', {
-      scanId, decision: scoringRef.current ? 'dispatch' : 'scoring-inactive', tips: tips.length, ms,
+      scanId, decision: canDispatch ? 'dispatch' : 'scoring-inactive', tips: tips.length, ms,
     });
-    if (!scoringRef.current) return;
+    if (!canDispatch) return;
     send({ type: 'scorer_tips', tips, ms, ...(frameId && { frameId }), ...(scanId && { scanId }) });
   }, [send]);
 

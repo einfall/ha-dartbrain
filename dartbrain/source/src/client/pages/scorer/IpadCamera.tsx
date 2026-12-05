@@ -76,7 +76,6 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
   const operation = useRef(0);
   const starting = useRef(false);
   const attempted = useRef(false);
-  const reportedActive = link.setCameraActive;
 
   useEffect(() => { if (settingsRequest) setTools('settings'); }, [settingsRequest]);
   const fitted = Boolean(vision.frame?.result) && vision.located();
@@ -251,12 +250,6 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
       devices.removeEventListener?.('devicechange', refresh);
     };
   }, [cameraActive, cameraDeviceId, listCameras, stopCamera, vision.cameraLabel, vision.refs.video]);
-
-  // A scorer reconnects independently from the frontend. Re-advertise the track after
-  // the new connection has identified itself, even if the actual stream never stopped.
-  useEffect(() => {
-    if (link.status === 'active' && cameraActive) reportedActive(true);
-  }, [link.status, cameraActive, reportedActive]);
 
   const handledActivation = useRef(0);
   useEffect(() => {

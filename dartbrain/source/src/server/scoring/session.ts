@@ -11,6 +11,9 @@ import type { BoardTip, TipFrameRef } from '../../shared/vision/types';
 import { DartTracker } from './tracker';
 import { ThrowWindows, type TipReport, type WindowResult } from './throwWindow';
 
+/** Limit first-dart reconciliation to two nearly simultaneous observations. */
+const FIRST_DART_SYNC_MS = 300;
+
 export type AcceptedFrameHandler = (
   match: MatchState, dart: DartThrow, deviceId: string, frame: TipFrameRef | undefined, reports?: TipReport[],
 ) => void;
@@ -160,6 +163,7 @@ export class ScoringSession {
   private onWindow(result: WindowResult): void {
     // Before anything is attributed, check whether the visit these darts belonged to still exists.
     this.syncVisit();
+    const wasEmpty = this.allEmpty();
 
     for (const report of result.reports) {
       if (!this.cameras.has(report.deviceId)) continue;
@@ -201,9 +205,16 @@ export class ScoringSession {
       return;
     }
 
+    const firstDartFromEmptyBoard = wasEmpty && !match.currentVisit?.darts.length && this.cameras.size === 2
+      && result.reason === 'all-cameras' && result.expected === 2 && result.reports.length === 2
+      && result.elapsedMs <= FIRST_DART_SYNC_MS
+      && result.reports.every(report => this.cameras.has(report.deviceId) && report.tips.length === 1);
     const darts = this.tracker.ingest(result.reports, diagnostics ? (tip, reason) => {
       log('score.tip-filtered', { reason, camera: tip.deviceId.slice(0, 8), x: tip.x, y: tip.y, confidence: tip.confidence });
-    } : undefined);
+    } : undefined, firstDartFromEmptyBoard);
+    if (diagnostics && firstDartFromEmptyBoard && darts[0]?.views?.length === 2 && darts[0].cameraCount === 1) {
+      log('score.first-dart-views-reconciled', { elapsedMs: result.elapsedMs });
+    }
     if (diagnostics) log('score.candidates', { darts: darts.map(dart => ({ x: dart.x, y: dart.y,
       camera: dart.deviceId.slice(0, 8), confidence: dart.confidence, cameras: dart.cameraCount, score: dart.score.label })) });
     let current = match;

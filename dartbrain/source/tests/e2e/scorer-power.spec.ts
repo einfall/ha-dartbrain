@@ -254,6 +254,13 @@ test.describe('an owner reaching a device from the frontend', () => {
     await startPowerCamera(scorer.page);
     await expect(player.getByTestId('device-status')).toHaveText('camera on', { timeout: ROUND_TRIP_MS });
 
+    // A replacement socket must re-advertise a running camera even when its stream never stopped.
+    await disconnectScorer(scorer.page);
+    await expect(player.getByTestId('device-status')).toHaveText('offline', { timeout: ROUND_TRIP_MS });
+    expect(await cameraOn(scorer.page)).toBe(true);
+    await reconnectScorer(scorer.page);
+    await expect(player.getByTestId('device-status')).toHaveText('camera on', { timeout: ROUND_TRIP_MS });
+
     // Off. Asserted on the device first, then on the row, so a failure says which half broke — a
     // phone that ignored the command, or a report that never came back.
     await player.getByRole('button', { name: 'Kamera beenden', exact: true }).click();

@@ -6,7 +6,12 @@
 // arrives from an authenticated scoring device, so there is no null case to defend against.
 
 import { THROW_WINDOW_DART_RADIUS } from '../../shared/vision/constants';
+import { matchBoardTips } from '../../shared/vision/tipAssociation';
 import type { DartPoint } from '../../shared/vision/types';
+
+// First-throw views from an oblique camera can disagree by considerably more than a tip diameter.
+// This upper bound applies only to two singleton reports immediately after a verified empty board.
+const FIRST_DART_MAX_VIEW_OFFSET = 45_000;
 
 /**
  * A dart already in the board this visit. The submitted coordinate is the winning
@@ -32,7 +37,7 @@ export interface DartCandidate {
   /** The camera that saw the seed tip. */
   deviceId: string;
   observations: DartPoint[];
-  /** Number of distinct cameras that contributed. */
+  /** Number of distinct cameras agreeing within the normal tip tolerance. */
   cameraCount: number;
 }
 
@@ -44,8 +49,8 @@ function distance(ax: number, ay: number, bx: number, by: number): number {
  * Inter-window step (runs first). Drops tips that are re-sightings of darts already tracked, and
  * attaches tips from a camera newly seeing a known dart onto that dart's record. Co-present tips are matched one-to-one so nearby distinct darts remain separate.
  *
- * Tips are processed confidence-first so the strongest observation wins any attach race. The input
- * array is not mutated.
+ * Match known sightings first, then attach unmatched tips to previously unseen darts from the
+ * same camera's report. Neither input array is mutated.
  */
 export function filterKnownTips(
   tips: DartPoint[],
@@ -53,35 +58,42 @@ export function filterKnownTips(
   onKnown?: (tip: DartPoint, reason: 'same-camera-repeat' | 'attached-to-known-dart') => void,
 ): { survivors: DartPoint[]; tracked: TrackedDart[] } {
   const next: TrackedDart[] = tracked.map((d) => ({ ...d, observations: [...d.observations] }));
-  const survivors: DartPoint[] = [];
-
-  // Match a whole camera observation one-to-one. A stationary tip can drift a few
-  // millimetres after another impact; co-present close tips must still remain distinct.
+  const byCamera = new Map<string, DartPoint[]>();
+  for (const tip of tips) {
+    const report = byCamera.get(tip.deviceId) ?? [];
+    report.push(tip);
+    byCamera.set(tip.deviceId, report);
+  }
   const known = new Set<DartPoint>();
-  const used = new Map<string, Set<TrackedDart>>();
-  const edges = tips.flatMap(tip => next.flatMap(d => {
-    const observation = d.observations.find(o => o.deviceId === tip.deviceId);
-    if (!observation) return [];
-    const dist = distance(tip.x, tip.y, observation.x, observation.y);
-    return dist < THROW_WINDOW_DART_RADIUS ? [{ tip, d, dist }] : [];
-  })).sort((a,b) => a.dist-b.dist);
-  for (const {tip,d} of edges) {
-    const assigned = used.get(tip.deviceId) ?? new Set<TrackedDart>();
-    if (known.has(tip) || assigned.has(d)) continue;
-    assigned.add(d);used.set(tip.deviceId, assigned);known.add(tip);
-    d.observations = d.observations.map(o => o.deviceId === tip.deviceId ? tip : o);
-    onKnown?.(tip, 'same-camera-repeat');
-  }
-  for (const tip of [...tips].sort((a,b) => b.confidence-a.confidence)) {
-    if (known.has(tip)) continue;
-    const attach = next.filter(d => !d.observations.some(o => o.deviceId === tip.deviceId))
-      .map(d => ({d, dist:distance(tip.x,tip.y,d.x,d.y)}))
-      .filter(e => e.dist < THROW_WINDOW_DART_RADIUS).sort((a,b) => a.dist-b.dist)[0];
-    if (attach) {attach.d.observations.push(tip);onKnown?.(tip,'attached-to-known-dart');}
-    else survivors.push(tip);
+  for (const [deviceId, report] of byCamera) {
+    const seen: { dart: TrackedDart; observation: DartPoint }[] = [];
+    const unseen: TrackedDart[] = [];
+    for (const dart of next) {
+      const observation = dart.observations.find(point => point.deviceId === deviceId);
+      if (observation) seen.push({ dart, observation });
+      else unseen.push(dart);
+    }
+
+    // Recent sightings can shift after an impact. Assign all possible repeats before treating any
+    // tip as new so a close group does not leave a stationary dart unmatched.
+    for (const [previous, current] of matchBoardTips(seen.map(item => item.observation), report)) {
+      const { dart, observation } = seen[previous];
+      const tip = report[current];
+      dart.observations = dart.observations.map(point => point === observation ? tip : point);
+      known.add(tip);
+      onKnown?.(tip, 'same-camera-repeat');
+    }
+
+    const remaining = report.filter(tip => !known.has(tip));
+    for (const [previous, current] of matchBoardTips(unseen, remaining)) {
+      const tip = remaining[current];
+      unseen[previous].observations.push(tip);
+      known.add(tip);
+      onKnown?.(tip, 'attached-to-known-dart');
+    }
   }
 
-  return { survivors, tracked: next };
+  return { survivors: tips.filter(tip => !known.has(tip)), tracked: next };
 }
 
 /**
@@ -89,8 +101,18 @@ export function filterKnownTips(
  * processed confidence-first, each unclaimed tip seeds a candidate, and the rest attach to the
  * nearest seed within THROW_WINDOW_DART_RADIUS.
  */
-export function clusterNewTips(survivors: DartPoint[]): DartCandidate[] {
+export function clusterNewTips(survivors: DartPoint[], firstDartFromEmptyBoard = false): DartCandidate[] {
   const sorted = [...survivors].sort((a, b) => b.confidence - a.confidence);
+  if (firstDartFromEmptyBoard && sorted.length === 2) {
+    const [winner, alternate] = sorted;
+    const offset = distance(winner.x, winner.y, alternate.x, alternate.y);
+    if (winner.deviceId !== alternate.deviceId && offset >= THROW_WINDOW_DART_RADIUS && offset <= FIRST_DART_MAX_VIEW_OFFSET) {
+      // Retain both views so subsequent reports recognise their own stationary tips. The wider
+      // pairing prevents counting the throw twice, but confidence still only comes from one view.
+      return [{ x: winner.x, y: winner.y, confidence: winner.confidence, deviceId: winner.deviceId,
+        observations: sorted, cameraCount: 1 }];
+    }
+  }
   const candidates: DartCandidate[] = [];
 
   for (const tip of sorted) {
