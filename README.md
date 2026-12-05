@@ -1,8 +1,12 @@
 # -- WIP -- DartBrain für Home Assistant OS
 
-**Aktuelle Version auf `main`: [1.15.17](dartbrain/config.yaml).**
+**Aktuelle Version auf `main`: [1.15.18](dartbrain/config.yaml).**
 
 ## DartBrain auf dem iPad
+
+**Startseite**
+
+<img src="dartbrain/source/src/client/public/spielanleitung/bilder/01-home.jpg" width="780" alt="DartBrain-Startseite im iPad-Querformat mit Menü, letzter Begegnung und Systemstatus.">
 
 Eine X01-Beispielpartie mit **MR. Dick** und **Mrs. Boobs**.
 

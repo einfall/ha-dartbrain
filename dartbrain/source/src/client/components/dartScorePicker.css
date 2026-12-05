@@ -13,7 +13,14 @@
   color: var(--dartbrain-tone-accent-fg);
   font-size: 1.125rem;
   font-weight: 700;
+  min-width: 0;
 }
+
+.dart-score-dialog__identity {
+  min-width: 0;
+}
+
+.dart-score-dialog__identity > :last-child { min-width: 0; overflow-wrap: anywhere; }
 
 .dart-score-dialog__body {
   padding-block: .875rem;
@@ -21,6 +28,26 @@
 
 .dart-score-picker {
   --dart-picker-control-height: 2.75rem;
+  /* Seven control rows, three 6px gaps between field rows and three .5rem section gaps. */
+  --dart-picker-points-height: calc(7 * var(--dart-picker-control-height) + 1.125rem + 1.5rem);
+  --dart-picker-combined-board-size: min(28dvh, 20.625rem, max(11rem, calc(100dvh - 40rem)));
+  --dart-picker-panel-height: min(
+    calc(var(--dart-picker-points-height) + var(--dart-picker-board-space, 1.75rem)),
+    max(8rem, calc(100dvh - 14rem))
+  );
+}
+
+.dart-score-picker__panels {
+  position: relative;
+  block-size: var(--dart-picker-panel-height);
+  margin-block-start: var(--mantine-spacing-sm);
+}
+
+.dart-score-picker__panel {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .dart-score-picker__tabs .mantine-Tabs-list {
@@ -56,18 +83,33 @@
 .dart-score-picker__combined-board { display: none; }
 
 @media (min-width: 600px) and (min-height: 800px) {
+  .dart-score-picker { --dart-picker-board-space: calc(var(--dart-picker-combined-board-size) + 3.25rem); }
   .dart-score-picker__combined-board { display: flex; }
 }
 
 .dart-score-picker__board {
   container-type: size;
-  width: min(100%, 28dvh, 20.625rem, max(11rem, calc(100dvh - 40rem)));
+  width: min(100%, var(--dart-picker-combined-board-size));
   aspect-ratio: 1;
   margin: 0 auto;
 }
 
+.dart-score-picker[data-view='board'] .dart-score-picker__panel > .mantine-Stack-root,
+.dart-score-picker[data-view='points'] .dart-score-picker__controls {
+  min-height: 100%;
+  justify-content: center;
+}
+
 .dart-score-picker[data-view='board'] .dart-score-picker__board {
-  width: min(100%, 55dvh, 26rem);
+  width: min(100%, max(6rem, calc(var(--dart-picker-panel-height) - 3.25rem)));
+}
+
+.dart-score-picker[data-view='points'] .dart-score-picker__controls {
+  --dart-picker-control-height: clamp(3rem, calc((var(--dart-picker-panel-height) - 2.625rem) / 7), 4.5rem);
+}
+
+.dart-score-picker[data-view='points'] .dart-score-picker__controls :is(.mantine-Button-root, .mantine-SegmentedControl-label) {
+  font-size: 1.125rem;
 }
 
 .dart-score-picker__controls > .mantine-Stack-root { gap: .5rem; }

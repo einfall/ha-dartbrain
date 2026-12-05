@@ -1,3 +1,7 @@
+## 1.15.18
+
+- Die manuelle Wurfeingabe zeigt das Profilbild vor dem Spielernamen und behält beim Wechsel zwischen „Alle“, „Punkte“ und „Scheibe“ ihre Größe. Die Einzelansichten nutzen den Platz für größere Bedienelemente.
+
 ## 1.15.17
 
 - Die Spielanleitung und ihre PDF-Fassung zeigen die aktuelle DartBrain-Oberfläche mit neuen Aufnahmen in iPad-Auflösung.

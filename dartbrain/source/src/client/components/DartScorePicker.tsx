@@ -89,14 +89,16 @@ export function DartScorePicker({ dart, initialView, onAccept, onDelete, onCance
           <Tabs.Tab value="points">Punkte</Tabs.Tab>
           <Tabs.Tab value="board">Scheibe</Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="all" pt="sm">
-          <Stack gap="sm">
-            <Stack gap={4} className="dart-score-picker__combined-board">{board}</Stack>
-            {points}
-          </Stack>
-        </Tabs.Panel>
-        <Tabs.Panel value="points" pt="sm">{points}</Tabs.Panel>
-        <Tabs.Panel value="board" pt="sm"><Stack gap={4}>{board}</Stack></Tabs.Panel>
+        <div className="dart-score-picker__panels">
+          <Tabs.Panel value="all" className="dart-score-picker__panel">
+            <Stack gap="sm">
+              <Stack gap={4} className="dart-score-picker__combined-board">{board}</Stack>
+              {points}
+            </Stack>
+          </Tabs.Panel>
+          <Tabs.Panel value="points" className="dart-score-picker__panel">{points}</Tabs.Panel>
+          <Tabs.Panel value="board" className="dart-score-picker__panel"><Stack gap={4}>{board}</Stack></Tabs.Panel>
+        </div>
       </Tabs>
       <Group className="dart-score-picker__actions" grow>
         <Button className="dart-score-picker__delete" variant="outline" disabled={!onDelete} onClick={onDelete}>Wurf löschen</Button>

@@ -38,8 +38,9 @@ test('a camera error opens manual entry and a recovered camera waits for explici
     await reportCamera(false, 'Testkamera unterbrochen');
     const alert = page.getByRole('alert').filter({ hasText: 'Testkamera unterbrochen' });
     await alert.getByRole('button', { name: 'Manuell werten' }).click();
-    const picker = page.getByRole('dialog', { name: 'Punkte eingeben · Dart 1' });
+    const picker = page.getByRole('dialog', { name: 'Ben · Dart 1', exact: true });
     await expect(picker).toBeVisible();
+    await expect(picker.locator('.dart-score-dialog__identity .profile-avatar')).toBeVisible();
     await picker.getByRole('button', { name: '20', exact: true }).click();
     await picker.getByRole('button', { name: '20 Punkte bestätigen' }).click();
     await expect(page.getByTestId('visit-total')).toHaveText('20');

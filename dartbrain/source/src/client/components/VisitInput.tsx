@@ -7,6 +7,7 @@ import { DartReview } from './DartReview';
 import { useTrainingEvidence } from '../hooks/useTrainingEvidence';
 import { useCollectionStatus } from './dartbrain/collectionApi';
 import { DartScorePicker, dartScoreDialogClassNames } from './DartScorePicker';
+import { DartScoreDialogTitle } from './DartScoreDialogTitle';
 import { dartSlotVersion } from '../../shared/visitEdits';
 import { DartEvidence } from './DartEvidence';
 import { dartOrigin } from './dartOrigin';
@@ -24,6 +25,7 @@ interface VisitInputProps {
   onCorrectDart?: (visitId: string, dartId: string, dart: DartThrow, imageTip?: [number, number], imageId?: string) => void;
   onSetSlot?: (slot: number, expected: string, dart: DartThrow | null) => void;
   playerName?: string;
+  playerAvatarId?: string | null;
   navigation?: { back?: () => void; forward?: () => void };
   onDeleteDart?: (visitId: string, dartId: string, expected: string) => void;
   onUndoDart: () => void;
@@ -52,6 +54,7 @@ export function VisitInput({
   onCorrectDart,
   onSetSlot,
   playerName,
+  playerAvatarId,
   navigation,
   onDeleteDart,
   onUndoDart,
@@ -327,7 +330,8 @@ export function VisitInput({
       <Modal
         opened={editIndex >= 0}
         onClose={() => setEditing(null)}
-        title={canCorrect ? `Wurf ${editIndex + 1} ${editing?.mode === 'review' ? 'prüfen' : 'korrigieren'}` : `${playerName ?? ''} · Dart ${editIndex + 1}`}
+        title={canCorrect ? `Wurf ${editIndex + 1} ${editing?.mode === 'review' ? 'prüfen' : 'korrigieren'}`
+          : <DartScoreDialogTitle name={playerName} avatarId={playerAvatarId} dartNumber={editIndex + 1} />}
         closeButtonProps={{ 'aria-label': 'Schließen' }}
         centered
         size={editingPhoto ? 'md' : '36rem'}

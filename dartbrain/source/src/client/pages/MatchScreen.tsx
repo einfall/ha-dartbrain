@@ -15,6 +15,7 @@ import type { VideoFeedId } from '../../shared/media';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
 import { DartScorePicker, dartScoreDialogClassNames } from '../components/DartScorePicker';
+import { DartScoreDialogTitle } from '../components/DartScoreDialogTitle';
 import { CameraIcon, DartboardIcon, DartIcon, StatisticsIcon } from '../components/AppIcons';
 import { VisitHistoryDialog, type VisitHistoryEntry } from '../components/VisitHistoryDialog';
 import type { RemoteBoardPreview } from '../components/RemoteBoardImage';
@@ -428,6 +429,7 @@ export function MatchScreen({
             averages={reviewed ? undefined : averages}
             autoAdvance={autoAdvance && x01 && !view.checkout && !reviewed && !visitHistoryOpen}
             playerName={visitPlayer?.name}
+            playerAvatarId={visitPlayer?.avatarId}
             navigation={navigation}
             visitId={reviewed ? undefined : match.currentVisit?.id}
             countedDarts={reviewed ? undefined : match.currentVisit?.countedDarts}
@@ -495,7 +497,8 @@ export function MatchScreen({
         desktopViewportHeight={desktop ? viewport.height : undefined}
       />
       {manualEntryOpen && <Modal opened centered size="36rem" xOffset=".75rem" yOffset=".75rem"
-        classNames={dartScoreDialogClassNames} title={`Punkte eingeben · Dart ${manualSlot + 1}`}
+        classNames={dartScoreDialogClassNames}
+        title={<DartScoreDialogTitle name={currentPlayer?.name} avatarId={currentPlayer?.avatarId} dartNumber={manualSlot + 1} />}
         onClose={manualInput.close} closeButtonProps={{ 'aria-label': 'Schließen' }}>
         <DartScorePicker key={manualSlot} onAccept={enterManualDart} onCancel={manualInput.close} />
       </Modal>}

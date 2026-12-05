@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { MATCH_LAYOUT_STORAGE_KEY, MATCH_LAYOUT_VERSION } from '../../src/client/layout/frontendLayout';
 import { test, startTestBroker } from './dartbrain-fixtures';
 import { clickD12, clickD20, clickT19, clickT20, setupLocalMatch, submitVisit } from './appHelpers';
@@ -15,6 +17,14 @@ async function openCurrentGameOnHome(page: Page) {
 
 test('combines the board and larger score fields, remembers the selected view and deletes the chosen dart', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1024, height: 1180 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const avatars: { id: string | number; url: string }[] = JSON.parse(readFileSync(new URL('../../src/shared/assets/netflix_avatars.json', import.meta.url), 'utf8'));
+  const picture = avatars.find(avatar => String(avatar.id) === '2')!.url;
+  await page.route(picture, route => route.fulfill({
+    path: fileURLToPath(new URL('../media/board-empty.jpg', import.meta.url)),
+    headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' },
+  }));
+  expect((await page.request.post('/api/dartbrain/profiles', { data: { name: 'Ben', avatarId: '2' } })).ok()).toBe(true);
   await setupLocalMatch(page, ['Ben'], 301);
 
   await page.getByRole('button', { name: 'Dart 1 eintragen', exact: true }).tap();
@@ -24,14 +34,35 @@ test('combines the board and larger score fields, remembers the selected view an
   await expect(entry.getByRole('tab', { name: 'Alle', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(entryBoard).toBeVisible();
   await expect(point).toBeVisible();
+  const identity = entry.locator('.dart-score-dialog__identity');
+  const avatar = identity.locator('.profile-avatar');
+  await expect(avatar.locator('img')).toHaveAttribute('src', picture);
+  const [avatarBox, titleBox] = await Promise.all([
+    avatar.boundingBox(), identity.getByText('Ben · Dart 1', { exact: true }).boundingBox(),
+  ]);
+  expect(avatarBox!.x + avatarBox!.width).toBeLessThan(titleBox!.x);
+  const bounds = async (dialog: Locator) => {
+    const box = await dialog.boundingBox();
+    return box && [box.x, box.y, box.width, box.height].map(Math.round);
+  };
   const [boardBox, pointBox] = await Promise.all([entryBoard.boundingBox(), point.boundingBox()]);
   expect(boardBox!.y + boardBox!.height).toBeLessThan(pointBox!.y);
   expect(pointBox!.height).toBeGreaterThanOrEqual(44);
   await expect(entry.getByRole('button', { name: 'Wurf löschen', exact: true })).toBeDisabled();
-  await entry.screenshot({ path: testInfo.outputPath('throw-editor-all.png') });
+  await entry.screenshot({ path: testInfo.outputPath('throw-editor-all.png'), animations: 'disabled' });
+  const wideBounds = await bounds(entry);
+
+  await entry.getByRole('tab', { name: 'Scheibe', exact: true }).tap();
+  await expect(entryBoard).toBeVisible();
+  await expect(point).toBeHidden();
+  await expect.poll(() => bounds(entry)).toEqual(wideBounds);
+  await entry.screenshot({ path: testInfo.outputPath('throw-editor-board.png'), animations: 'disabled' });
 
   await entry.getByRole('tab', { name: 'Punkte', exact: true }).tap();
   await expect(entryBoard).toBeHidden();
+  await expect.poll(() => bounds(entry)).toEqual(wideBounds);
+  expect((await point.boundingBox())!.height).toBeGreaterThan(pointBox!.height);
+  await entry.screenshot({ path: testInfo.outputPath('throw-editor-points.png'), animations: 'disabled' });
   await point.tap();
   await entry.getByRole('button', { name: '20 Punkte bestätigen', exact: true }).tap();
   await expect(entry).toBeHidden();
@@ -54,9 +85,16 @@ test('combines the board and larger score fields, remembers the selected view an
   await page.setViewportSize({ width: 390, height: 680 });
   await page.getByRole('button', { name: 'Wurf 1 korrigieren: T20', exact: true }).tap();
   await expect(edit.getByRole('tab', { name: 'Scheibe', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await edit.screenshot({ path: testInfo.outputPath('throw-editor-compact.png'), animations: 'disabled' });
+  await expect(edit).toBeInViewport({ ratio: 1 });
+  const compactBounds = await bounds(edit);
   await edit.getByRole('tab', { name: 'Alle', exact: true }).tap();
   await expect(board).toBeHidden();
   await expect(edit.getByRole('button', { name: 'Miss', exact: true })).toBeVisible();
+  await expect.poll(() => bounds(edit)).toEqual(compactBounds);
+  await edit.getByRole('tab', { name: 'Punkte', exact: true }).tap();
+  await expect(edit.getByRole('button', { name: 'Miss', exact: true })).toBeVisible();
+  await expect.poll(() => bounds(edit)).toEqual(compactBounds);
   await edit.getByRole('button', { name: 'Wurf löschen', exact: true }).tap();
   await expect(edit).toBeHidden();
   await expect(page.getByTestId('visit-total')).toHaveText('0');
