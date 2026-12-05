@@ -61,7 +61,6 @@ export function App() {
   const [boardCameraState, setBoardCameraState] = useState<BoardCameraState>(CAMERA_OFF);
   const [deviceName, setDeviceName] = useState(loadDeviceName);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
-  const [cameraCheck, setCameraCheck] = useState(false);
   const [disconnectCamera, setDisconnectCamera] = useState<{ deviceId: string | null; label: string } | null>(null);
   const [visitHistoryMatchId, setVisitHistoryMatchId] = useState<string | null>(null);
   // Keep the playback layer when the board is remounted for the match result or a layout change.
@@ -463,7 +462,6 @@ export function App() {
   const closeCameras=()=>{
     if(settingsCameraId)cameraControl.request(settingsCameraId,{kind:'calibration_cancel'});
     setDeviceSettingsOpen(false);
-    setCameraCheck(false);
   };
   const selectSettingsCamera=(id:string)=>{
     if(id===settingsCameraKey)return;
@@ -472,18 +470,8 @@ export function App() {
   };
   const openCameras=()=>{
     setSettingsCameraKey(selectedCameraKey??(cameraAllowed?'local':devices.devices[0]?.deviceId??'local'));
-    setCameraCheck(false);
     setDeviceSettingsOpen(true);
   };
-  const openCameraCheck = () => {
-    const activeRemote = activeCameras.find(device => device.deviceId !== integrated.identity?.deviceId);
-    setSettingsCameraKey(ipadEnabled ? 'local' : activeRemote?.deviceId ?? 'local');
-    setCameraCheck(true);
-    setDeviceSettingsOpen(true);
-  };
-  useEffect(() => {
-    if (cameraCheck && (!localLobby || !pathname.startsWith('/lobby/'))) closeCameras();
-  }, [cameraCheck, localLobby, pathname]);
   const selectCamera=(id:string|null|undefined)=>{
     setSelectedCameraKey(id);
     if(id==='local'&&!ipadEnabled)setCameraRequested(true);
@@ -621,7 +609,6 @@ export function App() {
             isSpectator={isSpectator}
             isHost={isHost}
             startMatch={() => { void unlockEffectSound(); startMatch(); }}
-            onOpenCameraCheck={localLobby ? openCameraCheck : undefined}
             joinLobby={joinLobby}
             leaveMatch={leaveWithCamera}
             ipadCamera={ipadAction}
@@ -699,7 +686,6 @@ export function App() {
       </AppShell.Main>
       {deviceSettingsOpen && <CamerasMenu
         tabs={cameraMenuTabs}
-        preflight={cameraCheck}
         selected={settingsCameraKey} onSelect={selectSettingsCamera} onClose={closeCameras}
         collection={<CollectionTrainingPanel devices={devices.devices}/>}
         media={media.config?.enabled ? wantsMedia : null} onMediaChange={next=>setWantsMedia(saveMediaEnabled(next))}
@@ -720,12 +706,10 @@ export function App() {
           onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
         />}
         {settingsCameraKey==='local'&&!ipadEnabled?<Stack>
-          <Text role={cameraCheck ? 'status' : undefined}>Die Kamera dieses Geräts ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
+          <Text>Die Kamera dieses Geräts ist noch nicht verbunden. Vorschau und Kalibrierung bleiben privat.</Text>
           <Button disabled={!connected||!cameraAllowed} onClick={()=>{void unlockEffectSound();setCameraRequested(true);}}>USB-Kamera auf diesem Gerät verwenden</Button>
         </Stack>:<CameraControls key={settingsCameraId??'local'} label={settingsLabel} state={settingsEntry?.state} busy={settingsEntry?.busy??false}
-          preflight={cameraCheck}
-          error={settingsEntry?.error ?? (cameraCheck && settingsCameraKey === 'local' && boardCameraState.status === 'error'
-            ? boardCameraState.message : undefined)} online={settingsOnline} privatePreview={settingsPrivatePreview}
+          error={settingsEntry?.error} online={settingsOnline} privatePreview={settingsPrivatePreview}
           stream={settingsCameraKey==='local'?boardCameraState.stream:undefined}
           calibrationCanvas={settingsCameraKey==='local'?boardCameraState.calibrationCanvas:undefined}
           onAction={action=>settingsCameraId&&cameraControl.request(settingsCameraId,action)}

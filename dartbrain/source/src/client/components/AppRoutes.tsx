@@ -26,7 +26,6 @@ interface LobbyWrapperProps {
   /** Whether this user created the lobby — the server's answer, sent to this connection alone. */
   isHost: boolean;
   startMatch: () => void;
-  onOpenCameraCheck?: () => void;
   joinLobby: (code: string) => void;
   leaveMatch: () => void;
   updateSettings: (settings: any) => void;
@@ -37,7 +36,7 @@ interface LobbyWrapperProps {
   error: string | null;
 }
 
-export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMatch, onOpenCameraCheck, joinLobby, leaveMatch, ipadCamera, updateSettings, addLocalPlayer, removePlayer, reorderPlayer, navigate, error }: LobbyWrapperProps) {
+export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, startMatch, joinLobby, leaveMatch, ipadCamera, updateSettings, addLocalPlayer, removePlayer, reorderPlayer, navigate, error }: LobbyWrapperProps) {
   useNavigationGuard(lobby, error, navigate);
 
   if (!lobby) return <LoadingRoute label="Loading lobby…" />;
@@ -50,7 +49,6 @@ export function LobbyWrapper({ lobby, modes, ownPlayerIds, isSpectator, isHost, 
       ownPlayerIds={ownPlayerIds}
       isSpectator={isSpectator}
       onStartGame={startMatch}
-      onOpenCameraCheck={onOpenCameraCheck}
       onJoinPlayer={joinLobby}
       error={null}
       onLeave={() => { leaveMatch(); navigate('/'); }}

@@ -40,8 +40,7 @@ Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, 
 1. Tippe auf die gewünschten Profile. Erneutes Tippen entfernt eine Auswahl. Die Auswahlreihenfolge bestimmt die Startreihenfolge; längeres Drücken auf ein ausgewähltes Profil öffnet die Reihenfolge-Einstellung.
 2. Tippe auf den farbigen Wert neben **Spielmodus**, um den Modus im Dialog auszuwählen. Bestätige Änderungen mit **Übernehmen**. Bei X01 legst du die **Startpunktzahl** fest, etwa 301 oder 501. Über **Eigene Startpunktzahl eingeben** kannst du einen anderen Wert wählen. In **Startregel** und **Abschlussregel** wählst du jeweils zwischen Straight und Double. Die Zeile **Bull-Wertung** zeigt die Punktwerte für Single Bull und Bullseye.
 3. Lege unter **Legs zum Sieg** fest, wie viele Legs für einen Satz nötig sind. Die **Gewinnsätze** bestimmen, wie viele Sätze die Partie entscheiden.
-4. Öffne bei Bedarf **Kamera-Check**. Wähle eine Kamera, warte auf ihre Vorschau und prüfe, ob die ganze Scheibe sichtbar, gleichmäßig ausgeleuchtet und leer ist. Schließe den Check, um zur Spielvorbereitung zurückzukehren.
-5. Tippe unten auf **Spiel erstellen**. Die Leiste bleibt beim Scrollen sichtbar, und die letzte Spieloption lässt sich vollständig darüber anzeigen.
+4. Tippe unten auf **Spiel erstellen**. Die Leiste bleibt beim Scrollen sichtbar, und die letzte Spieloption lässt sich vollständig darüber anzeigen.
 
 Änderungen an Spielart und Spieloptionen werden direkt im Browser dieses Geräts gespeichert. Beim nächsten Öffnen sind sie vorausgewählt, auch nach einem Browser-Neustart. Die Speicherung gehört zur verwendeten Adresse und zum Browserprofil: Home-Assistant-Ingress und Direktlink können getrennte Werte haben. Privates Surfen, gelöschte Websitedaten oder ein anderer Browser übernehmen diese Werte nicht.
 

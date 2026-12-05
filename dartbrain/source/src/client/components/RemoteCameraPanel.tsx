@@ -3,7 +3,7 @@ import { CameraTransmissionReadout } from './CameraTransmissionReadout';
 import { cameraPreviewUrl } from '../lib/cameraPreviewUrl';
 import { useCameraPinchZoom } from '../hooks/useCameraPinchZoom';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { Alert, Button, Checkbox, Group, NativeSelect, NumberInput, Paper, SimpleGrid, Slider, Stack, Switch, Text } from '@mantine/core';
+import { Alert, Button, Group, NativeSelect, NumberInput, SimpleGrid, Slider, Stack, Switch, Text } from '@mantine/core';
 import type { CameraControlAction, CameraControlSnapshot, CameraSettingsPatch } from '../../shared/cameraControl';
 import { startCanvasPreview } from '../lib/canvasPreview';
 import {NativeCameraVideo} from './NativeCameraVideo';
@@ -24,16 +24,13 @@ interface PreviewProps {
   fallback?: CameraControlSnapshot['previewFrame'];
   pinch?: ReturnType<typeof useCameraPinchZoom>;
   pinchEnabled?: boolean;
-  check?: { online: boolean; nativePresented: boolean; cameraKey: string };
 }
 
-function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onNativePresentation, active, zoom = 1, calibration, fallback, pinch, pinchEnabled, check }: PreviewProps) {
+function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onNativePresentation, active, zoom = 1, calibration, fallback, pinch, pinchEnabled }: PreviewProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [fresh, setFresh] = useState(false);
-  const [loadedStill, setLoadedStill] = useState(false);
-  const [localVideoPlaying, setLocalVideoPlaying] = useState(false);
   const [magnifiedAt, setMagnifiedAt] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if(calibration?.active&&fallback){setFresh(true);return;}
@@ -43,7 +40,6 @@ function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onN
     return () => clearTimeout(timer);
   }, [fallback,calibration?.active,active]);
   useEffect(() => {
-    setLocalVideoPlaying(false);
     if (!active || calibration?.active || !stream || !video.current) return;
     const element = video.current;
     element.srcObject = stream;
@@ -76,16 +72,11 @@ function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onN
     setMagnifiedAt(previous => previous ? null : { x: 50, y: 50 });
   };
 
-  const showingVideo = nativeStream ? nativeReady && check?.nativePresented : stream && localVideoPlaying;
-  const showingStill = fresh && loadedStill && (!stream || Boolean(nativeStream));
-  const previewReady = active && !calibration?.active && Boolean(showingVideo || showingStill);
   function still(testId: string, label: string) {
     return fresh && fallback ? <img data-testid={testId} src={cameraPreviewUrl(fallback.image)} alt={label}
-      style={{width: '100%', height: '100%', objectFit: 'contain'}}
-      onLoad={check ? () => setLoadedStill(true) : undefined}
-      onError={check ? () => setLoadedStill(false) : undefined} /> : null;
+      style={{width: '100%', height: '100%', objectFit: 'contain'}} /> : null;
   }
-  return <><div ref={viewport} style={{ scrollMarginTop: '5rem', position: 'relative', width: '100%', aspectRatio: '1', maxWidth: 'min(480px, max(160px, calc(100dvh - 35rem)))', margin: '0 auto', overflow: 'hidden', background: '#111',
+  return <div ref={viewport} style={{ scrollMarginTop: '5rem', position: 'relative', width: '100%', aspectRatio: '1', maxWidth: 'min(480px, max(160px, calc(100dvh - 35rem)))', margin: '0 auto', overflow: 'hidden', background: '#111',
     cursor: calibration?.active ? magnifiedAt ? 'zoom-out' : 'zoom-in' : undefined, touchAction: pinchEnabled ? 'pan-y' : undefined }} data-testid="camera-settings-preview"
     role={calibration?.active ? 'button' : undefined} tabIndex={calibration?.active ? 0 : undefined}
     aria-label={calibration?.active ? magnifiedAt ? 'Kalibrierungsbild verkleinern' : 'Kalibrierungsbild vergrößern' : undefined}
@@ -99,10 +90,7 @@ function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onN
             fallback={still('camera-settings-fallback', 'Private Einzelbild-Vorschau der ausgewählten Kamera')
               ?? <Text c="white" p="md">Warte auf ein aktuelles Bild der ausgewählten Kamera …</Text>}
             style={{position:'absolute',inset:0}} />
-        : active&&stream&&!calibration?.active ? <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${zoom})` }}
-            onPlaying={check ? () => setLocalVideoPlaying(true) : undefined}
-            onWaiting={check ? () => setLocalVideoPlaying(false) : undefined}
-            onPause={check ? () => setLocalVideoPlaying(false) : undefined} />
+        : active&&stream&&!calibration?.active ? <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${zoom})` }} />
         : active&&fresh && fallback ? still('camera-settings-fallback', 'Private Vorschau der ausgewählten Kamera')
         : <Text c="white" p="md">Warte auf ein aktuelles Bild der ausgewählten Kamera …</Text>}
       {calibration?.active && <svg data-testid="remote-calibration-overlay" viewBox="0 0 1 1" aria-label="Kalibrierung der ausgewählten Kamera"
@@ -110,23 +98,7 @@ function Preview({ source, stream, nativeStream, nativeReady, onNativeFrame, onN
         {[...calibration.rings, ...calibration.radials].map((line, i) => <polyline key={i} points={line.map(point => point.join(',')).join(' ')} />)}
       </svg>}
     </div>
-  </div>
-    {check && <Paper withBorder p="sm" radius="md">
-      <Stack gap="xs">
-        <Text fw={700} size="sm">Kameraverbindung</Text>
-        <Text size="sm" role="status">{!check.online ? 'Kameragerät nicht verbunden.'
-          : !active ? 'Kameragerät verbunden. Starte die Kamera.'
-          : calibration?.active ? 'Kalibrierung läuft. Prüfe danach das aktuelle Bild.'
-          : previewReady ? 'Kamera verbunden. Vorschau verfügbar.' : 'Kamera eingeschaltet. Warte auf die Vorschau …'}</Text>
-        {check.online && previewReady && <Stack key={check.cameraKey} gap="xs" role="group" aria-label="Scheibe im Vorschaubild prüfen">
-          <Text size="sm" fw={700}>Im Vorschaubild prüfen</Text>
-          <Checkbox label="Die ganze Scheibe ist zu sehen" />
-          <Checkbox label="Die Scheibe ist gleichmäßig ausgeleuchtet" />
-          <Checkbox label="Es stecken keine Darts in der Scheibe" />
-        </Stack>}
-      </Stack>
-    </Paper>}
-  </>;
+  </div>;
 }
 
 /** Controls for one selected device. Its runtime owns and persists every setting, including the
@@ -140,12 +112,11 @@ export interface CameraControlsProps {
   privatePreview?: PrivateCameraPreviewFeed;
   stream?: MediaStream | null;
   calibrationCanvas?: HTMLCanvasElement | null;
-  preflight?: boolean;
   onAction: (action: CameraControlAction) => void;
   onCamera: (active: boolean) => void;
 }
 
-export function CameraControls({ label, state, busy, error, online, privatePreview, stream, calibrationCanvas, preflight, onAction, onCamera }: CameraControlsProps) {
+export function CameraControls({ label, state, busy, error, online, privatePreview, stream, calibrationCanvas, onAction, onCamera }: CameraControlsProps) {
   const [zoom, setZoom] = useState(1);
   const [lens, setLens] = useState(0);
   const settings = state?.settings;
@@ -187,8 +158,7 @@ export function CameraControls({ label, state, busy, error, online, privatePrevi
           <Button variant="subtle" disabled={!online || busy} onClick={() => onAction({ kind: 'preview' })}>Aktualisieren</Button>
         </Group>
         <Preview key={state?.cameraDeviceId ?? 'camera'} active={active} nativeStream={nativeCandidate?.stream} nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented} source={calibration?.active ? calibrationCanvas ?? null : null}
-          stream={calibration?.active ? null : stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame} pinch={pinch} pinchEnabled={pinchEnabled}
-          check={preflight ? { online, nativePresented, cameraKey: `${zoom}:${settings?.hardwareZoom}:${settings?.lens}` } : undefined} />
+          stream={calibration?.active ? null : stream} zoom={zoom} calibration={calibration} fallback={state?.previewFrame} pinch={pinch} pinchEnabled={pinchEnabled} />
         {active && !calibration?.active && <Text size="xs" c="dimmed" data-testid="camera-pinch-hint">{opticalRange
           ? 'Mit zwei Fingern den vom Kameragerät bereitgestellten Zoom im Bild einstellen.'
           : 'Diese Kamera gibt keinen Geräte-Zoom frei. Der Kamera-Zoom-Regler vergrößert den Bildausschnitt digital.'}</Text>}

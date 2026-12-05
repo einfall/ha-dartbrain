@@ -1,3 +1,7 @@
+## 1.15.16
+
+- Die Kopfzeile der lokalen Spielvorbereitung enthält keinen separaten Kamera-Check mehr.
+
 ## 1.15.15
 
 - DartBrain verwendet die aktuellen Namen für Konfigurationsdateien und Startvariablen. Lokale Konfigurationsdateien bleiben von Repository und Paket ausgeschlossen.
