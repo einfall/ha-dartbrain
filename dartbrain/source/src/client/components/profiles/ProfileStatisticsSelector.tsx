@@ -74,7 +74,7 @@ export function ProfileStatisticsSelector({ profiles, selected, onSelect, childr
             // Returning from outside the strip must reveal the active tab after browsing other pages.
             if (profile.id === selected.id) viewport.current?.scrollTo({ left: page * viewport.current.clientWidth, behavior: 'instant' });
           }}>
-          <ProfileAvatar avatarId={profile.avatarId} name={profile.name} size={44} />
+          <ProfileAvatar avatarId={profile.avatarId} name={profile.name} size="var(--profile-player-avatar, 44px)" />
           <div className="profile-statistics-selector__identity">
             <Text fw={700} className="profile-statistics-selector__name">{profile.name}</Text>
             <Text size="xs" c="dimmed">Spielerstatistik</Text>

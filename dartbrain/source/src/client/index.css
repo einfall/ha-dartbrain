@@ -148,6 +148,18 @@ body {
 .top-bar__connection-button:hover .top-bar__connection-label { text-decoration: underline; }
 .top-bar__spectator { flex: 0 0 auto; }
 
+@media (min-width: 80rem) and (hover: hover) and (pointer: fine) {
+  html[data-app="frontend"] {
+    --dartbrain-desktop-page-width: min(94vw, clamp(83rem, 72vw, 132rem));
+    --dartbrain-desktop-page-gutter: clamp(1.5rem, 1.8vw, 3rem);
+  }
+
+  .top-bar { --mantine-font-size-sm: 1rem; padding-inline: var(--dartbrain-desktop-page-gutter); }
+  .top-bar__brand { font-size: clamp(1.25rem, .9vw, 1.625rem); line-height: 1.05; }
+  .top-bar__actions > .mantine-ActionIcon-root { width: 2.625rem; height: 2.625rem; }
+  .page-header h1 { font-size: clamp(1.625rem, 1.15vw, 2.125rem); }
+}
+
 @media (max-width: 52rem) {
   .top-bar__exit { padding-inline: .5rem; }
 }
@@ -666,6 +678,18 @@ html[data-app="scorer"] #root {
   .dartbrain-settings__tabs button { min-height: 3rem; padding: 8px 12px; font-size: .9375rem; }
   .dartbrain-settings__panel { padding-inline-end: 10px; }
   .dartbrain-settings__section { gap: 24px; padding: 24px; }
+}
+@media (min-width: 80rem) and (hover: hover) and (pointer: fine) {
+  .dartbrain-settings__dialog {
+    --modal-size: min(calc(100vw - 4rem), clamp(80rem, 67vw, 105rem));
+    --mantine-font-size-xs: clamp(.8125rem, .6vw, 1rem);
+    --mantine-font-size-sm: clamp(.9375rem, .65vw, 1.125rem);
+    --mantine-font-size-md: clamp(1rem, .7vw, 1.25rem);
+    height: min(clamp(64rem, 70dvh, 76rem), calc(100dvh - var(--modal-y-offset) * 2));
+  }
+
+  .dartbrain-settings__header h2 { font-size: clamp(1.375rem, 1vw, 1.75rem); }
+  .dartbrain-settings__tabs button { font-size: var(--mantine-font-size-sm); }
 }
 .theme-option {
   display: flex;

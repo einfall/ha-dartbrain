@@ -50,7 +50,7 @@ export function ProfileStatistics({ profile, onBack, live, showIdentity = true }
     <Stack className="profile-statistics">
       {showIdentity && <Group wrap="nowrap" gap="sm">
         {!live && onBack && <Button variant="subtle" size="compact-sm" aria-label="Zurück" onClick={onBack}>←</Button>}
-        <ProfileAvatar avatarId={current.avatarId} name={current.name} size={48} />
+        <ProfileAvatar avatarId={current.avatarId} name={current.name} size="var(--profile-detail-avatar, 48px)" />
         <div>
           <Title order={3} style={{ overflowWrap: 'anywhere' }}>{current.name}</Title>
           <Text c="dimmed" size="xs">Spielerstatistik</Text>

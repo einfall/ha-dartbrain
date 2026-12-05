@@ -1,3 +1,8 @@
+## 1.15.3
+
+- Größere Desktop-Ansichten für Startseite, Spielaufbau, Profile und Statistiken. Das Match nutzt die Fensterhöhe für die Scheibe und zeigt den Restscore und die Bedienflächen größer an.
+- Lokale Spieleinstellungen im DartBrain-Theme mit Symbolen, gut lesbaren Auswahlzeilen und deutschen Bezeichnungen für Startpunktzahl, Spielregeln und Gewinnformat.
+
 ## 1.15.2
 
 - Spieleinstellungen in kompakten Gruppen mit frei wählbarer X01-Startpunktzahl.

@@ -44,16 +44,16 @@ test('captures Home, persistent setup, the match, corrections and a round overvi
   const profiles = page.getByRole('group', { name: 'Spieler auswählen' });
   await profiles.getByRole('button', { name: 'Ben', exact: true }).click();
   await profiles.getByRole('button', { name: 'Julia', exact: true }).click();
-  await page.getByLabel('Starting Score').selectOption('501');
+  await page.getByLabel('Startpunktzahl').selectOption('501');
   // The format stores wins required: 3 wins = Best of 5 Legs.
-  await page.getByLabel('Leg-Format', { exact: true }).selectOption('3');
-  await page.getByLabel('Gewinnsätze', { exact: true }).fill('3');
+  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('3');
+  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('3');
   await capture(page, '02-spiel-starten.jpg');
   // Keep the illustrated round short without changing the saved-options example above.
-  await page.getByLabel('Leg-Format', { exact: true }).selectOption('2');
-  await page.getByLabel('Gewinnsätze', { exact: true }).fill('1');
-  if (!await page.getByRole('checkbox', { name: 'Double Out', exact: true }).isChecked()) await page.getByText('Double Out', { exact: true }).click();
-  await page.getByRole('button', { name: /^(?:Spiel starten|Start Match)$/ }).click();
+  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('2');
+  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+  await page.getByRole('combobox', { name: 'Abschlussregel' }).selectOption('double');
+  await page.getByRole('button', { name: /^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   await selectView(page, 'Grafik');
   await clickS20(page); await clickT20(page); await clickD20(page);
@@ -92,7 +92,7 @@ test('captures device tabs, private calibration and image collection', async ({ 
   await menu.getByRole('button', { name: 'Kameras schließen', exact: true }).click();
   await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
-  await page.getByRole('button', { name: /^(?:Spiel starten|Start Match)$/ }).click();
+  await page.getByRole('button', { name: /^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   const phoneContext = await browser.newContext({ baseURL, permissions: ['camera'], viewport: { width: 390, height: 844 } });
   try {

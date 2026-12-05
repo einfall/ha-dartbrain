@@ -99,7 +99,7 @@ async function pendingScorerMessages(page: Page): Promise<number> {
 
 async function addPlayersAndStart(player: Page) {
   await closeCameraMenu(player);
-  await player.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+  await player.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
   await expect(player.getByRole('button', { name: 'Weiter', exact: true })).toBeVisible();
 }
 

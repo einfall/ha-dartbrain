@@ -30,6 +30,52 @@ async function expectBounds(page: Page) {
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width - 10);
 }
 
+test('makes profile controls, statistics and charts readable on desktop while preserving the touch layout', async ({ page, browser, dartbrainServer }, testInfo) => {
+  for (const name of ['Ben', 'Jan', 'Marco', 'Tom']) await createProfile(page, name);
+  const profilePage = page.locator('.profile-page');
+  const heatmap = page.getByRole('img', { name: 'Treffer-Heatmap mit gemessenen Positionen' });
+  const distribution = page.getByRole('img', { name: 'Trefferverteilung nach Zahl' });
+  for (const { width, height, pageWidth, chartWidth } of [
+    { width: 1440, height: 900, pageWidth: 1300, chartWidth: 310 },
+    { width: 1920, height: 1080, pageWidth: 1350, chartWidth: 325 },
+    { width: 3200, height: 1760, pageWidth: 2050, chartWidth: 430 },
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/profiles');
+    const player = page.getByRole('button', { name: 'Ben öffnen', exact: true });
+    const search = page.getByRole('searchbox', { name: 'Spieler suchen' });
+    await expect(player).toBeVisible();
+    expect((await profilePage.boundingBox())!.width).toBeGreaterThanOrEqual(pageWidth);
+    const playerBox = (await player.boundingBox())!;
+    const searchBox = (await search.boundingBox())!;
+    expect(playerBox.height).toBeGreaterThanOrEqual(72);
+    expect(searchBox.height).toBeGreaterThanOrEqual(44);
+    expect(playerBox.y - searchBox.y - searchBox.height).toBeLessThan(30);
+    await page.screenshot({ path: testInfo.outputPath(`desktop-profiles-${width}.png`) });
+
+    await openStatistics(page);
+    await expect(heatmap).toBeVisible();
+    await expectBounds(page);
+    const heatmapBox = (await heatmap.boundingBox())!;
+    expect(heatmapBox.width).toBeGreaterThanOrEqual(chartWidth);
+    if (width >= 1920) expect((await distribution.boundingBox())!.x).toBeGreaterThan(heatmapBox.x + heatmapBox.width);
+    const labelSize = await page.locator('.profile-number dt').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    expect(labelSize).toBeGreaterThanOrEqual(15);
+    await page.screenshot({ path: testInfo.outputPath(`desktop-statistics-${width}.png`) });
+  }
+
+  const touch = await browser.newContext({ baseURL: dartbrainServer.url, hasTouch: true, viewport: { width: 1366, height: 1024 } });
+  try {
+    const tablet = await touch.newPage();
+    await openStatistics(tablet);
+    const tabletHeatmap = tablet.getByRole('img', { name: 'Treffer-Heatmap mit gemessenen Positionen' });
+    await expect(tabletHeatmap).toBeVisible();
+    expect((await tablet.locator('.profile-page').boundingBox())!.width).toBeLessThanOrEqual(1240);
+    expect((await tabletHeatmap.boundingBox())!.width).toBeLessThanOrEqual(256);
+    await expectBounds(tablet);
+  } finally { await touch.close(); }
+});
+
 test('selects profile cards by click, keyboard, dots and horizontal touch paging without a dropdown', async ({ page, context }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openStatistics(page);

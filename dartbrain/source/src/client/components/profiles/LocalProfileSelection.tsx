@@ -105,7 +105,7 @@ export function LocalProfileSelection({ players, maxPlayers, revision, error, on
             if (player) onRemove(player.id);
             else onAdd(name, id);
           }}>
-          <ProfileAvatar name={name} avatarId={avatarId} size={48} />
+          <ProfileAvatar name={name} avatarId={avatarId} size="var(--local-profile-avatar-size, 48px)" />
           <span className="local-profile-selection__name">{name}</span>
         </button>
         {index !== undefined && (reposition ? (

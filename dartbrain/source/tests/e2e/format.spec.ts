@@ -23,13 +23,13 @@ async function markerRgb(meter: Locator) {
 test.describe('Sets and legs', () => {
   test('Best of 5 requires three legs and keeps the final leg and set totals', async ({ page }) => {
     await prepareLocalProfiles(page, ['Alice', 'Bob']);
-    await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
-    const doubleOut = page.getByRole('checkbox', { name: 'Double Out', exact: true });
-    if (!await doubleOut.isChecked()) await doubleOut.click();
-    await expect(doubleOut).toBeChecked();
-    await page.getByLabel('Leg-Format').selectOption({ label: 'Best of 5 Legs' });
-    await page.getByLabel('Gewinnsätze').fill('1');
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByLabel('Startpunktzahl', { exact: true }).selectOption('501');
+    const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
+    await finishRule.selectOption('double');
+    await expect(finishRule).toHaveValue('double');
+    await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('3');
+    await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     const alice = page.locator('[data-player="Alice"]');
@@ -59,13 +59,13 @@ test.describe('Sets and legs', () => {
 
   test('single-leg sets count separately from legs in the open set', async ({ page }) => {
     await prepareLocalProfiles(page, ['Alice', 'Bob']);
-    await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
-    const doubleOut = page.getByRole('checkbox', { name: 'Double Out', exact: true });
-    if (!await doubleOut.isChecked()) await doubleOut.click();
-    await expect(doubleOut).toBeChecked();
-    await page.getByLabel('Gewinnsätze').fill('2');
-    await page.getByLabel('Leg-Format').selectOption('1');
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByLabel('Startpunktzahl', { exact: true }).selectOption('501');
+    const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
+    await finishRule.selectOption('double');
+    await expect(finishRule).toHaveValue('double');
+    await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('2');
+    await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     const alice = page.locator('[data-player="Alice"]');
@@ -86,19 +86,19 @@ test.describe('Sets and legs', () => {
 
   test('switches leg presets while keeping the default first-to-three set target', async ({ page }) => {
     await prepareLocalProfiles(page, ['Alice']);
-    await page.getByLabel('Game', { exact: true }).selectOption('count-up');
+    await page.getByLabel('Spielmodus', { exact: true }).selectOption('count-up');
     await page.getByLabel('Target Score').selectOption('100');
-    const legFormat = page.getByLabel('Leg-Format');
-    const setTarget = page.getByLabel('Gewinnsätze');
-    await expect(legFormat.locator('option:checked')).toHaveText('Best of 3 Legs');
+    const legFormat = page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true });
+    const setTarget = page.getByRole('textbox', { name: 'Gewinnsätze', exact: true });
+    await expect(legFormat.locator('option:checked')).toHaveText('2');
     await expect(setTarget).toHaveValue('3');
     await legFormat.selectOption('4');
-    for (const [label, target] of [['Best of 5 Legs', '3'], ['Best of 3 Legs', '2'], ['Best of 5 Legs', '3']]) {
+    for (const label of ['3', '2', '3']) {
       await legFormat.selectOption({ label });
-      await expect(legFormat).toHaveValue(target);
+      await expect(legFormat).toHaveValue(label);
       await expect(setTarget).toHaveValue('3');
     }
-    await page.getByRole('button', { name: 'Spiel starten' }).click();
+    await page.getByRole('button', { name: 'Spiel erstellen' }).click();
 
     const card = page.locator('[data-player="Alice"]');
     const legs = card.getByRole('meter', { name: 'Gewonnene Legs' });
@@ -128,15 +128,15 @@ test.describe('Game modes', () => {
 
     // The selector, its settings block and its contents all come from the server. Modes are offered
     // in id order, which is not the order they were installed in and not where the default sits.
-    const selector = page.getByLabel('Game');
+    const selector = page.getByLabel('Spielmodus');
     await expect(selector).toHaveValue('x01');
     await expect(selector.locator('option')).toHaveText(['Count-Up', 'Whac-A-Mole', 'x01']);
-    await expect(page.getByLabel('Starting Score')).toBeVisible();
+    await expect(page.getByLabel('Startpunktzahl')).toBeVisible();
 
     // Switching mode swaps the whole settings block for the one the other mode declares.
     await selector.selectOption('whac-a-mole');
     await expect(page.getByLabel('Moles at once')).toBeVisible();
-    await expect(page.getByLabel('Starting Score')).toHaveCount(0);
+    await expect(page.getByLabel('Startpunktzahl')).toHaveCount(0);
   });
 
   test('x01 profile statistics update from live visits without a duplicate statistics panel', async ({ page }) => {

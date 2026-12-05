@@ -57,7 +57,7 @@ test.describe('a connection that drops and comes back', () => {
       .poll(() => page.evaluate(() => window.__appSockets.at(-1)?.readyState))
       .not.toBe(WebSocket.OPEN);
 
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     // Nothing can have happened: the press is in the queue, not on the wire.
     expect(page.url()).not.toContain('/match/');
 

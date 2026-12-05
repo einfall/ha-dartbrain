@@ -1,6 +1,7 @@
 import { Button, Checkbox, Group, Modal, NativeSelect, NumberInput, Stack, Text } from '@mantine/core';
 import { useState, type ReactNode } from 'react';
 import type { SettingsField, SettingsValue } from '../../shared/settings';
+import { LocalSettingLabel } from './LocalSettingLabel';
 
 interface SettingsFieldsProps {
   title?: string;
@@ -45,11 +46,23 @@ interface FieldProps {
 
 function Field({ field, value, canEdit, onChange, compact }: FieldProps) {
   const className = compact ? 'local-match-settings__row' : undefined;
+  const numeric = field.kind === 'number' ? (typeof value === 'number' ? value : field.min) : undefined;
+  const hint = field.key === 'legsToWinSet' ? `${numeric} ${numeric === 1 ? 'Leg' : 'Legs'} zum Satzgewinn`
+    : field.key === 'setsToWinMatch' ? `${numeric} ${numeric === 1 ? 'Satz' : 'Sätze'} zum Matchgewinn`
+    : undefined;
+  const label = compact ? <LocalSettingLabel setting={field.key} label={field.label} hint={hint} /> : field.label;
   if (field.kind === 'toggle') {
+    if (compact && (field.key === 'doubleIn' || field.key === 'doubleOut')) {
+      const direction = field.key === 'doubleIn' ? 'In' : 'Out';
+      return <NativeSelect className={className} label={label}
+        value={value === true ? 'double' : 'straight'} disabled={!canEdit}
+        data={[{ value: 'straight', label: `Straight ${direction}` }, { value: 'double', label: `Double ${direction}` }]}
+        onChange={event => onChange(event.currentTarget.value === 'double')} />;
+    }
     return (
       <Checkbox
         className={className}
-        label={field.label}
+        label={label}
         checked={value === true}
         onChange={(event) => onChange(event.currentTarget.checked)}
         disabled={!canEdit}
@@ -61,7 +74,7 @@ function Field({ field, value, canEdit, onChange, compact }: FieldProps) {
     return (
       <NativeSelect
         className={className}
-        label={field.label}
+        label={label}
         value={typeof value === 'string' ? value : field.options[0].value}
         onChange={(event) => onChange(event.currentTarget.value)}
         disabled={!canEdit}
@@ -70,16 +83,16 @@ function Field({ field, value, canEdit, onChange, compact }: FieldProps) {
     );
   }
 
-  const numeric = typeof value === 'number' ? value : field.min;
+  const current = numeric ?? field.min;
   if (compact && field.key === 'startScore' && field.options) {
-    return <StartingScoreField field={field} value={numeric} canEdit={canEdit} onChange={onChange} />;
+    return <StartingScoreField field={field} label={label} value={current} canEdit={canEdit} onChange={onChange} />;
   }
   if (field.options) {
     return (
       <NativeSelect
         className={className}
-        label={field.label}
-        value={String(numeric)}
+        label={label}
+        value={String(current)}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
         disabled={!canEdit}
         data={field.options.map((option) => ({ value: String(option.value), label: option.label }))}
@@ -90,8 +103,8 @@ function Field({ field, value, canEdit, onChange, compact }: FieldProps) {
   return (
     <NumberInput
       className={className}
-      label={field.label}
-      value={numeric}
+      label={label}
+      value={current}
       min={field.min}
       max={field.max}
       allowDecimal={false}
@@ -101,8 +114,9 @@ function Field({ field, value, canEdit, onChange, compact }: FieldProps) {
   );
 }
 
-function StartingScoreField({ field, value, canEdit, onChange }: {
+function StartingScoreField({ field, label, value, canEdit, onChange }: {
   field: Extract<SettingsField, { kind: 'number' }>;
+  label: ReactNode;
   value: number;
   canEdit: boolean;
   onChange: (value: number) => void;
@@ -115,7 +129,7 @@ function StartingScoreField({ field, value, canEdit, onChange }: {
   const valid = typeof custom === 'number' && Number.isInteger(custom) && custom >= field.min && custom <= field.max;
 
   return <>
-    <NativeSelect className="local-match-settings__row" label={field.label} value={String(value)} data={data}
+    <NativeSelect className="local-match-settings__row" label={label} value={String(value)} data={data}
       disabled={!canEdit} onChange={event => {
         const selected = event.currentTarget.value;
         if (selected === 'custom') {

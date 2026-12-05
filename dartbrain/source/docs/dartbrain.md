@@ -45,15 +45,15 @@ die Diagnose wieder ab.
 
 ## Ein lokales 301 mit Legs spielen
 
-Öffne **Spielen**. Wähle **x01** und bei **Starting Score** die **301**. Tippe unter
-**Spieler auswählen** auf die Profilbilder. Ein grünes Häkchen markiert die Mitspieler.
-Ein zweiter Tipp nimmt die Person aus der Partie. In der Spielerliste kannst du die
-Wurfreihenfolge ändern. Tippe anschließend auf **Start Match**.
+Öffne **Spielen**. Wähle unter **Spielmodus** den Modus **x01** und bei **Startpunktzahl** die
+**301**. Über **Eigene Startpunktzahl eingeben** kannst du einen anderen Wert festlegen.
+Tippe unter **Spieler auswählen** auf die Profile. Die Nummer markiert die Startposition.
+Ein zweiter Tipp nimmt die Person aus der Partie. Über die Positionsnummer kannst du die
+Wurfreihenfolge ändern. Tippe anschließend auf **Spiel erstellen**.
 
-Unter **Leg-Format** wählst du, wie viele Legs einen Satz entscheiden. **Best of 3 Legs**
-ist voreingestellt. Wer zuerst zwei Legs gewinnt, holt den Satz. Bei **Best of 5 Legs**
-sind drei gewonnene Legs nötig. Ein Duell kann hier beispielsweise mit 3:0, 3:1 oder 3:2
-enden. Bei mehr als zwei Spielern gilt dasselbe Gewinnziel pro Person.
+Unter **Legs zum Sieg** wählst du, wie viele Legs eine Person zum Satzgewinn braucht.
+Voreingestellt sind zwei Legs. Bei drei benötigten Legs kann ein Duell beispielsweise
+mit 3:0, 3:1 oder 3:2 enden. Bei mehr als zwei Spielern gilt dasselbe Gewinnziel pro Person.
 
 Mit **Gewinnsätze** legst du separat fest, wie viele Sätze ein Spieler für den Matchsieg
 braucht. Neue lokale Partien starten mit **drei Gewinnsätzen**. Im Duell entspricht das
@@ -62,7 +62,7 @@ mit, gewinnt ebenfalls die erste mit drei Sätzen. Dafür können mehr als fünf
 sein. Für eine kurze Partie kannst du **Gewinnsätze** auf **1** stellen.
 
 Ein Leg beginnt für alle bei 301. Wer zuerst genau null erreicht, gewinnt dieses Leg.
-Bei aktiviertem **Double Out** muss der letzte Pfeil ein Doppel treffen (bei 40 Rest
+Mit der **Abschlussregel** **Double Out** muss der letzte Pfeil ein Doppel treffen (bei 40 Rest
 zum Beispiel D20). Mit Kamera wird das Leg gewertet, sobald du die Pfeile herausziehst
 und die leere Scheibe erkannt wird. Bei manueller Eingabe bestätigst du die Aufnahme.
 Anschließend startet automatisch das nächste Leg, sofern die Partie noch offen ist.

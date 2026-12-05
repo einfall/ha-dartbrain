@@ -90,11 +90,11 @@ test.describe('N-players matches', () => {
     await prepareLocalProfiles(page, ['Alice', 'Bob', 'Carol']);
 
     // Switch to Count-Up
-    const selector = page.getByLabel('Game');
+    const selector = page.getByLabel('Spielmodus');
     await selector.selectOption('count-up');
 
     // Start match
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     // All 3 players should have cards
@@ -127,9 +127,9 @@ test.describe('N-players matches', () => {
     const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
     await prepareLocalProfiles(page, names);
     await expect(page.getByText('5/5', { exact: true })).toBeVisible();
-    await page.getByLabel('Starting Score', { exact: true }).selectOption('501');
+    await page.getByLabel('Startpunktzahl', { exact: true }).selectOption('501');
 
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     // Each selected profile has its own score card and opens the same live statistics.
@@ -236,11 +236,11 @@ test.describe('N-players matches', () => {
     // turns each, and short enough to play out here.
     const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve'];
     await prepareLocalProfiles(page, names);
-    await page.getByLabel('Game').selectOption('whac-a-mole');
+    await page.getByLabel('Spielmodus').selectOption('whac-a-mole');
     // Exact, or it also matches "Dig time (turns)".
     await page.getByLabel('Turns', { exact: true }).selectOption('20');
 
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     // The mode's own HUD: a row per player, and a turn counter that counts turns.
@@ -282,8 +282,8 @@ test.describe('N-players matches', () => {
   test('Whac-A-Mole responds to card width and height while keeping content reachable', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await prepareLocalProfiles(page, ['Alice', 'Bob']);
-    await page.getByLabel('Game').selectOption('whac-a-mole');
-    await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await page.getByLabel('Spielmodus').selectOption('whac-a-mole');
+    await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await page.waitForURL('**/match/**');
 
     const bonus = page.locator('[data-visit-slot]').last();

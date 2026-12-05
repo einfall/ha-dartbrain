@@ -38,10 +38,10 @@ test('plays one random checkout effect immediately, then shows this round and wa
   await page.goto('/');
   await page.getByRole('button',{name:'Spielen',exact:true}).click();
   await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
-  await page.getByLabel('Starting Score').selectOption('501');
-  await page.getByLabel('Gewinnsätze',{exact:true}).fill('2');
-  await page.getByLabel('Leg-Format',{exact:true}).selectOption('2');
-  await page.getByRole('button',{name:/^(?:Spiel starten|Start Match)$/}).click();
+  await page.getByLabel('Startpunktzahl').selectOption('501');
+  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('2');
+  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('2');
+  await page.getByRole('button',{name:/^(?:Spiel erstellen|Start Match)$/}).click();
   await page.waitForURL('**/match/**');
   const matchId=page.url().split('/match/')[1];
   const win=async()=>{

@@ -122,7 +122,7 @@ test.describe('Re-match', () => {
     await host.goto('/');
     await host.getByRole('button', { name: 'Spielen', exact: true }).click();
     await host.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Marina' }).click();
-    await host.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
+    await host.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click();
     await host.waitForURL('**/match/**');
     await clickS20(host);
     const matchId = host.url().split('/match/')[1];

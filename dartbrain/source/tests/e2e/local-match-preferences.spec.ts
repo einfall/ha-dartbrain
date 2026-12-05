@@ -10,9 +10,11 @@ async function openSetup(page: Page) {
   await expect(page.getByRole('heading', { name: 'Spielen', exact: true })).toBeVisible();
 }
 async function expectChosenOptions(page: Page) {
-  await expect(page.getByLabel('Starting Score')).toHaveValue('501');
-  await expect(page.getByLabel('Leg-Format', { exact: true })).toHaveValue('3');
-  await expect(page.getByLabel('Gewinnsätze', { exact: true })).toHaveValue('3');
+  await expect(page.getByLabel('Startpunktzahl')).toHaveValue('501');
+  await expect(page.getByRole('combobox', { name: 'Startregel' })).toHaveValue('double');
+  await expect(page.getByRole('combobox', { name: 'Abschlussregel' })).toHaveValue('double');
+  await expect(page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true })).toHaveValue('3');
+  await expect(page.getByRole('textbox', { name: 'Gewinnsätze', exact: true })).toHaveValue('3');
 }
 
 test('keeps start visible while scrolling and remembers local options across leaving and a browser restart', async ({ page, context, browser, baseURL }, testInfo) => {
@@ -21,18 +23,30 @@ test('keeps start visible while scrolling and remembers local options across lea
   }
   await page.goto('/');
   await openSetup(page);
-  const start = page.getByRole('button', { name: 'Spiel starten', exact: true });
+  const start = page.getByRole('button', { name: 'Spiel erstellen', exact: true });
   const bar = page.getByRole('region', { name: 'Spielstart', exact: true });
   await expect(start).toBeDisabled();
   await expect(start).toBeInViewport({ ratio: 1 });
+  expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
   await expect(start).toBeEnabled();
-  await page.getByLabel('Starting Score').selectOption('501');
-  await page.getByLabel('Leg-Format', { exact: true }).selectOption('3');
-  await page.getByLabel('Gewinnsätze', { exact: true }).fill('3');
+  await page.getByLabel('Startpunktzahl').selectOption('501');
+  const startRule = page.getByRole('combobox', { name: 'Startregel' });
+  const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
+  for (const control of [startRule, finishRule]) {
+    const row = page.locator('.local-match-settings__row').filter({ has: control });
+    await expect(row.locator('.local-match-settings__icon[aria-hidden="true"]')).toBeVisible();
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(startRule.locator('option')).toHaveText(['Straight In', 'Double In']);
+  await expect(finishRule.locator('option')).toHaveText(['Straight Out', 'Double Out']);
+  await startRule.selectOption('double');
+  await finishRule.selectOption('double');
+  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('3');
+  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('3');
   await expectChosenOptions(page);
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).settings, LOCAL_MATCH_PREFERENCES_KEY))
-    .toMatchObject({ mode: 'x01', modeSettings: { startScore: 501 }, legsToWinSet: 3, setsToWinMatch: 3 });
+    .toMatchObject({ mode: 'x01', modeSettings: { startScore: 501, doubleIn: true, doubleOut: true }, legsToWinSet: 3, setsToWinMatch: 3 });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(start).toBeInViewport({ ratio: 1 });
   const lastOption = page.getByTestId('local-match-settings').getByText(/Wer zuerst/);
@@ -56,9 +70,9 @@ test('keeps start visible while scrolling and remembers local options across lea
     await next.goto('/');
     await openSetup(next);
     await expectChosenOptions(next);
-    await expect(next.getByRole('button', { name: 'Spiel starten', exact: true })).toBeDisabled();
+    await expect(next.getByRole('button', { name: 'Spiel erstellen', exact: true })).toBeDisabled();
     await next.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
-    await next.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+    await next.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
     await next.waitForURL('**/match/**');
     await expect(next.locator('[data-player="Ben"]').getByText('501', { exact: true })).toBeVisible();
   } finally { await restarted.close(); }
@@ -69,25 +83,26 @@ test('ignores malformed and removed device preferences without breaking a new lo
   for (const value of ['{', JSON.stringify({ version: 1, settings: { mode: 'removed', modeSettings: {}, legsToWinSet: 3, setsToWinMatch: 3 } })]) {
     await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [LOCAL_MATCH_PREFERENCES_KEY, value]);
     await openSetup(page);
-    await expect(page.getByLabel('Starting Score')).toHaveValue('301');
-    await expect(page.getByLabel('Leg-Format', { exact: true })).toHaveValue('2');
-    await expect(page.getByLabel('Gewinnsätze', { exact: true })).toHaveValue('3');
+    await expect(page.getByLabel('Startpunktzahl')).toHaveValue('301');
+    await expect(page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true })).toHaveValue('2');
+    await expect(page.getByRole('textbox', { name: 'Gewinnsätze', exact: true })).toHaveValue('3');
     await page.getByRole('button', { name: 'Zurück zur Startseite', exact: true }).click();
   }
   await openSetup(page);
-  await page.getByLabel('Game', { exact: true }).selectOption('count-up');
+  await page.getByLabel('Spielmodus', { exact: true }).selectOption('count-up');
   await page.getByLabel('Target Score').selectOption('500');
   await page.getByRole('button', { name: 'Zurück zur Startseite', exact: true }).click();
   await openSetup(page);
-  await expect(page.getByLabel('Game', { exact: true })).toHaveValue('count-up');
+  await expect(page.getByLabel('Spielmodus', { exact: true })).toHaveValue('count-up');
   await expect(page.getByLabel('Target Score')).toHaveValue('500');
 });
 
 test('accepts a custom starting score and keeps it in the local match settings', async ({ page }) => {
   await page.goto('/');
   await openSetup(page);
-  const score = page.getByLabel('Starting Score', { exact: true });
-  await score.selectOption('custom');
+  const score = page.getByRole('combobox', { name: 'Startpunktzahl' });
+  const customOption = { label: 'Eigene Startpunktzahl eingeben' };
+  await score.selectOption(customOption);
   const dialog = page.getByRole('dialog', { name: 'Eigene Startpunktzahl' });
   await expect(dialog.getByLabel('Startpunktzahl')).toHaveValue('301');
   await dialog.getByLabel('Startpunktzahl').fill('401');
@@ -96,7 +111,7 @@ test('accepts a custom starting score and keeps it in the local match settings',
   await page.getByRole('button', { name: 'Zurück zur Startseite', exact: true }).click();
   await openSetup(page);
   await expect(score).toHaveValue('401');
-  await score.selectOption('custom');
+  await score.selectOption(customOption);
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(score).toHaveValue('401');
 });
@@ -108,7 +123,7 @@ for (const display of [{ width: 393, height: 852, zoom: 150 }, { width: 1440, he
     await page.evaluate(zoom => localStorage.setItem('dartbrain_frontend_zoom_v1', String(zoom)), display.zoom);
     await page.reload();
     await openSetup(page);
-    const start = page.getByRole('button', { name: 'Spiel starten', exact: true });
+    const start = page.getByRole('button', { name: 'Spiel erstellen', exact: true });
     await expect(start).toBeInViewport({ ratio: 1 });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(start).toBeInViewport({ ratio: 1 });

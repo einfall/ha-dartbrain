@@ -2,6 +2,70 @@ import {expect} from '@playwright/test';
 import {test} from './dartbrain-fixtures';
 import {clickT20,setupLocalMatch} from './appHelpers';
 
+test('makes the board, score and visit controls readable on wide desktops', async ({ page }, testInfo) => {
+  let offerMissReview: (() => void) | undefined;
+  await page.routeWebSocket('**/ws', socket => {
+    const server = socket.connectToServer();
+    server.onMessage(raw => {
+      const message = JSON.parse(String(raw));
+      if (message.type === 'match_state' && message.match.currentVisit?.darts.length === 1) {
+        offerMissReview = () => socket.send(JSON.stringify({ ...message, match: { ...message.match, currentVisit: {
+          ...message.match.currentVisit, confirmCameraMisses: true,
+        } } }));
+      }
+      socket.send(raw);
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setupLocalMatch(page, ['Ben'], 301);
+  const score = page.locator('[data-player="Ben"]').getByText('301', { exact: true });
+  const visit = page.locator('[data-grid-item="visit"]');
+  const board = page.locator('[data-grid-item="board"]');
+  const next = visit.getByRole('button', { name: 'Weiter', exact: true });
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 3200, height: 1760 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => (await board.boundingBox())!.height).toBeGreaterThan(viewport.height * .85);
+    await page.screenshot({ path: testInfo.outputPath(`desktop-game-${viewport.width}.png`) });
+    await expect(board).toBeInViewport({ ratio: 1 });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await expect(visit.getByTestId('visit-total')).toBeInViewport({ ratio: 1 });
+    expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await expect.poll(() => score.evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
+      .toBeGreaterThanOrEqual(viewport.height * .06);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  }
+
+  const before = await Promise.all([board.boundingBox(), visit.boundingBox()]);
+  await clickT20(page);
+  await expect(page.getByTestId('visit-total')).toHaveText('60');
+  await expect.poll(() => Promise.all([board.boundingBox(), visit.boundingBox()])).toEqual(before);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(() => Boolean(offerMissReview)).toBe(true);
+  offerMissReview!();
+  const prompt = visit.getByRole('button', { name: 'Fehlwürfe prüfen', exact: true });
+  await expect(prompt).toBeInViewport({ ratio: 1 });
+  expect(await prompt.locator('.mantine-Button-label').evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true);
+  await prompt.click();
+  await expect(page.getByRole('dialog', { name: 'Fehlwürfe prüfen' })).toBeVisible();
+});
+
+test('keeps multiplayer scores and their pagination visible on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setupLocalMatch(page, ['Ben', 'Jan', 'Marco', 'Lena', 'Nora'], 301);
+  const scores = page.locator('[data-grid-item="scores"]');
+  const slide = scores.locator('[data-score-page]:not([inert])');
+  const nextPage = scores.getByRole('button', { name: 'Seite 2 von 2', exact: true });
+  await expect(nextPage).toBeInViewport({ ratio: 1 });
+  for (const name of ['Ben', 'Jan', 'Marco']) {
+    const score = slide.locator(`[data-player="${name}"]`).getByText('301', { exact: true });
+    await expect(score).toBeInViewport({ ratio: 1 });
+  }
+  await nextPage.click();
+  await expect(slide.locator('[data-player="Nora"]').getByText('301', { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test('fits the available game width and keeps every card reachable in portrait and landscape',async({page},info)=>{
  await setupLocalMatch(page,['Ben'],301);
  for(const size of [{width:320,height:680},{width:393,height:852},{width:768,height:1024},{width:820,height:1180},{width:1024,height:1366},{width:1180,height:820}]){

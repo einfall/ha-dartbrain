@@ -145,8 +145,8 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await closeSettings(cameras);
  await page.getByRole('button',{name:'Spielen',exact:true}).click();
  await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
- await page.getByLabel('Starting Score').selectOption('301');
- await page.getByRole('button',{name:'Spiel starten',exact:true}).click();
+ await page.getByLabel('Startpunktzahl').selectOption('301');
+ await page.getByRole('button',{name:'Spiel erstellen',exact:true}).click();
  await page.waitForURL('**/match/**');
  await expect(page.locator('.top-bar').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(0);
  await expect(page.locator('[data-grid-item="board"]').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(1);

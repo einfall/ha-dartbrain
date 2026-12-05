@@ -67,10 +67,10 @@ test('counts a completed 301 leg before the match result and awards one win only
  await page.request.post('/api/dartbrain/profiles',{data:{name:'Ben',avatarId:null}});
  await page.goto('/');await page.getByRole('button',{name:'Spielen',exact:true}).click();
  await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();
- await page.getByLabel('Starting Score').selectOption('301');
- await page.getByLabel('Leg-Format',{exact:true}).selectOption('2');
- await page.getByLabel('Gewinnsätze',{exact:true}).fill('1');
- await page.getByRole('button',{name:'Spiel starten',exact:true}).click();
+ await page.getByLabel('Startpunktzahl').selectOption('301');
+ await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('2');
+ await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+ await page.getByRole('button',{name:'Spiel erstellen',exact:true}).click();
  const winLeg=async()=>{
   await clickT20(page);await clickT20(page);await clickT20(page);await submitVisit(page);
   await clickT20(page);await clickT19(page);

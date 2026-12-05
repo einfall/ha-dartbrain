@@ -20,10 +20,10 @@ test('keeps remaining points visible with an avatar and checkout hint when playi
   await page.goto('/');
   await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
-  await page.getByLabel('Starting Score').selectOption('301');
-  await page.getByLabel('Gewinnsätze', { exact: true }).fill('3');
-  await page.getByLabel('Leg-Format', { exact: true }).selectOption('3');
-  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click();
+  await page.getByLabel('Startpunktzahl').selectOption('301');
+  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('3');
+  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('3');
+  await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click();
   await page.waitForURL('**/match/**');
   for (let n = 0; n < 3; n++) await clickT20(page);
   await submitVisit(page);

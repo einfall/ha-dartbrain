@@ -55,3 +55,41 @@ test('uses desktop width for the menu and settings while retaining the compact t
     await menu.getByRole('button', { name: 'Einstellungen', exact: true }).click();
   }
 });
+
+test('makes the home menu and the local game setup readable on large desktop displays', async ({ page }, testInfo) => {
+  const response = await page.request.post('/api/dartbrain/profiles', { data: { name: 'Desktop-Spieler', avatarId: null } });
+  expect(response.status()).toBe(201);
+  const laptop = { width: 1440, height: 900 };
+  const wide = { width: 3200, height: 1760 };
+  await page.setViewportSize(laptop);
+  await page.goto('/');
+  const play = page.getByRole('button', { name: 'Spielen', exact: true });
+  const playLabel = play.getByText('Spielen', { exact: true });
+  await expect(play).toBeEnabled();
+  await expect(playLabel).toHaveCSS('font-size', '20px');
+  const laptopMenu = (await play.boundingBox())!;
+  await page.setViewportSize(wide);
+  await expect(playLabel).toHaveCSS('font-size', '28px');
+  const wideMenu = (await play.boundingBox())!;
+  expect(wideMenu.width).toBeGreaterThan(laptopMenu.width + 350);
+  expect(wideMenu.height).toBeGreaterThan(laptopMenu.height + 40);
+  await page.screenshot({ path: testInfo.outputPath('wide-home.png') });
+
+  await play.click();
+  const player = page.getByRole('button', { name: 'Desktop-Spieler', exact: true });
+  const score = page.getByLabel('Startpunktzahl', { exact: true });
+  const start = page.getByRole('button', { name: 'Spiel erstellen', exact: true });
+  await expect(player).toBeVisible();
+  await expect(score).toHaveCSS('font-size', '20px');
+  const playerBox = (await player.boundingBox())!;
+  expect((await score.boundingBox())!.x).toBeGreaterThan(playerBox.x + playerBox.width);
+  await player.click();
+  await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('wide-setup.png') });
+
+  await page.setViewportSize(laptop);
+  await expect(score).toHaveCSS('font-size', '16px');
+  await expect(start).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

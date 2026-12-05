@@ -113,6 +113,7 @@ button.profile-library__player {
 
 .profile-overview__panel { background: var(--dartbrain-surface); }
 .profile-overview__chart { width: min(100%, 16rem); aspect-ratio: 1; color: var(--dartbrain-tone-muted-fg); }
+.profile-form-curve { display: block; width: 100%; max-width: 40rem; }
 .profile-hit-charts { display: grid; gap: var(--mantine-spacing-md); }
 @container (min-width: 32rem) {
   .profile-hit-charts--live { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -193,3 +194,61 @@ button.profile-statistics-selector__card {
 .profile-statistics-selector__identity [data-testid='profile-last-played'] { overflow-wrap: anywhere; }
 .profile-statistics-selector .page-dots { justify-content: center; }
 .profile-statistics-selector__panel { min-width: 0; border-radius: var(--mantine-radius-md); }
+
+@media (min-width: 80rem) and (hover: hover) and (pointer: fine) {
+  .app-page.profile-page {
+    max-width: var(--dartbrain-desktop-page-width);
+    padding-inline: var(--dartbrain-desktop-page-gutter);
+    --mantine-font-size-xs: clamp(.875rem, .75rem + .16vw, 1.0625rem);
+    --mantine-font-size-sm: clamp(.9375rem, .8rem + .19vw, 1.1875rem);
+    --mantine-font-size-md: clamp(1.0625rem, .9rem + .23vw, 1.375rem);
+    --mantine-h4-font-size: clamp(1.25rem, 1.02rem + .3vw, 1.625rem);
+    --mantine-h5-font-size: var(--mantine-font-size-md);
+    --mantine-spacing-xs: clamp(.75rem, .6rem + .19vw, 1rem);
+    --mantine-spacing-sm: clamp(.875rem, .7rem + .22vw, 1.25rem);
+    --mantine-spacing-md: clamp(1.125rem, .9rem + .3vw, 1.5rem);
+    --mantine-spacing-lg: clamp(1.375rem, 1rem + .5vw, 2.25rem);
+    --profile-player-avatar: clamp(3rem, 2.5rem + .8vw, 4rem);
+    --profile-detail-avatar: clamp(3.5rem, 2.75rem + .95vw, 4.5rem);
+    font-size: var(--mantine-font-size-md);
+  }
+
+  .profile-page :is(.profile-library, .profile-statistics) { max-width: none; }
+
+  .profile-page .profile-library {
+    grid-template-columns: minmax(0, min(35%, 38rem)) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .profile-page :is(.profile-library__search input, .mantine-NativeSelect-input) { min-height: 2.875rem; }
+  .profile-page :is(.profile-library__toolbar, .profile-library__detail) .mantine-Button-root { min-height: 2.875rem; }
+  .profile-page .profile-library__detail .mantine-ActionIcon-root { min-width: 2.75rem; min-height: 2.75rem; }
+
+  .profile-page :is(button.profile-library__player, button.profile-statistics-selector__card) {
+    gap: var(--mantine-spacing-sm);
+    padding: var(--mantine-spacing-sm);
+  }
+
+  .profile-page .profile-library__detail,
+  .profile-page .profile-overview__panel { padding: var(--mantine-spacing-lg); }
+
+  .profile-page .profile-number {
+    min-height: clamp(5.5rem, 4rem + 1.7vw, 7rem);
+    padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  }
+  .profile-page .profile-number dt { font-size: var(--mantine-font-size-sm); }
+  .profile-page .profile-number dd { font-size: clamp(1.75rem, 1.3rem + .57vw, 2.5rem); }
+
+  .profile-page .profile-statistics__tabs button { min-height: 2.75rem; padding-inline: 1.125rem; }
+  .profile-page .profile-overview__chart { width: min(100%, clamp(20rem, 19vw, 29rem)); }
+  .profile-page .profile-overview__bar { grid-template-columns: 4.75rem minmax(0, 1fr) 3rem; }
+  .profile-page .profile-overview__bar .mantine-Progress-root { --progress-size: .75rem; }
+
+  .profile-page .profile-leg-trend { display: block; width: min(100%, 96rem); margin-inline: auto; }
+  .profile-page .profile-form-curve { max-width: 72rem; }
+
+  @container (min-width: 81rem) {
+    .profile-page .profile-overview { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .profile-page .profile-overview > .profile-hit-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}

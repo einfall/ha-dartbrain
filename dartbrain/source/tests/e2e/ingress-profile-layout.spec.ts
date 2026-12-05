@@ -150,7 +150,7 @@ for (const width of [375, 393]) {
     await page.reload(); await compactProfiles(page); await expect(ben).toHaveAttribute('aria-pressed', 'true');
     await page.screenshot({ path: info.outputPath('iphone-profile-selection-' + width + '.png'), fullPage: true });
     expect(app.unprefixedAssets).toEqual([]);
-    await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click(); await page.waitForURL('**/match/**');
+    await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click(); await page.waitForURL('**/match/**');
     await expect(page.getByTestId('dartboard')).toBeVisible();
     await expect(page.getByTestId('connection-indicator')).toHaveCount(0);
     await page.reload(); await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
@@ -170,7 +170,7 @@ test('native production entry retains compact profiles and deep route refresh', 
   await page.goto(app.nativeUrl + '/'); await page.getByRole('button', { name: 'Spielen', exact: true }).click();
   await compactProfiles(page); await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
   await page.reload(); await compactProfiles(page);
-  await page.getByRole('button', { name:/^(?:Spiel starten|Start Match)$/ }).click(); await page.waitForURL('**/match/**');
+  await page.getByRole('button', { name:/^(?:Spiel erstellen|Start Match)$/ }).click(); await page.waitForURL('**/match/**');
   await page.reload(); await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
 });
 
@@ -198,7 +198,7 @@ for (const cameraInIngress of [false, true]) test('private JPEG fallback preserv
     await page.goto((cameraInIngress ? app.nativeUrl : app.ingressUrl) + '/');
     await page.getByRole('button', {name:'Spielen', exact:true}).click();
     await page.getByRole('group', {name:'Spieler auswählen'}).getByRole('button', {name:'Ben', exact:true}).click();
-    await page.getByRole('button', {name:'Spiel starten', exact:true}).click();
+    await page.getByRole('button', {name:'Spiel erstellen', exact:true}).click();
     await page.waitForURL('**/match/**');
     await skipOnboarding(camera);
     const phone = await camera.newPage();

@@ -993,7 +993,7 @@ test.describe('board video', () => {
     await startScorerCamera(scorer.page);
     expect(await published(scorer.page)).toBeNull();
 
-    await player.getByRole('button',{name:'Spiel starten',exact:true}).click();
+    await player.getByRole('button',{name:'Spiel erstellen',exact:true}).click();
     await player.waitForURL('**/match/**');
     const matchId = player.url().split('/match/')[1].split('?')[0];
 

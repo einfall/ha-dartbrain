@@ -308,19 +308,18 @@ export async function prepareLocalProfiles(page: Page, players: string[]) {
 export async function setupLocalMatch(page: Page, players: string[], startScore = 501) {
   await prepareLocalProfiles(page, players);
   // Configure settings
-  await page.getByLabel('Leg-Format', { exact: true }).selectOption('1');
-  await page.getByLabel('Gewinnsätze', { exact: true }).fill('1');
-  await page.getByLabel('Starting Score').selectOption(String(startScore));
-  // Uncheck double-in (default off), ensure double-out is checked
-  const diCheckbox = page.getByRole('checkbox', { name: 'Double In' });
-  const doCheckbox = page.getByRole('checkbox', { name: 'Double Out' });
-  if (await diCheckbox.isChecked()) await diCheckbox.click();
-  if (!await doCheckbox.isChecked()) await doCheckbox.click();
-  await expect(diCheckbox).not.toBeChecked();
-  await expect(doCheckbox).toBeChecked();
+  await page.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
+  await page.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+  await page.getByLabel('Startpunktzahl').selectOption(String(startScore));
+  const startRule = page.getByRole('combobox', { name: 'Startregel' });
+  const finishRule = page.getByRole('combobox', { name: 'Abschlussregel' });
+  await startRule.selectOption('straight');
+  await finishRule.selectOption('double');
+  await expect(startRule).toHaveValue('straight');
+  await expect(finishRule).toHaveValue('double');
 
   // Start match
-  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator(`text=${startScore}`).first()).toBeVisible();
 }

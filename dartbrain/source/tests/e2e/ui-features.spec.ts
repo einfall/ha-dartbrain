@@ -188,8 +188,8 @@ async function startLocalMode(page: Page, mode: 'count-up' | 'x01'): Promise<voi
     await expect(game).toHaveCount(0);
   }
   await prepareLocalProfiles(page, ['Alice']);
-  await page.getByLabel('Game', { exact: true }).selectOption(mode);
-  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+  await page.getByLabel('Spielmodus', { exact: true }).selectOption(mode);
+  await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
   await page.waitForURL('**/match/**');
   await expect(page.locator('[data-grid-item="visit"]')).toBeVisible();
 }

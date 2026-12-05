@@ -441,11 +441,11 @@ test('local shared-board recovery preserves same-peer consent and rebuilds on re
   const player = await local.newPage();
   await player.addInitScript(()=>sessionStorage.setItem('dartbrain_e2e','1'));
   await prepareLocalProfiles(player,['Alice','Bob']);
-  await player.getByLabel('Leg-Format', { exact: true }).selectOption('1');
-  await player.getByLabel('Gewinnsätze', { exact: true }).fill('1');
-  await player.getByLabel('Starting Score',{exact:true}).selectOption('501');
+  await player.getByRole('combobox', { name: 'Legs zum Sieg', exact: true }).selectOption('1');
+  await player.getByRole('textbox', { name: 'Gewinnsätze', exact: true }).fill('1');
+  await player.getByLabel('Startpunktzahl',{exact:true}).selectOption('501');
   const scorer = await pairScorer(browser, player);
-  await player.getByRole('button', { name: 'Spiel starten',exact:true }).click();
+  await player.getByRole('button', { name: 'Spiel erstellen',exact:true }).click();
   await player.waitForURL('**/match/**');
   const firstMatchId = player.url().split('/match/')[1].split('?')[0];
   const watcher = await addSpectator(browser, firstMatchId);

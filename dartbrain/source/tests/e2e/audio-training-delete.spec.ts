@@ -91,7 +91,7 @@ test('shows durable training images without live evidence, preserves them after 
  await cameras.getByLabel('Kamera auf diesem Gerät',{exact:true}).selectOption({label:'USB Training'});
  await expect(cameras.getByTestId('camera-settings-preview')).toBeVisible();
  await cameras.getByRole('button',{name:'Kameras schließen',exact:true}).click();
- await page.getByRole('button',{name:'Spielen',exact:true}).click();await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();await page.getByRole('button',{name:/^(?:Spiel starten|Start Match)$/}).click();await page.waitForURL('**/match/**');
+ await page.getByRole('button',{name:'Spielen',exact:true}).click();await page.getByRole('group',{name:'Spieler auswählen'}).getByRole('button',{name:'Ben',exact:true}).click();await page.getByRole('button',{name:/^(?:Spiel erstellen|Start Match)$/}).click();await page.waitForURL('**/match/**');
  await openCollectionTab(page);
  await page.getByRole('button',{name:'Neue Session',exact:true}).click();const create=page.getByRole('dialog',{name:'Neue Sammelsession',exact:true});
  await create.getByLabel('Sessionname',{exact:true}).fill('Training-Bilder');await create.getByRole('button',{name:'Session erstellen',exact:true}).click();

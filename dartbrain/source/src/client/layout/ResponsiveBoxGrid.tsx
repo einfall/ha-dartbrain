@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -65,6 +66,7 @@ interface ResponsiveBoxGridProps {
   defaultLayouts: ResponsiveLayouts<FrontendBreakpoint>;
   profile?: MatchLayoutProfile;
   compactPortraitBoard?: boolean;
+  desktopViewportHeight?: number;
 }
 
 interface LiveGridItemWidth {
@@ -213,6 +215,7 @@ export function ResponsiveBoxGrid({
   defaultLayouts,
   profile,
   compactPortraitBoard = false,
+  desktopViewportHeight,
 }: ResponsiveBoxGridProps) {
   const defaultLayout = validateResponsiveBoxItems(items, defaultLayouts);
 
@@ -231,6 +234,26 @@ export function ResponsiveBoxGrid({
   const [responsiveBreakpoint, setResponsiveBreakpoint] = useState<FrontendBreakpoint | null>(null);
   const [liveWidth, setLiveWidth] = useState<LiveGridItemWidth | null>(null);
   const breakpoint = responsiveBreakpoint ?? measuredBreakpoint;
+  const desktopMatch = Boolean(desktopViewportHeight) && breakpoint === 'lg';
+  const desktopBoardRows = desktopMatch ? defaultLayout.find(item => item.i === 'board')?.h : undefined;
+  const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+
+  useLayoutEffect(() => {
+    const host = containerRef.current;
+    if (!host || !desktopBoardRows || !desktopViewportHeight) {
+      setRowHeight(ROW_HEIGHT);
+      return;
+    }
+    // Scale the desktop grid in pixels while retaining its grid units and saved card positions.
+    // The full-width host reports zoom changes through useContainerWidth, including app zoom.
+    const bounds = host.getBoundingClientRect();
+    const zoom = bounds.width / width || 1;
+    const availableHeight = desktopViewportHeight / zoom - host.offsetTop;
+    // Leave room for RGL's top and bottom padding. Keep compact windows usable by scrolling.
+    const pitch = Math.floor((availableHeight - GAP) / desktopBoardRows);
+    setRowHeight(Math.max(4, Math.min(26, pitch - GAP)));
+  }, [containerRef, desktopBoardRows, desktopViewportHeight, width]);
+
   const compactor = profile ? MATCH_COMPACTOR : DOCUMENT_COMPACTOR;
   // `items` is rebuilt every render — new content, same configuration — so it cannot be a dependency.
   // These tuples are what the memo reads and their serialization is what tells it when to recompute,
@@ -439,13 +462,13 @@ export function ResponsiveBoxGrid({
   } as CSSProperties;
 
   return (
-    <div ref={containerRef} className="frontend-grid-host" style={portraitStyle}>
+    <div ref={containerRef} className="frontend-grid-host" data-desktop-match={desktopMatch || undefined} style={portraitStyle}>
       {mounted && (
         <FrontendResponsive
           key={generation}
           width={width}
           layouts={displayLayouts}
-          rowHeight={ROW_HEIGHT}
+          rowHeight={rowHeight}
           margin={[GAP, GAP]}
           containerPadding={[GAP, GAP]}
           compactor={compactor}

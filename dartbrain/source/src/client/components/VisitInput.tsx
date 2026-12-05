@@ -148,6 +148,7 @@ export function VisitInput({
     const labels = Array.from(root.querySelectorAll<HTMLElement>('.visit-input__label'));
     const footer = root.querySelector<HTMLElement>('[data-testid="visit-footer"]');
     let disposed = false;
+    let fitFrame = 0;
     const fit = () => {
       if (disposed) return;
       // The root keeps the allocated card height even when its children need to scroll.
@@ -172,13 +173,19 @@ export function VisitInput({
       root.style.setProperty('--visit-slot-height', `${(useColumn ? column : row).labelHeight}px`);
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => {
+      // The fit temporarily changes the grid direction to compare both placements. Keep
+      // those writes outside the observer notification, including when a container query flips.
+      cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(fit);
+    });
     observer.observe(root);
     if (footer) observer.observe(footer);
     void document.fonts.ready.then(fit);
     document.fonts.addEventListener('loadingdone', fit);
     return () => {
       disposed = true;
+      cancelAnimationFrame(fitFrame);
       observer.disconnect();
       document.fonts.removeEventListener('loadingdone', fit);
     };
@@ -259,9 +266,10 @@ export function VisitInput({
       </Box>
 
       {footerVisible && (
-        <Stack gap="sm" data-testid="visit-footer">
+        <Stack className="visit-input__footer" gap="sm" data-testid="visit-footer">
           {visitTotalVisible && <div className="visit-input__summary" data-wide={!!averages}>
-            <div><Text {...modeTextProps(visitTotal, { tone: 'accent', weight: 'bold' })} data-testid="visit-total">{textOf(visitTotal)}</Text><span>Score</span></div>
+            <div><Text {...modeTextProps(visitTotal, { tone: 'accent', weight: 'bold' })}
+              fz="var(--visit-summary-value-size, 1rem)" data-testid="visit-total">{textOf(visitTotal)}</Text><span>Score</span></div>
             {averages && ([['Ø Dart', averages.dart], ['Ø 3 Darts', averages.three], ['Best', averages.best]] as const).map(([label, value]) => (
               <div key={label}><Text fw={700}>{value === null ? '—' : averageFormat.format(value)}</Text><span>{label}</span></div>
             ))}

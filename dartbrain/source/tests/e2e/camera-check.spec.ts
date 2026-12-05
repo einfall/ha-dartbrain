@@ -33,6 +33,6 @@ test('checks a private local camera before play without requiring the checklist 
   await expect(check).toHaveCount(0);
 
   await page.getByRole('group', { name: 'Spieler auswählen' }).getByRole('button', { name: 'Ben', exact: true }).click();
-  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Spiel erstellen', exact: true }).click();
   await page.waitForURL('**/match/**');
 });

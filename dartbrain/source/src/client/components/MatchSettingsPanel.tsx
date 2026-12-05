@@ -2,7 +2,8 @@ import type { MatchSettings } from '../../shared/types';
 import type { ModeDescriptor, SettingsField, SettingsValue } from '../../shared/settings';
 import { MATCH_FIELDS } from '../../shared/matchFormat';
 import { SettingsFields } from './SettingsFields';
-import { NativeSelect, Stack } from '@mantine/core';
+import { LocalSettingLabel } from './LocalSettingLabel';
+import { NativeSelect, Stack, VisuallyHidden } from '@mantine/core';
 
 /**
  * One field's new value, and nothing else.
@@ -45,23 +46,18 @@ const localFormatFields: SettingsField[] = [...MATCH_FIELDS].reverse().map(field
   if (field.key === 'setsToWinMatch') return { ...field, label: 'Gewinnsätze' };
   if (field.key !== 'legsToWinSet' || field.kind !== 'number') return field;
 
-  const options = [
-    { value: 2, label: 'Best of 3 Legs' },
-    { value: 3, label: 'Best of 5 Legs' },
-  ];
-  for (let target = field.min; target <= field.max; target++) {
-    if (target === 2 || target === 3) continue;
-    options.push({ value: target, label: target === 1 ? '1 Gewinnleg' : target + ' Gewinnlegs' });
-  }
-  return { ...field, label: 'Leg-Format', options };
+  const options = Array.from({ length: field.max - field.min + 1 }, (_, index) => {
+    const value = field.min + index;
+    return { value, label: String(value) };
+  });
+  return { ...field, label: 'Legs zum Sieg', options };
 });
 
 function GameModeField({ settings, modes, canEdit, onChange, compact = false }: MatchSettingsPanelProps & { compact?: boolean }) {
   return <NativeSelect
     className={compact ? 'local-match-settings__row' : undefined}
     id="game-mode"
-    label="Game"
-    aria-label="Game"
+    label={compact ? <LocalSettingLabel setting="mode" label="Spielmodus" /> : 'Game'}
     value={settings.mode}
     onChange={(event) => onChange({ mode: event.currentTarget.value })}
     disabled={!canEdit || modes.length === 0}
@@ -102,7 +98,8 @@ export function LocalMatchSettingsFields(props: MatchSettingsPanelProps) {
   const { settings, modes, canEdit, onChange } = props;
   const fields = modes.find(mode => mode.id === settings.mode)?.fields ?? [];
   const scoreFields = fields.filter(field => field.key === 'startScore');
-  const ruleFields = fields.filter(field => field.key !== 'startScore');
+  const ruleFields = fields.filter(field => field.key === 'doubleIn' || field.key === 'doubleOut');
+  const otherFields = fields.filter(field => !scoreFields.includes(field) && !ruleFields.includes(field));
   const setMode = (key: string, value: SettingsValue) => onChange({ modeSettings: { [key]: value } });
   const setFormat = (key: string, value: SettingsValue) => onChange({ [key]: value });
   return <>
@@ -112,5 +109,13 @@ export function LocalMatchSettingsFields(props: MatchSettingsPanelProps) {
     {ruleFields.length > 0 && <SettingsFields compact fields={ruleFields} values={settings.modeSettings} canEdit={canEdit} onChange={setMode} />}
     <SettingsFields compact fields={localFormatFields} canEdit={canEdit} onChange={setFormat}
       values={{ legsToWinSet: settings.legsToWinSet, setsToWinMatch: settings.setsToWinMatch }} />
+    {settings.mode === 'x01' && <div className="local-match-settings__group">
+      <div className="local-match-settings__row local-match-settings__info">
+        <LocalSettingLabel setting="bull" label="Bull-Wertung" hint="Single Bull / Bullseye" />
+        <span className="local-match-settings__value" aria-hidden="true">25 / 50</span>
+        <VisuallyHidden>Single Bull zählt 25 Punkte, Bullseye zählt 50 Punkte.</VisuallyHidden>
+      </div>
+    </div>}
+    {otherFields.length > 0 && <SettingsFields compact fields={otherFields} values={settings.modeSettings} canEdit={canEdit} onChange={setMode} />}
   </>;
 }

@@ -185,7 +185,7 @@ test.describe('Home screen', () => {
     await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('dartbrain_reconnect'))).not.toBeNull();
     await page.reload();
     await expect(tile).toHaveAttribute('aria-pressed','true');
-    await expect(page.getByRole('button',{name:'Spiel starten',exact:true})).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Spiel erstellen',exact:true})).toBeEnabled();
   });
 
   test('an empty local setup survives reload and can select a profile afterwards',async({page})=>{
@@ -194,10 +194,10 @@ test.describe('Home screen', () => {
     await page.reload();
     const profiles=page.getByRole('group',{name:'Spieler auswählen'});
     await expect(profiles).toBeVisible();
-    await expect(page.getByRole('button',{name:'Spiel starten',exact:true})).toBeDisabled();
+    await expect(page.getByRole('button',{name:'Spiel erstellen',exact:true})).toBeDisabled();
     const tile=profiles.getByRole('button',{name:'Alice',exact:true});
     await tile.click();await expect(tile).toHaveAttribute('aria-pressed','true');
-    await expect(page.getByRole('button',{name:'Spiel starten',exact:true})).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Spiel erstellen',exact:true})).toBeEnabled();
   });
 
   test('match survives page reload', async ({ page }) => {

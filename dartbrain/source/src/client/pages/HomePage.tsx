@@ -150,17 +150,19 @@ export function HomePage({
               <HomeAction label="Anleitung" description="Spiel und Kameras erklärt" icon={<GuideIcon />} href={GAME_GUIDE_URL} />
             </SimpleGrid>
           </Stack>
-          <Stack className="home-recent" component="section" gap="xs" aria-label="Letzte Begegnung">
-            <Title order={2} size="h4">Letzte Begegnung</Title>
-            <Paper withBorder p="md" radius="lg" bg="var(--dartbrain-surface)">
-              {recent && <RecentMatch match={recent} connected={connected} onRematch={onRematch} />}
-              {!recent && <Text size="sm" c="dimmed">{recentError ? 'Begegnung konnte nicht geladen werden.'
-                : !connected ? 'Warte auf die Serververbindung …'
-                : recent === undefined ? 'Begegnung wird geladen …' : 'Noch keine abgeschlossene Begegnung gespeichert.'}</Text>}
-            </Paper>
-          </Stack>
-          <SystemStatus connected={connected} cameraConnected={cameraConnected} remoteCameraConnected={remoteCameraConnected}
-            cameraStatus={cameraStatus} />
+          <div className="home-summary">
+            <Stack className="home-recent" component="section" gap="xs" aria-label="Letzte Begegnung">
+              <Title order={2} size="h4">Letzte Begegnung</Title>
+              <Paper withBorder p="var(--home-summary-padding, var(--mantine-spacing-md))" radius="lg" bg="var(--dartbrain-surface)">
+                {recent && <RecentMatch match={recent} connected={connected} onRematch={onRematch} />}
+                {!recent && <Text size="sm" c="dimmed">{recentError ? 'Begegnung konnte nicht geladen werden.'
+                  : !connected ? 'Warte auf die Serververbindung …'
+                  : recent === undefined ? 'Begegnung wird geladen …' : 'Noch keine abgeschlossene Begegnung gespeichert.'}</Text>}
+              </Paper>
+            </Stack>
+            <SystemStatus connected={connected} cameraConnected={cameraConnected} remoteCameraConnected={remoteCameraConnected}
+              cameraStatus={cameraStatus} />
+          </div>
         </div>
       </Stack>
       {settingsOpen && <DartBrainSettings onOpenCameras={onOpenCameras} ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
@@ -188,8 +190,8 @@ function HomeAction({ label, description, icon, disabled, onClick, href }: {
   const descriptionId = useId();
   const content = <>
     <span className="home-action__icon">{icon}</span>
-    <Text component="span" fw={700} size="sm">{label}</Text>
-    <Text component="span" id={descriptionId} size="sm" c="dimmed">{description}</Text>
+    <Text component="span" className="home-action__label" fw={700} size="sm">{label}</Text>
+    <Text component="span" className="home-action__description" id={descriptionId} size="sm" c="dimmed">{description}</Text>
   </>;
   return href ? <UnstyledButton component="a" className="home-action" aria-label={label}
     aria-describedby={descriptionId} href={href} target="_blank" rel="noopener noreferrer">{content}</UnstyledButton>
@@ -243,7 +245,7 @@ function SystemStatus({ connected, cameraConnected, remoteCameraConnected, camer
   ];
   return <Stack className="home-system" component="section" gap="xs" aria-label="Systemstatus">
     <Title order={2} size="h4">Systemstatus</Title>
-    <Paper withBorder p="md" radius="lg" bg="var(--dartbrain-surface)">
+    <Paper withBorder p="var(--home-summary-padding, var(--mantine-spacing-md))" radius="lg" bg="var(--dartbrain-surface)">
       <Stack component="ul" gap="xs" m={0} p={0}>
         {rows.map(({ label, ok }) => <Group component="li" key={label} gap="xs" wrap="nowrap">
           <ThemeIcon size={18} radius="xl" color={ok ? 'green' : 'gray'} variant="light" aria-hidden="true">{ok ? '✓' : '–'}</ThemeIcon>

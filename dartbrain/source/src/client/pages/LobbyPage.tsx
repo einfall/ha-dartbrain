@@ -106,20 +106,21 @@ export function LobbyPage({
           onClick={onOpenCameraCheck}>Kamera-Check</Button>}
       </PageHeader>
       {error && <Alert color="red" role="alert">{error}</Alert>}
-      <AppCard title="Spieler auswählen" badge={<Badge variant="light" color="gray">{lobby.players.length}/{lobby.maxPlayers}</Badge>}>
+      <AppCard title="Spieler auswählen" className="local-match-setup__players"
+        badge={<Badge variant="light" color="gray">{lobby.players.length}/{lobby.maxPlayers}</Badge>}>
         <LocalProfileSelection players={lobby.players} maxPlayers={lobby.maxPlayers} revision={String(profileRevision)}
           error={error} onAdd={onAddLocalPlayer} onRemove={onRemovePlayer} onReorder={canEdit ? onReorderPlayer : undefined}
           onCreate={() => setCreatingProfile(true)} />
       </AppCard>
-      <AppCard title="Spieleinstellungen">
+      <AppCard title="Spieleinstellungen" className="local-match-setup__settings">
         <div className="local-match-settings" data-testid="local-match-settings">
           <LocalMatchSettingsFields settings={lobby.settings} modes={modes} canEdit={canEdit} onChange={onUpdateSettings} />
-          <Text size="sm" c="dimmed">{formatGoal(lobby.settings, lobby.players.length)}</Text>
+          <Text className="local-match-settings__summary" size="sm" c="dimmed">{formatGoal(lobby.settings, lobby.players.length)}</Text>
         </div>
       </AppCard>
       {isCreator && <div className="local-match-start" role="region" aria-label="Spielstart">
         <div className="local-match-start__inner">
-          <Button size="md" onClick={onStartGame} disabled={lobby.players.length < 1}>Spiel starten</Button>
+          <Button size="md" onClick={onStartGame} disabled={lobby.players.length < 1}>Spiel erstellen</Button>
         </div>
       </div>}
       {creatingProfile && <CreatePlayerProfileDialog onClose={() => {

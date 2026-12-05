@@ -72,7 +72,7 @@ function ProfileLibrary({ onBack }: { onBack: () => void }) {
         : matches.map(profile => <UnstyledButton key={profile.id} className="profile-library__player"
           aria-label={profile.name + ' öffnen'} aria-pressed={selected?.id === profile.id}
           onClick={() => { setSelectedId(profile.id); setAction(null); }}>
-          <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size={40} />
+          <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size="var(--profile-player-avatar, 40px)" />
           <div className="profile-library__player-name">
             <Text fw={650} truncate>{profile.name}</Text>
             <LastPlayed lastPlayedAt={profile.lastPlayedAt} />
@@ -101,7 +101,7 @@ function ProfilePreview({ profile, onView, onEdit, onDelete }: {
     <Stack gap="sm">
       <Group wrap="nowrap" justify="space-between">
         <Group wrap="nowrap" gap="sm" miw={0}>
-          <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size={46} />
+          <ProfileAvatar name={profile.name} avatarId={profile.avatarId} size="var(--profile-detail-avatar, 46px)" />
           <div>
             <Title order={3} size="h4" style={{ overflowWrap: 'anywhere' }}>{profile.name}</Title>
             <LastPlayed lastPlayedAt={'data' in result ? mostRecentProfileGame(result.data.matches) : profile.lastPlayedAt} />

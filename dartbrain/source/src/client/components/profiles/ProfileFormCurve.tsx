@@ -13,8 +13,8 @@ function GameAverages({ matches }: { matches: ProfileMatchResult[] }) {
     y: bottom - (bottom - top) * value / max,
   }));
   return (
-    <svg viewBox="0 0 472 122" role="img" aria-label={`3-Dart-Average je Spiel, vom ältesten zum neuesten. Zuletzt ${score.format(values[values.length - 1])}.`}
-      style={{ display: 'block', width: '100%', maxWidth: '40rem' }}>
+    <svg className="profile-form-curve" viewBox="0 0 472 122" role="img"
+      aria-label={`3-Dart-Average je Spiel, vom ältesten zum neuesten. Zuletzt ${score.format(values[values.length - 1])}.`}>
       {[0, max / 2, max].map(tick => {
         const y = bottom - (bottom - top) * tick / max;
         return <g key={tick}>

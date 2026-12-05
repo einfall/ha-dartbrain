@@ -33,7 +33,7 @@ function LegTrend({ legs }: { legs: ProfileLegStats[] }) {
     y: bottom - (bottom - top) * value / maximum,
   }));
   const path = points.map(({ x, y }) => x + ',' + y).join(' ');
-  return <svg viewBox="0 0 580 145" width="100%" role="img"
+  return <svg className="profile-leg-trend" viewBox="0 0 580 145" width="100%" role="img"
     aria-label={'3-Dart-Average je Leg in zeitlicher Reihenfolge. Zuletzt ' + display(values.at(-1) ?? null) + '.'}>
     {[0, maximum / 2, maximum].map(value => {
       const y = bottom - (bottom - top) * value / maximum;

@@ -5,7 +5,7 @@ import { ProfileAvatar } from '../components/profiles/AvatarPicker';
 import { ProfileStatistics } from '../components/profiles/ProfileStatistics';
 import { useEffect, useMemo, useRef, useState, type RefCallback,type ReactNode } from 'react';
 import { ActionIcon, Badge, Button, Group, Modal, Paper, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
+import { useMediaQuery, useViewportSize } from '@mantine/hooks';
 import type { DartThrow, MatchState, ModePanel, ModeView, RematchAnswer } from '../../shared/types';
 import { textOf, toneOf } from '../../shared/types';
 import { turnKeyOf, type Standings } from '../../shared/matchFormat';
@@ -39,6 +39,7 @@ import {
   SUMMARY_MATCH_BOARD_LAYOUTS,
   SUMMARY_MATCH_LAYOUTS,
 } from '../layout/frontendLayout';
+import './desktop-match.css';
 
 export interface ManualInputControl {
   active: boolean;
@@ -48,6 +49,8 @@ export interface ManualInputControl {
   close: () => void;
   resume: () => void;
 }
+
+const DESKTOP_MATCH_QUERY = '(min-width: 1280px) and (orientation: landscape) and (hover: hover) and (pointer: fine)';
 
 interface MatchScreenProps {
   manualInput?: ManualInputControl;
@@ -121,10 +124,12 @@ export function MatchScreen({
   effectHost,
 }: MatchScreenProps) {
   const [confirmEmptyOpen,setConfirmEmptyOpen]=useState(false);
+  const desktop = useMediaQuery(DESKTOP_MATCH_QUERY, false, { getInitialValueInEffect: false });
+  const viewport = useViewportSize();
   const headlineStyle = modeTextProps(view.headline, { tone: 'accent', weight: 'bold' });
   const boardHeadline = <AutoFitText component="h2" fitHeight={false} grow={false} horizontalAlign="start"
     color={headlineStyle.c} fontWeight={headlineStyle.fw} fontFamily="var(--mantine-font-family-headings)"
-    maximumFontSize={18} minimumFontSize={9} text={textOf(view.headline)} />;
+    maximumFontSize={desktop ? 26 : 18} minimumFontSize={9} text={textOf(view.headline)} />;
   const currentPlayer = match.players[match.currentPlayerIndex];
   const isMyTurn = !isSpectator && match.status === 'in_progress' && ownPlayerIds.includes(currentPlayer.id);
   const currentDarts = match.currentVisit?.darts ?? [];
@@ -481,6 +486,7 @@ export function MatchScreen({
         defaultLayouts={portrait ? PORTRAIT_MATCH_LAYOUTS : LIVE_MATCH_LAYOUTS}
         items={items}
         compactPortraitBoard={match.players.length >= 3}
+        desktopViewportHeight={desktop ? viewport.height : undefined}
       />
       {manualEntryOpen && <Modal opened centered title={`Punkte eingeben · Dart ${manualSlot + 1}`}
         onClose={manualInput.close} closeButtonProps={{ 'aria-label': 'Schließen' }}>
@@ -582,7 +588,8 @@ function PlayerCards({ match, players = match.players, standings, scores, curren
   const over = match.status === 'finished';
 
   return (
-    <SimpleGrid className="match-scores__cards" minColWidth={120} autoFlow="auto-fit" spacing="sm" h={over ? undefined : '100%'}>
+    <SimpleGrid className="match-scores__cards" data-solo={players.length === 1 || undefined}
+      minColWidth={120} autoFlow="auto-fit" spacing="sm" h={over ? undefined : '100%'}>
       {players.map((player) => {
         const isCurrent = !over && player.id === match.players[match.currentPlayerIndex]?.id;
         const isDeparted = match.departed.includes(player.id);
@@ -619,12 +626,14 @@ function PlayerCards({ match, players = match.players, standings, scores, curren
               opacity: isDeparted ? 0.6 : 1,
             }}
           >
-            {player.profileId ? (
-              <UnstyledButton aria-label={'Statistik von ' + player.name} aria-haspopup="dialog" onClick={() => onProfile(player.id)}>
-                {identity}
-              </UnstyledButton>
-            ) : identity}
-            <PlayerLegProgress match={match} standings={standings} playerId={player.id} />
+            <div className="match-scores__details">
+              {player.profileId ? (
+                <UnstyledButton aria-label={'Statistik von ' + player.name} aria-haspopup="dialog" onClick={() => onProfile(player.id)}>
+                  {identity}
+                </UnstyledButton>
+              ) : identity}
+              <PlayerLegProgress match={match} standings={standings} playerId={player.id} />
+            </div>
             {over ? (
               <Verdict match={match} playerId={player.id} />
             ) : (
