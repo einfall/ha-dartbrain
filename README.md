@@ -1,6 +1,6 @@
 # -- WIP -- DartBrain für Home Assistant OS
 
-**Aktuelle Version auf `main`: [1.15.5](dartbrain/config.yaml).**
+**Aktuelle Version auf `main`: [1.15.6](dartbrain/config.yaml).**
 
 ## Installieren
 
