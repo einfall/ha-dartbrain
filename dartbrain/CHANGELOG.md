@@ -1,3 +1,7 @@
+## 1.15.15
+
+- DartBrain verwendet die aktuellen Namen für Konfigurationsdateien und Startvariablen. Lokale Konfigurationsdateien bleiben von Repository und Paket ausgeschlossen.
+
 ## 1.15.14
 
 - Einstellungen und Spielanleitung öffnen als eigene Seiten im gewählten DartBrain-Theme. Die Zurück-Navigation führt zur vorherigen Ansicht.

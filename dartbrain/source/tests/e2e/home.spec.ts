@@ -53,7 +53,7 @@ test.describe('Home screen', () => {
   });
 
   test('uses the DartBrain title and migrates saved appearance from an earlier installation', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('instadarts_frontend_color_scheme_v1','light'));
+    await page.addInitScript(() => localStorage.setItem('dartcounter_frontend_color_scheme_v1','light'));
     await page.goto('/');
     await expect(page).toHaveTitle('DartBrain');
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme','light');

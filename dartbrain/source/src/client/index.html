@@ -21,7 +21,7 @@
       (function () {
         function migrateStorage(storage) {
           for (var oldKey of Object.keys(storage)) {
-            var newKey = oldKey.replace(/^(?:instadarts_|dartcounter[._])/, function (prefix) {
+            var newKey = oldKey.replace(/^dartcounter[._]/, function (prefix) {
               return 'dartbrain' + prefix.slice(-1);
             });
             if (newKey === oldKey) continue;

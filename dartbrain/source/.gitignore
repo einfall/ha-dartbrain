@@ -22,11 +22,9 @@ Thumbs.db
 /.env
 /.env.*
 !/.env.example
-/dartbrain.config.jsonc
-/dartbrain.config.json
+/*.config.jsonc
+/*.config.json
 /.dartcounter/
-/instadarts.config.jsonc
-/instadarts.config.json
 
 # The certificate the server makes for itself when HTTPS is enabled without a configured
 # certificate. It belongs only to the machine that generated it.

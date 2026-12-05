@@ -130,7 +130,7 @@ banner+="import { createRequire as __createRequire } from 'node:module';"
 banner+="const require = __createRequire(import.meta.url);"
 banner+="const __here = __dir(__toPath(import.meta.url));"
 banner+="process.env.NODE_ENV = 'production';"
-banner+="process.env.DARTBRAIN_DIR = process.env.DARTBRAIN_DIR ?? process.env.INSTADARTS_DIR ?? __here;"
+banner+="process.env.DARTBRAIN_DIR = process.env.DARTBRAIN_DIR ?? __here;"
 
 echo "=== Bundling server ==="
 npx esbuild src/server/index.ts \

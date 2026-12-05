@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export function deploymentDir(): string | undefined {
-  return process.env.DARTBRAIN_DIR ?? process.env.INSTADARTS_DIR;
+  return process.env.DARTBRAIN_DIR;
 }
 
 export function dartbrainEnv(name: string): string | undefined {

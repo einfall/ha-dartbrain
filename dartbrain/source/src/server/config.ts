@@ -38,12 +38,11 @@ import { deploymentDir } from './dartbrainPaths';
 import { QUIET } from './env';
 import { parseWebOrigin } from './websocketOrigin';
 
-/** Prefer the current filenames and read earlier deployment files as a fallback. */
-const FILE_NAMES = ['dartbrain.config.jsonc', 'dartbrain.config.json', 'instadarts.config.jsonc', 'instadarts.config.json'];
+const FILE_NAMES = ['dartbrain.config.jsonc', 'dartbrain.config.json'];
 
 function candidatePaths(): string[] {
   const paths: string[] = [];
-  const config = process.env.DARTBRAIN_CONFIG ?? process.env.INSTADARTS_CONFIG;
+  const config = process.env.DARTBRAIN_CONFIG;
   if (config) paths.push(resolve(config));
   const dir = deploymentDir();
   const dirs = [

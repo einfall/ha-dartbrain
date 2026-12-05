@@ -28,10 +28,8 @@ Thumbs.db
 /.env
 /.env.*
 !/.env.example
-/dartbrain.config.jsonc
-/dartbrain.config.json
-/instadarts.config.jsonc
-/instadarts.config.json
+/*.config.jsonc
+/*.config.json
 /*-selfsigned.pem
 /*-selfsigned.key
 /.dartbrain/
