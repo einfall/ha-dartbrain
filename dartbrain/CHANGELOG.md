@@ -1,3 +1,7 @@
+## 1.15.5
+
+- Größere Schrift für laufende Spiele auf der Startseite und eine dezente rote Fläche für „Spiel beenden“.
+
 ## 1.15.4
 
 - Höhere Spielbuttons für Ansicht, Kameras und manuelle Wertung. Trefferbilder und Leerzustände erhalten eine Kontur im Theme, und der Platzhaltertext sitzt mittig.

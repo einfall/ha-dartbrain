@@ -116,25 +116,25 @@ export function HomePage({
                 <Button size="md" variant="outline" onClick={game.resume} disabled={!connected}>Spiel fortsetzen</Button>
                 <ObserveGameButton id={game.id} available={connected && !watchable.error &&
                   watchable.matches.some(match => match.id === game.id && match.ownerOnline)} />
-                <Button size="md" variant="outline" color="red" disabled={!connected || endBusy}
+                <Button className="home-end-button" size="md" variant="outline" color="red" disabled={!connected || endBusy}
                   onClick={() => askToEnd(game)}>Spiel beenden</Button>
               </Group>
             </Stack>)}
             {discoverable.length > 0 && <Paper className="home-watch-list" withBorder p="md" radius="lg" bg="var(--dartbrain-surface)" component="section" aria-label="Laufende Spiele beobachten">
               <Stack gap="sm">
-                <Text fw={700}>Spiel beobachten</Text>
+                <Text component="h2" size="lg" fw={700}>Spiel beobachten</Text>
                 {discoverable.map(game => <Group key={game.id} justify="space-between" gap="sm" data-testid={'home-game-' + game.id}>
                   <Stack gap={2} style={{ flex: '1 1 10rem', minWidth: 0 }}>
-                    <Text fw={600} size="sm" style={{ overflowWrap: 'anywhere' }}>{game.players.join(' · ')}</Text>
-                    <Text size="xs" c="dimmed">{game.ownerOnline ? 'Spielanzeige verbunden' : 'Wartet auf die Spielanzeige'}</Text>
+                    <Text fw={600} size="md" style={{ overflowWrap: 'anywhere' }}>{game.players.join(' · ')}</Text>
+                    <Text size="sm" c="dimmed">{game.ownerOnline ? 'Spielanzeige verbunden' : 'Wartet auf die Spielanzeige'}</Text>
                   </Stack>
                   <Group className="home-watch-actions" gap="xs">
                     <ObserveGameButton id={game.id} available={connected && game.ownerOnline && !watchable.error} />
-                    <Button size="md" variant="outline" color="red" disabled={!connected || endBusy}
+                    <Button className="home-end-button" size="md" variant="outline" color="red" disabled={!connected || endBusy}
                       onClick={() => askToEnd({ id: game.id, players: game.players.join(' · ') })}>Spiel beenden</Button>
                   </Group>
                 </Group>)}
-                <Text size="xs" c="dimmed">Öffnet einen eigenen Zuschauertab mit Live-Spielstand und Board. Kamerabilder erscheinen bei freigegebenen Medien.</Text>
+                <Text size="sm" c="dimmed">Öffnet einen eigenen Zuschauertab mit Live-Spielstand und Board. Kamerabilder erscheinen bei freigegebenen Medien.</Text>
               </Stack>
             </Paper>}
             {watchable.error && <Text size="sm" c="dimmed" role="status">Laufende Spiele konnten nicht aktualisiert werden. Neuer Versuch folgt automatisch.</Text>}
