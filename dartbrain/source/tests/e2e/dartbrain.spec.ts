@@ -7,7 +7,7 @@ test.use({ giphyApiKey: 'test-app-key' });
 async function openSettings(page: Page, name: string) {
   await page.setExtraHTTPHeaders({Authorization:'Bearer '+operatorKey});
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name:'Einstellungen', exact: true });
+  const dialog = page.getByTestId('dartbrain-settings-page');
   await dialog.getByRole('tab',{name:name==='Home Assistant (MQTT)'?'Home Assistant':name,exact:true}).click();
   return dialog;
 }
@@ -19,8 +19,10 @@ async function checkEffectOption(checkbox:Locator) {
 }
 
 async function openEffects(page: Page) {
-  await page.getByRole('button', { name: /^(Einstellungen|Settings)$/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  const dialog = page.getByTestId('dartbrain-settings-page');
+  if (!new URL(page.url()).pathname.endsWith('/settings')) {
+    await page.getByRole('button', { name: /^(Einstellungen|Settings)$/ }).click();
+  }
   await dialog.getByRole('tab', { name: 'Treffer-Effekte' }).click();
   return dialog;
 }
@@ -47,7 +49,7 @@ test('publishes each hit and then the corrected visit on separate topics for the
     const response = await saved;
     expect(response.ok()).toBe(true);
     expect(await response.text()).not.toContain('test-only');
-    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
     await expect.poll(broker.connections).toBeGreaterThanOrEqual(2);
 
     const legacyMessages=()=>broker.messages.filter(packet=>['dartbrain/integration/wurf','dartbrain/integration/aufnahme'].includes(packet.topic));
@@ -167,7 +169,7 @@ test('previews a rule and plays one visual cycle while the longer sound continue
   const saved = page.waitForResponse(r => r.url().endsWith('/api/dartbrain/effects') && r.request().method() === 'PUT');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   expect((await saved).ok()).toBe(true);
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.reload();
   // The actual board gesture unlocks automatic sound; there is no separate activation switch.
   await expect(overlay).toHaveCount(0);
@@ -208,7 +210,7 @@ test('configures a GIF and sound for Bust and Checkout and plays each on a submi
   expect(rules).toEqual(['bust', 'checkout'].map(value => expect.objectContaining({
     match: { kind: 'game', value }, sound: expect.objectContaining({ kind: 'asset' }), visual: expect.objectContaining({ kind: 'asset' }),
   })));
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
 
   const overlay = page.getByTestId('dart-effect-overlay');
   const boardEffect = page.locator('[data-grid-item="board"]').getByTestId('dart-effect-board');
@@ -478,7 +480,7 @@ test('swipes through saved GIPHY GIFs, previews the visible GIF and plays random
   const { rules } = await (await page.request.get('/api/dartbrain/effects')).json();
   expect(rules[0].visual).toEqual({ kind: 'giphy', ids: ['DartA', 'DartB'] });
 
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.reload();
   const boardEffect = page.getByTestId('dart-effect-board');
   for (const [id, random] of [['DartA', 0], ['DartB', 0.9]] as const) {

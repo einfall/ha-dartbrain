@@ -46,7 +46,7 @@ test('defaults to five seconds and applies the saved countdown to the next full 
   await delay.fill('2');
   await delay.press('Tab');
   await expect(delay).toHaveValue('2');
-  await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   await setupLocalMatch(page, ['Mara'], 301);
   await page.clock.install();
   await clickT20(page);

@@ -162,10 +162,18 @@ async function scrollableAncestor(element: Locator): Promise<{ clientHeight: num
 }
 
 async function openFrontendSettings(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).or(page.getByRole('button', { name: 'Einstellungen', exact: true })).first().click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
-  await dialog.getByRole('tab', { name: 'Darstellung' }).click();
-  return dialog;
+  if (new URL(page.url()).pathname !== '/settings') {
+    await page.getByRole('button', { name: 'Settings', exact: true })
+      .or(page.getByRole('button', { name: 'Einstellungen', exact: true })).first().click();
+  }
+  const settings = page.getByTestId('dartbrain-settings-page');
+  await settings.getByRole('tab', { name: 'Darstellung', exact: true }).click();
+  return settings;
+}
+
+async function closeFrontendSettings(settings: Locator): Promise<void> {
+  await settings.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(settings).toBeHidden();
 }
 
 /** Let the controlled Mantine input settle through its breakpoint-local editor rerender. */
@@ -198,8 +206,7 @@ async function startLocalMode(page: Page, mode: 'count-up' | 'x01'): Promise<voi
 async function setEditMode(page: Page, editing: boolean): Promise<void> {
   const menu = await openFrontendSettings(page);
   await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), editing);
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
+  await closeFrontendSettings(menu);
 }
 
 async function setCardTitleBar(page: Page, id: string, visible: boolean): Promise<void> {
@@ -430,7 +437,7 @@ test.describe('responsive UI branch features', () => {
     await expect(status.getByText('Connected', { exact: true })).toBeHidden();
     menu = await openFrontendSettings(page);
     await expect(menu.getByText('95%', { exact: true })).toBeVisible();
-    await expectInsideViewport(page, menu);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
     // Seed one step below each edge so the UI, persistence and disabled states all take part in the
     // bounds check without clicking through twenty intermediate values.
@@ -456,11 +463,34 @@ test.describe('responsive UI branch features', () => {
     await expect(menu.getByRole('button', { name: 'Decrease zoom' })).toBeDisabled();
     await expectAppliedZoom(page, 'frontend', MIN_APP_ZOOM);
 
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
     const cameras = await openCameraMenu(page);
     await expect(cameras.getByRole('button', { name: 'Gerät verbinden', exact: true })).toBeVisible();
     await expect(cameras.getByRole('switch', { name: 'Kamerabilder im Spiel teilen' })).toBeVisible();
     await expectInsideViewport(page, cameras);
+  });
+
+  test('explains device approval for MQTT and retries a temporary failure', async ({ page }) => {
+    let responseStatus = 503;
+    await page.route('**/api/dartbrain/mqtt', route => route.fulfill({
+      status: responseStatus,
+      json: { error: 'MQTT-Einstellungen nicht verfügbar.' },
+    }));
+    await page.goto('/settings');
+    const settings = page.getByTestId('dartbrain-settings-page');
+    await settings.getByRole('tab', { name: 'Home Assistant', exact: true }).click();
+    const retry = settings.getByRole('button', { name: 'Erneut versuchen', exact: true });
+    await expect(settings.getByRole('alert')).toContainText('MQTT-Einstellungen nicht verfügbar.');
+    await expect(retry).toBeVisible();
+
+    responseStatus = 401;
+    await retry.click();
+    const approval = settings.getByRole('alert');
+    await expect(approval).toContainText('Gerätefreigabe für MQTT erforderlich');
+    await expect(approval).toContainText('settings_clients');
+    await expect(approval).toContainText('direkte HTTPS-Adresse');
+    await expect(retry).toHaveCount(0);
+    await expect(settings.getByRole('switch', { name: 'MQTT aktivieren' })).toHaveCount(0);
   });
 
   test('the compact Home brand remains within its header on desktop and phones', async ({ page }) => {
@@ -601,7 +631,7 @@ test.describe('responsive UI branch features', () => {
 
     let menu = await openFrontendSettings(page);
     await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
 
     await expect(page.locator('[data-grid-item="visit"] .frontend-grid-box'))
       .not.toHaveClass(/frontend-grid-box--edit-header-overlay/);
@@ -627,7 +657,7 @@ test.describe('responsive UI branch features', () => {
     menu = await openFrontendSettings(page);
     await expect(menu.getByRole('switch', { name: 'Edit Match Layout' })).not.toBeChecked();
     await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
 
     const boardBefore = await storedItem(page, 'match-live', 'lg', 'board');
     await clickT20(page);
@@ -652,7 +682,7 @@ test.describe('responsive UI branch features', () => {
 
     let menu = await openFrontendSettings(page);
     await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
 
     await expect(scores.getByRole('switch', { name: 'Show title bar' })).toBeChecked();
     await expect(board.getByRole('switch', { name: 'Show title bar' })).toBeChecked();
@@ -664,6 +694,7 @@ test.describe('responsive UI branch features', () => {
 
     menu = await openFrontendSettings(page);
     await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), false);
+    await closeFrontendSettings(menu);
     await expect(scores.locator('.frontend-grid-box__header')).toContainText('Scores');
     await expect(board.locator('.frontend-grid-box__header')).toHaveCount(0);
 
@@ -681,6 +712,7 @@ test.describe('responsive UI branch features', () => {
 
     menu = await openFrontendSettings(page);
     await menu.getByText('Reset layout', { exact: true }).click();
+    await closeFrontendSettings(menu);
     await expect(scores.locator('.frontend-grid-box__header')).toContainText('Scores');
     await expect(board.locator('.frontend-grid-box__header')).toContainText('Board');
   });
@@ -695,9 +727,14 @@ test.describe('responsive UI branch features', () => {
     await expect(scores.locator('.frontend-grid-box'))
       .toHaveClass(/frontend-grid-box--edit-header-overlay/);
 
-    const point = await scores.evaluate((box) => {
+    const profileButton = scores.getByRole('button', { name: 'Statistik von Alice', exact: true });
+    const point = await profileButton.evaluate((button) => {
+      const box = button.closest('[data-grid-item="scores"]')!;
       const header = box.querySelector('.frontend-grid-box__header')!.getBoundingClientRect();
-      const profile = box.querySelector('button[aria-label="Statistik von Alice"]')!.getBoundingClientRect();
+      // Exercise an overlap regardless of the natural spacing in the current score card.
+      button.style.top = `${Math.min(0, header.bottom - button.getBoundingClientRect().top - 8)}px`;
+      button.style.position = 'relative';
+      const profile = button.getBoundingClientRect();
       const overlap = Math.min(header.bottom, profile.bottom) - Math.max(header.top, profile.top);
       return {
         overlap,
@@ -710,8 +747,12 @@ test.describe('responsive UI branch features', () => {
     await page.mouse.click(point.x, point.y);
     const profileDialog = page.getByRole('dialog', { name: 'Spielerstatistik' });
     await expect(profileDialog).toHaveCount(0);
+    await profileButton.evaluate(button => {
+      button.style.removeProperty('top');
+      button.style.removeProperty('position');
+    });
     await setEditMode(page, false);
-    await scores.getByRole('button', { name: 'Statistik von Alice', exact: true }).click();
+    await profileButton.click();
     await expect(profileDialog).toBeVisible();
   });
 
@@ -729,8 +770,8 @@ test.describe('responsive UI branch features', () => {
     const historySwitch = menu.getByRole('switch', { name: 'Visit history' });
     await expect(historySwitch).not.toBeChecked();
     await setOptionalCard(menu, 'Visit history', true);
+    await closeFrontendSettings(menu);
     await expect(history).toBeVisible();
-    await page.keyboard.press('Escape');
 
     await clickT20(page);
     await submitVisit(page);
@@ -739,6 +780,7 @@ test.describe('responsive UI branch features', () => {
     menu = await openFrontendSettings(page);
     await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), false);
     await expect(menu.getByRole('switch', { name: 'Visit history' })).toHaveCount(0);
+    await closeFrontendSettings(menu);
     await expect(history).toBeVisible();
 
     await page.reload();
@@ -746,7 +788,7 @@ test.describe('responsive UI branch features', () => {
     menu = await openFrontendSettings(page);
     await setSwitch(menu.getByRole('switch', { name: 'Edit Match Layout' }), true);
     await expect(menu.getByRole('switch', { name: 'Visit history' })).toBeChecked();
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
 
     await resizeGridItemUp(page, 'history', 40);
     await expect.poll(async () => (await storedItem(page, 'match-live', 'lg', 'history'))?.h)
@@ -758,9 +800,9 @@ test.describe('responsive UI branch features', () => {
     await expect(history).toHaveCount(0);
     expect(await storedInactiveItem(page, 'match-live', 'lg', 'history')).toEqual(customLgHistory);
     await setOptionalCard(menu, 'Visit history', true);
+    await closeFrontendSettings(menu);
     await expect(history).toBeVisible();
     expect(await storedItem(page, 'match-live', 'lg', 'history')).toEqual(customLgHistory);
-    await page.keyboard.press('Escape');
 
     await page.setViewportSize({ width: 900, height: 700 });
     await expect(history).toHaveCount(0);
@@ -768,8 +810,8 @@ test.describe('responsive UI branch features', () => {
     await expect(menu.getByText('sm', { exact: true })).toBeVisible();
     await expect(menu.getByRole('switch', { name: 'Visit history' })).not.toBeChecked();
     await setOptionalCard(menu, 'Visit history', true);
+    await closeFrontendSettings(menu);
     await expect(history).toBeVisible();
-    await page.keyboard.press('Escape');
 
     await page.setViewportSize({ width: 1360, height: 900 });
     await expect(history).toBeVisible();
@@ -777,6 +819,7 @@ test.describe('responsive UI branch features', () => {
 
     menu = await openFrontendSettings(page);
     await menu.getByText('Reset layout', { exact: true }).click();
+    await closeFrontendSettings(menu);
     await expect(history).toHaveCount(0);
     await page.setViewportSize({ width: 900, height: 700 });
     await expect(history).toHaveCount(0);
@@ -827,7 +870,7 @@ test.describe('responsive UI branch features', () => {
     await expect(edit).not.toBeChecked();
     await expect(menu.getByText('lg', { exact: true })).toBeVisible();
     await setSwitch(edit, true);
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
     await expect(page.getByLabel('Drag box', { exact: true })).not.toHaveCount(0);
 
     const lgBefore = await storedItem(page, 'match-live', 'lg', 'visit')
@@ -843,7 +886,7 @@ test.describe('responsive UI branch features', () => {
     menu = await openFrontendSettings(page);
     await expect(menu.getByText('sm', { exact: true })).toBeVisible();
     await expect(menu.getByRole('switch', { name: 'Edit Match Layout' })).toBeChecked();
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
     const smBefore = await storedItem(page, 'match-live', 'sm', 'visit')
       ?? LIVE_MATCH_LAYOUTS.sm!.find((item) => item.i === 'visit')!;
     await resizeGridItemUp(page, 'visit', 40);
@@ -856,7 +899,7 @@ test.describe('responsive UI branch features', () => {
     menu = await openFrontendSettings(page);
     await expect(menu.getByText('lg', { exact: true })).toBeVisible();
     await expect(menu.getByRole('switch', { name: 'Edit Match Layout' })).not.toBeChecked();
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
     const liveBeforeSummary = await storedProfile(page, 'match-live');
     await finishSinglePlayerMatch(page);
 
@@ -867,7 +910,7 @@ test.describe('responsive UI branch features', () => {
     await expect(summaryEdit).not.toBeChecked();
     expect(await storedProfile(page, 'match-live')).toEqual(liveBeforeSummary);
     await setSwitch(summaryEdit, true);
-    await page.keyboard.press('Escape');
+    await closeFrontendSettings(menu);
 
     const summaryBefore = await storedItem(page, 'match-summary', 'lg', 'result')
       ?? SUMMARY_MATCH_LAYOUTS.lg!.find((item) => item.i === 'result')!;
@@ -879,6 +922,7 @@ test.describe('responsive UI branch features', () => {
 
     menu = await openFrontendSettings(page);
     await menu.getByText('Reset layout', { exact: true }).click();
+    await closeFrontendSettings(menu);
     await expect(page.getByLabel('Drag box', { exact: true })).toHaveCount(0);
     expect(await storedProfile(page, 'match-live')).toEqual(liveBeforeSummary);
 

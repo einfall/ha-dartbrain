@@ -27,9 +27,9 @@ async function autoFitMetrics(card: Locator, text: string) {
 
 async function openLayoutSettings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
-  await dialog.getByRole('tab', { name: 'Darstellung', exact: true }).click();
-  return dialog;
+  const settings = page.getByTestId('dartbrain-settings-page');
+  await settings.getByRole('tab', { name: 'Darstellung', exact: true }).click();
+  return settings;
 }
 
 async function resizeGridItemVertically(page: Page, id: string, deltaY: number) {
@@ -198,7 +198,7 @@ test.describe('N-players matches', () => {
 
     const layout = await openLayoutSettings(page);
     await setSwitch(layout.getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await layout.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
+    await layout.getByRole('button', { name: 'Zurück', exact: true }).click();
     await resizeGridItemVertically(page, 'scores', 160);
     await expect.poll(async () => (await autoFitMetrics(alice, '301')).fontSize)
       .toBeGreaterThan(compactScore.fontSize);
@@ -218,7 +218,7 @@ test.describe('N-players matches', () => {
     const expandedBoxHeight = (await page.locator('[data-grid-item="scores"]').boundingBox())!.height;
     await openLayoutSettings(page);
     await layout.getByRole('button', { name: 'Reset layout', exact: true }).click();
-    await layout.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
+    await layout.getByRole('button', { name: 'Zurück', exact: true }).click();
     await expect.poll(async () => (await page.locator('[data-grid-item="scores"]').boundingBox())!.height)
       .toBeLessThan(expandedBoxHeight);
     await expect.poll(async () => (await autoFitMetrics(alice, 'Bust!')).fontSize)
@@ -314,7 +314,7 @@ test.describe('N-players matches', () => {
 
     const layout = await openLayoutSettings(page);
     await setSwitch(layout.getByRole('switch', { name: 'Edit Match Layout' }), true);
-    await layout.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
+    await layout.getByRole('button', { name: 'Zurück', exact: true }).click();
 
     await resizeGridItemToWidth(page, 'mode-panel', 4, async () => {
       await expect(panel).toHaveAttribute('data-grid-width', '4');

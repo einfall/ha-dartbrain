@@ -11,7 +11,7 @@ import {CamerasMenu, COLLECTION_CAMERA_TAB} from './components/CamerasMenu';
 import {CollectionTrainingPanel} from './components/dartbrain/CollectionTrainingPanel';
 import {CollectionModal as Modal} from './components/dartbrain/CollectionModal';
 import type {CameraControlStateMessage} from '../shared/cameraControl';
-import { Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router';
+import { Routes, Route, Navigate, matchPath, useLocation, useNavigate, type Location } from 'react-router';
 import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
 import { AppShell, Button, Center, Group, Loader, Overlay, Stack, Text, TextInput } from '@mantine/core';
 import { useMatch } from './hooks/useMatch';
@@ -33,7 +33,9 @@ import {
 import { HomePage } from './pages/HomePage';
 import { JoinHandler } from './pages/JoinHandler';
 import { TopBar } from './components/TopBar';
-import { GameGuideDialog } from './components/GameGuideDialog';
+import { GameGuidePage } from './components/GameGuidePage';
+import { DartBrainSettings } from './components/dartbrain/DartBrainSettings';
+import { SettingsLayoutControls } from './components/SettingsLayoutControls';
 import { PlayerProfiles, PlayerStatisticsPage } from './components/profiles/PlayerProfiles';
 import { CameraDeviceOptions, DeviceBox } from './components/CameraDeviceOptions';
 import { IpadCameraPanel, type BoardCameraControl, type BoardCameraState, type IpadCameraAction } from './components/IpadCameraPanel';
@@ -60,7 +62,6 @@ export function App() {
   const [deviceName, setDeviceName] = useState(loadDeviceName);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [cameraCheck, setCameraCheck] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [disconnectCamera, setDisconnectCamera] = useState<{ deviceId: string | null; label: string } | null>(null);
   const [visitHistoryMatchId, setVisitHistoryMatchId] = useState<string | null>(null);
   // Keep the playback layer when the board is remounted for the match result or a layout change.
@@ -77,7 +78,13 @@ export function App() {
     setCameraRequested(false);
     setBoardCameraState(CAMERA_OFF);
   }, []);
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const settingsPage = Boolean(matchPath('/settings', location.pathname));
+  const guidePage = Boolean(matchPath('/guide', location.pathname));
+  const subpage = settingsPage || guidePage;
+  const subpageState = subpage ? location.state as { returnToPrevious?: boolean; background?: Location } | null : null;
+  const background = subpageState?.background;
+  const { pathname } = background ?? location;
   // Scoring devices and media both share the match socket, but the socket is created inside
   // useMatch. The refs are what let them be introduced without any of them owning the other.
   const devicesHandler = useRef<((msg: ServerMessage) => void) | null>(null);
@@ -328,6 +335,17 @@ export function App() {
   }, [mediaSettingUp, match?.id]);
 
   const navigate = useNavigate();
+  const openSubpage = (path: '/settings' | '/guide') => {
+    if (path === '/settings' ? settingsPage : guidePage) return;
+    navigate(path, { state: { returnToPrevious: true, background: background ?? (subpage ? undefined : location) } });
+  };
+  const closeSubpage = () => {
+    if (subpageState?.returnToPrevious) navigate(-1);
+    else navigate('/', { replace: true });
+  };
+  useEffect(() => {
+    if (subpage) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [subpage, location.pathname]);
   const matchRoute = matchPath('/match/:id', pathname) ?? matchPath('/spectate/:id', pathname);
   const visibleMatch = match && matchRoute?.params.id === match.id ? match : null;
   const showVisitHistory = !isSpectator && visibleMatch?.settings.mode === 'x01' && visibleMatch.status === 'in_progress';
@@ -355,7 +373,7 @@ export function App() {
   };
   const goHome = () => {
     pendingHomeNavigation.current = null;
-    if (pathname === '/') return;
+    if (pathname === '/' && !subpage) return;
     if (cameraInBoard && ipadEnabled && match) parkedCameraMatch.current = match.id;
     if (isSpectator) leaveMatch();
     setVisitHistoryMatchId(null);
@@ -392,7 +410,7 @@ export function App() {
   // match, and leaving the old id in the URL would hand out a link to the wrong one. Spectators are
   // carried into a re-match too, and keep their own kind of link.
   useEffect(() => {
-    if (!match || match.status !== 'in_progress') return;
+    if (subpage || !match || match.status !== 'in_progress') return;
     const currentPath = window.location.pathname;
     if (currentPath === '/profiles' || currentPath === '/statistics') return;
     if (currentPath === '/') {
@@ -404,7 +422,7 @@ export function App() {
     }
     const path = isSpectator ? `/spectate/${match.id}` : `/match/${match.id}`;
     if (window.location.pathname !== path) navigate(path, { replace: true });
-  }, [match, isSpectator, navigate]);
+  }, [match, isSpectator, navigate, subpage]);
 
   // Navigate to home when lobby/match is abandoned (skip if page reload with reconnect info)
   useEffect(() => {
@@ -500,25 +518,21 @@ export function App() {
   return (
     <Modal.Stack><AppShell header={{ height: 52 }} padding={0} className="app-main">
       <TopBar
-        home={pathname === '/'}
+        home={location.pathname === '/'}
         onHome={goHome}
-        onOpenGuide={() => setGuideOpen(true)}
-        matchHeader={visibleMatch && view ? {
+        onOpenSettings={() => openSubpage('/settings')}
+        matchHeader={!subpage && visibleMatch && view ? {
           spectator: isSpectator,
           exitLabel: isSpectator ? 'Beobachtung beenden' : visibleMatch.status === 'finished' ? 'Exit' : 'Leave',
           onExit: hideMatchExit ? undefined : leaveVisibleMatch,
           onOpenVisitHistory: showVisitHistory ? () => setVisitHistoryMatchId(visibleMatch.id) : undefined,
         } : undefined}
         connected={connected}
-        ipadCamera={ipadAction}
-        devices={devices.devices}
+        pairedCount={devices.devices.length}
         pairing={devices.pairing}
         pairingCode={devices.pairingCode}
         onRequestPairingCode={devices.requestPairingCode}
         onCancelPairing={devices.cancelPairing}
-        onOpenCameras={openCameras}
-        straightenVideo={straightenVideo}
-        onStraightenVideoChange={(next) => setStraightenVideo(saveStraightenVideo(next))}
       />
       <HitEffects matchId={visibleMatch?.id ?? null} ownPlayerIds={isSpectator ? [] : ownPlayerIds}
         connectionGeneration={connectionGeneration} boardHost={boardEffectHost} checkout={needsCheckoutConfirmation ? undefined : checkout}
@@ -546,11 +560,14 @@ export function App() {
       {checkout && reviewedCheckout === checkout.key && <Group p="xs" justify="center">
         <Button onClick={() => setReviewedCheckout(null)}>{needsCheckoutConfirmation ? 'Checkout prüfen' : 'Rundenübersicht öffnen'}</Button>
       </Group>}
-      <Routes>
+      {/* Keep the game and its layout editor registered while a full-page tool is open. */}
+      {(!subpage || background) && <div className={subpage ? 'app-background-page' : undefined}
+        style={subpage ? undefined : { display: 'contents' }} inert={subpage} aria-hidden={subpage || undefined}>
+      <Routes location={background ?? location}>
         <Route path="/" element={
           <HomePage
-            onOpenCameras={openCameras}
-            onOpenGuide={() => setGuideOpen(true)}
+            onOpenSettings={() => openSubpage('/settings')}
+            onOpenGuide={() => openSubpage('/guide')}
             onResumeLocalMatch={saved => {
               if (pendingHomeNavigation.current) return;
               pendingHomeNavigation.current = { matchId: saved.matchId };
@@ -580,7 +597,6 @@ export function App() {
               createLobby(false, matchId);
             }}
             activeMatch={resumableMatch}
-            ipadCamera={ipadAction}
             connected={connected}
             cameraStatus={boardCameraState.status}
             cameraConnected={Boolean(boardCameraState.stream)}
@@ -674,6 +690,12 @@ export function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>}
+      {settingsPage && <DartBrainSettings onClose={closeSubpage} ipadCamera={ipadAction}
+        onOpenCameras={openCameras}
+        layoutControls={<SettingsLayoutControls onOpenGuide={() => openSubpage('/guide')} straightenVideo={straightenVideo}
+          onStraightenVideoChange={next => setStraightenVideo(saveStraightenVideo(next))} />} />}
+      {guidePage && <GameGuidePage onBack={closeSubpage} />}
       </AppShell.Main>
       {deviceSettingsOpen && <CamerasMenu
         tabs={cameraMenuTabs}
@@ -727,15 +749,15 @@ export function App() {
           </Group>
         </Stack>
       </Modal>}
-      {checkout && needsCheckoutConfirmation && reviewedCheckout !== checkout.key &&
+      {!subpage && checkout && needsCheckoutConfirmation && reviewedCheckout !== checkout.key &&
         <CameraCheckoutDialog checkout={checkout} connected={connected} onReview={() => setReviewedCheckout(checkout.key)}
           onConfirm={() => setConfirmedCheckout(checkout.key)} />}
-      {checkout && visibleMatch && !needsCheckoutConfirmation && checkoutEffectComplete === checkout.key && reviewedCheckout !== checkout.key &&
+      {!subpage && checkout && visibleMatch && !needsCheckoutConfirmation && checkoutEffectComplete === checkout.key && reviewedCheckout !== checkout.key &&
         <CheckoutRoundDialog match={visibleMatch} checkout={checkout} pending={submitPending || !connected}
           onReview={() => setReviewedCheckout(checkout.key)} onNext={submitVisit}
           onEnd={() => { finishAfterCheckout.current = { matchId: visibleMatch.id, leg: checkout.leg }; submitVisit(); }} />}
       <MediaDebugPanel media={media} evidenceTimings={evidence.timings} feed={displayFeed} />
-      {visibleMatch && mediaSettingUp && (
+      {!subpage && visibleMatch && mediaSettingUp && (
         <Overlay fixed zIndex={500} backgroundOpacity={1} color="var(--dartbrain-app-bg)"
           style={{ top: 'var(--app-shell-header-height)' }} data-testid="media-setup-overlay">
           <Center h="100%">
@@ -746,7 +768,7 @@ export function App() {
           </Center>
         </Overlay>
       )}
-      {visibleMatch && !mediaSettingUp && pendingVideoOffer && (
+      {!subpage && visibleMatch && !mediaSettingUp && pendingVideoOffer && (
         <VideoOfferDialog
           feedId={pendingVideoOffer.feedId}
           label={pendingVideoOffer.label}
@@ -754,7 +776,6 @@ export function App() {
           onDecline={feed.decline}
         />
       )}
-      {guideOpen && <GameGuideDialog onClose={() => setGuideOpen(false)} />}
     </AppShell></Modal.Stack>
   );
 }

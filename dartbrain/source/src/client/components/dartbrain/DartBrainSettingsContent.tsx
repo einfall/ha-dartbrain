@@ -1,4 +1,3 @@
-import {CollectionModal as Modal} from './CollectionModal';
 import { useEffect, useState, type ReactNode } from 'react';
 import { deferredComponent } from '../DeferredComponent';
 import { startVisiblePolling } from '../../lib/visiblePolling';
@@ -8,11 +7,12 @@ import {
 import type { BindingChoice, BoardBinding, DisplayNames } from '../../../shared/backup';
 import { BindingSelector } from './BoardBinding';
 import { AppearanceControl } from '../AppearanceControl';
+import { PageHeader } from '../PageHeader';
 import type { IpadCameraAction } from '../IpadCameraPanel';
 import { loadSettings, saveSettings } from '../../lib/scorerStorage';
 import { advanceSeconds, MAX_ADVANCE_SECONDS, saveAdvanceSeconds, savePlayPreference, usePlayPreference } from '../../lib/playPreferences';
 import { mqttEventTypes, type MqttAutomation, type MqttEventType } from '../../../shared/mqttAutomation';
-import { errorText, jsonOptions, settingsRequest } from './settingsApi';
+import { errorText, jsonOptions, SettingsError, settingsRequest } from './settingsApi';
 
 const TrainingEditor = deferredComponent(async () => ({ default: (await import('./TrainingEditor')).TrainingEditor }));
 const EffectsEditor = deferredComponent(async () => ({ default: (await import('./EffectsEditor')).EffectsEditor }));
@@ -101,12 +101,11 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
     {ipadCamera.label}
   </Button>;
 
-  return <Modal.Stack><Modal stackId="dartbrain-settings" opened onClose={onClose} centered size="xl" yOffset="clamp(.5rem, 3dvh, 1.5rem)" title="Einstellungen" aria-label="Einstellungen"
-    classNames={{ content: 'dartbrain-settings__dialog', header: 'dartbrain-settings__header', body: 'dartbrain-settings__body' }}
-    closeButtonProps={{ 'aria-label': 'Einstellungen schließen' }}>
+  return <Stack className="app-page dartbrain-settings__page" gap="md" data-testid="dartbrain-settings-page">
+    <PageHeader title="Einstellungen" onBack={onClose} backLabel="Zurück" />
     <Tabs className="dartbrain-settings__layout" classNames={{ panel: 'dartbrain-settings__panel' }} value={active} onChange={value => {
-      if (!value) return;
-      const selected = value as SettingsSection;
+      const selected = tabs.find(([key]) => key === value)?.[0];
+      if (!selected) return;
       setActive(selected);
       setOpened(previous => new Set([...previous, selected]));
     }}>
@@ -146,39 +145,42 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
       <Tabs.Panel value="logging">{opened.has('logging') && <SessionLogEditor active={active === 'logging'} />}</Tabs.Panel>
       <Tabs.Panel value="backup">{opened.has('backup') && <BackupEditor />}</Tabs.Panel>
     </Tabs>
-  </Modal></Modal.Stack>;
+  </Stack>;
 }
 
 function MqttSettings() {
   const [broker, setBroker] = useState<BrokerSettings | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error | null>(null);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
+    setError(null);
     void settingsRequest<BrokerSettings>('/mqtt', { signal: controller.signal }).then(({ data, etag }) => {
       if (controller.signal.aborted) return;
       setBroker(data);
       setEtag(etag);
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setError(errorText(error));
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason : new Error(errorText(reason)));
     });
     return () => controller.abort();
   }, [retry]);
 
-  return (
-    <>
-      {error && <Alert color="red" mb="sm" role="alert">{error}</Alert>}
-      {!broker ? (
-        error ? <Button onClick={() => setRetry(retry + 1)}>Erneut versuchen</Button>
-          : <Text role="status">Einstellungen werden geladen …</Text>
-      ) : (
-        <BrokerEditor initial={broker} initialEtag={etag} />
-      )}
-    </>
-  );
+  if (error instanceof SettingsError && error.status === 401) {
+    return <Alert color="yellow" role="alert" title="Gerätefreigabe für MQTT erforderlich">
+      <Stack gap="xs">
+        <Text size="sm">Trage die IP-Adresse dieses Geräts in Home Assistant unter Einstellungen → Apps → DartBrain → Konfiguration bei <code>settings_clients</code> ein.</Text>
+        <Text size="sm">Starte die DartBrain-App neu. Öffne DartBrain anschließend über die direkte HTTPS-Adresse mit der LAN-IP deines Home-Assistant-Rechners.</Text>
+      </Stack>
+    </Alert>;
+  }
+  if (error) return <Stack gap="sm">
+    <Alert color="red" role="alert">{error.message}</Alert>
+    <Button onClick={() => setRetry(value => value + 1)}>Erneut versuchen</Button>
+  </Stack>;
+  if (!broker) return <Text role="status">Einstellungen werden geladen …</Text>;
+  return <BrokerEditor initial={broker} initialEtag={etag} />;
 }
 
 function BrokerEditor({ initial, initialEtag }: {

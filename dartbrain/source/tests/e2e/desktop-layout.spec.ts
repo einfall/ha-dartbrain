@@ -26,25 +26,27 @@ test('uses desktop width for the menu and settings while retaining the compact t
   await page.screenshot({ path: testInfo.outputPath('desktop-home.png'), fullPage: true });
 
   await menu.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
-  const tabs = dialog.getByRole('tablist', { name: 'Einstellungsbereiche' });
-  const desktopBox = (await dialog.boundingBox())!;
+  const settings = page.getByTestId('dartbrain-settings-page');
+  const tabs = settings.getByRole('tablist', { name: 'Einstellungsbereiche' });
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(settings.getByRole('heading', { name: 'Einstellungen', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Einstellungen', exact: true })).toHaveCount(0);
+  const desktopBox = (await settings.boundingBox())!;
   expect(desktopBox.width).toBeGreaterThan(1100);
-  expect(desktopBox.height).toBeGreaterThan(900);
   await tabs.getByRole('tab', { name: 'Home Assistant' }).click();
-  await expect(dialog.getByLabel('MQTT-Broker-URL')).toBeVisible();
-  expect(await dialog.boundingBox()).toEqual(desktopBox);
+  await expect(settings.getByLabel('MQTT-Broker-URL')).toBeVisible();
+  expect((await settings.boundingBox())!.width).toBe(desktopBox.width);
   expect(await tabs.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('desktop-settings.png'), fullPage: true });
 
   for (const viewport of [{ width: 1024, height: 768 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    const box = (await dialog.boundingBox())!;
+    const box = (await settings.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
-    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    await expect(settings.getByRole('heading', { name: 'Einstellungen', exact: true })).toBeInViewport({ ratio: 1 });
     expect(await tabs.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await dialog.getByRole('button', { name: 'Einstellungen schließen' }).click();
+    await settings.getByRole('button', { name: 'Zurück', exact: true }).click();
     await expect(version).toBeInViewport();
     const tabletPlay = (await play.boundingBox())!;
     const tabletProfiles = (await profiles.boundingBox())!;

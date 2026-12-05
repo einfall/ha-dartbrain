@@ -7,7 +7,7 @@ const headers = { Authorization: 'Bearer ' + operatorKey };
 
 async function openLog(page: Page) {
   await page.getByRole('navigation', { name: 'Hauptmenü' }).getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  const dialog = page.getByTestId('dartbrain-settings-page');
   await dialog.getByRole('tab', { name: 'Log', exact: true }).click();
   await expect(dialog.getByRole('switch', { name: 'Logging', exact: true })).toBeVisible();
   return dialog;

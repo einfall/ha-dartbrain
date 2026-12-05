@@ -63,12 +63,18 @@ test.describe('Home screen', () => {
   test('Home settings open and return without creating a game', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button',{name:'Einstellungen',exact:true}).click();
-    const dialog=page.getByRole('dialog',{name:'Einstellungen',exact:true});
-    await expect(dialog.getByRole('tab',{name:'Kamera',exact:true})).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
+    const settings=page.getByTestId('dartbrain-settings-page');
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(settings.getByRole('tab',{name:'Kamera',exact:true})).toBeVisible();
+    await page.reload();
+    await expect(settings.getByRole('heading',{name:'Einstellungen',exact:true})).toBeVisible();
+    await settings.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await expect(settings).toBeHidden();
     await expect(page.getByRole('button',{name:'Spielen',exact:true})).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem('dartbrain_reconnect'))).toBeNull();
+    await page.goto('/settings');
+    await settings.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await expect(page.getByRole('button',{name:'Spielen',exact:true})).toBeVisible();
   });
 
   for (const path of ['/lobby/join/DOESNOTEXIST','/lobby/nonexistent-id','/match/nonexistent-id']) {

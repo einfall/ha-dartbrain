@@ -1,3 +1,9 @@
+## 1.15.14
+
+- Einstellungen und Spielanleitung öffnen als eigene Seiten im gewählten DartBrain-Theme. Die Zurück-Navigation führt zur vorherigen Ansicht.
+- Der Home-Assistant-Tab erklärt die erforderliche Gerätefreigabe. Vorübergehende Fehler können weiterhin mit „Erneut versuchen“ geprüft werden.
+- In Whac-A-Mole wird der Bonuswurf wieder gedimmt, solange er nicht verfügbar ist.
+
 ## 1.15.13
 
 - Die Spielerstatistik hat eine beim Scrollen sichtbare Navigationsleiste mit direkten Sprüngen zu Treffer-Heatmap, Trefferverteilung und X01 nach Legs. Auf schmalen Bildschirmen bricht die Leiste um.

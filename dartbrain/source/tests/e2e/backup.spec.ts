@@ -7,7 +7,7 @@ async function openBackup(page: Page) {
   // The key belongs only to the isolated fixture server, never to the live app.
   await page.setExtraHTTPHeaders({ Authorization: 'Bearer ' + operatorKey });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Einstellungen', exact: true }) });
+  const dialog = page.getByTestId('dartbrain-settings-page');
   await dialog.getByRole('tab', { name: 'Sicherung', exact: true }).click();
   return dialog;
 }
@@ -63,7 +63,7 @@ test('exports every profile and previews older, newer and skipped profiles witho
   await expect(dialog.getByRole('status').filter({ hasText: 'Import abgeschlossen' })).toContainText('Import abgeschlossen');
   const imported = await (await page.request.get('/api/dartbrain/profiles')).json();
   expect(imported.map((p: { name: string }) => p.name).sort()).toEqual(['Ben aktualisiert', 'Hanna lokal', 'Ronja', 'Tom']);
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(page).toHaveURL(gameUrl);
   await expect(page.locator('[data-visit-slot]').first()).toContainText('S20');
 });

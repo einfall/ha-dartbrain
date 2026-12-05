@@ -35,7 +35,7 @@ test('production loads the selected application and editors only when opened',as
   expect(chunk(paths,'App')).toBe(true);expect(chunk(paths,'ScorerApp')).toBe(false);expect(chunk(paths,'DartBrainSettingsContent')).toBe(false);
   await setupLocalMatch(page,['Lazy boundary'],301);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  const settings=page.getByRole('dialog',{name:'Einstellungen',exact:true});await expect(settings).toBeVisible();
+  const settings=page.getByTestId('dartbrain-settings-page');await expect(settings).toBeVisible();
   expect(chunk(paths,'DartBrainSettingsContent')).toBe(true);
   for(const name of ['TrainingEditor','EffectsEditor','BackupEditor','SessionLogEditor'])expect(chunk(paths,name)).toBe(false);
   await settings.getByRole('tab',{name:'Training',exact:true}).click();await expect(settings.getByRole('heading',{name:'Sammelsessions',exact:true})).toBeVisible();
@@ -54,12 +54,13 @@ test('production loads the selected application and editors only when opened',as
 
 test('an editor that first fails offline can retry without losing the running match',async({page})=>{
   await setupLocalMatch(page,['Offline boundary'],301);const match=page.url();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();const settings=page.getByRole('dialog',{name:'Einstellungen',exact:true});await expect(settings).toBeVisible();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();const settings=page.getByTestId('dartbrain-settings-page');await expect(settings).toBeVisible();
   let fail=true;await page.route('**/assets/BackupEditor-*.js',route=>fail?route.abort('internetdisconnected'):route.continue());
   await settings.getByRole('tab',{name:'Sicherung',exact:true}).click();await expect(settings.getByRole('button',{name:'Erneut laden',exact:true})).toBeVisible();
   fail=false;await settings.getByRole('button',{name:'Erneut laden',exact:true}).click();
   await expect(settings.getByRole('button',{name:'Erneut laden',exact:true})).toHaveCount(0);await expect(settings.getByText('Dieser Bereich konnte nicht geladen werden.',{exact:false})).toHaveCount(0);
-  expect(page.url()).toBe(match);
+  await settings.getByRole('button',{name:'Zurück',exact:true}).click();
+  await expect(page).toHaveURL(match);
 });
 
 test('hidden UI polling pauses, resumes immediately, and a changed seat restarts denied reads',async({page})=>{
@@ -70,7 +71,7 @@ test('hidden UI polling pauses, resumes immediately, and a changed seat restarts
   // Collection polling is lazy: Home should not load training until that editor is opened.
   expect(collection).toBe(0);
   await page.getByRole('button',{name:'Einstellungen',exact:true}).click();
-  await page.getByRole('dialog',{name:'Einstellungen',exact:true}).getByRole('tab',{name:'Training',exact:true}).click();
+  await page.getByTestId('dartbrain-settings-page').getByRole('tab',{name:'Training',exact:true}).click();
   await expect.poll(()=>collection).toBeGreaterThan(0);await expect.poll(()=>discovery).toBeGreaterThan(0);
   await page.waitForTimeout(300);const forbiddenCount=collection;await page.waitForTimeout(3200);expect(collection).toBe(forbiddenCount);
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});

@@ -10,7 +10,7 @@ const styles = [
 ] as const;
 async function openAppearance(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  const dialog = page.getByTestId('dartbrain-settings-page');
   await dialog.getByRole('tab', { name: 'Darstellung', exact: true }).click();
   return dialog;
 }
@@ -29,7 +29,7 @@ test('starts in Hell Studio and persists every offered light style without chang
     await expect(gallery.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(await gallery.getByRole('button').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor))).toEqual(colors);
     await expect(page.locator('html')).toHaveAttribute('data-light-theme', id);
-    await dialog.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'light');
     await expect(page.locator('html')).toHaveAttribute('data-light-theme', id);
@@ -80,7 +80,7 @@ for (const [id, label] of styles.slice(3)) test(`shows the board and winner in $
   await page.goto('/');
   const settings = await openAppearance(page);
   await settings.getByRole('button', { name: label, exact: true }).click();
-  await settings.getByRole('button', { name: 'Einstellungen schließen', exact: true }).click();
+  await settings.getByRole('button', { name: 'Zurück', exact: true }).click();
   await setupLocalMatch(page, ['Ben'], 501);
   await expect(page.locator('html')).toHaveAttribute('data-light-theme', id);
   await expect(page.getByTestId('dartboard')).toBeVisible();

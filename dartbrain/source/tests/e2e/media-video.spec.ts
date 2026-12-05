@@ -835,9 +835,9 @@ test.describe('board video', () => {
     expect((await placePoint(guest, 0.5, 0.5))!.css).toBe('none');
 
     await guest.getByRole('button', { name: 'Settings' }).click();
-    await guest.getByRole('dialog',{name:'Einstellungen',exact:true}).getByRole('tab',{name:'Darstellung',exact:true}).click();
+    await guest.getByTestId('dartbrain-settings-page').getByRole('tab',{name:'Darstellung',exact:true}).click();
     await setSwitch(guest.getByRole('switch', { name: 'Straighten board video' }), true);
-    await guest.keyboard.press('Escape');
+    await guest.getByTestId('dartbrain-settings-page').getByRole('button', { name: 'Zurück', exact: true }).click();
 
     await expect.poll(async () => (await placePoint(guest, 0.5, 0.5))?.css, { timeout: 20_000 })
       .toContain('matrix3d');

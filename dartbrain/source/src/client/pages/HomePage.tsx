@@ -1,10 +1,9 @@
 import { AppNotification } from '../components/AppNotifications';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Alert, Button, Container, Group, Modal, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
-import { DartBrainSettings } from '../components/dartbrain/DartBrainSettings';
 import { CameraIcon, DartboardIcon, GuideIcon, PlayersIcon, SettingsIcon, StatisticsIcon } from '../components/AppIcons';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
-import type { BoardCameraState, IpadCameraAction } from '../components/IpadCameraPanel';
+import type { BoardCameraState } from '../components/IpadCameraPanel';
 import type { RecentLocalMatch } from '../../shared/recentMatch';
 import { clearReconnectInfo, forgetSavedLocalMatch, loadReconnectInfo, savedLocalMatches, type SavedLocalMatch } from '../lib/ws';
 import { useWatchableMatches } from '../hooks/useWatchableMatches';
@@ -12,13 +11,12 @@ import { ObserveGameButton } from '../components/ObserveGameButton';
 import './home.css';
 
 interface HomePageProps {
-  ipadCamera?: IpadCameraAction;
   onCreateLocalMatch: () => void;
   onResumeLocalMatch: (saved: SavedLocalMatch) => void;
   onOpenProfiles: () => void;
   onOpenStatistics: () => void;
   onConnectDevice: () => void;
-  onOpenCameras: () => void;
+  onOpenSettings: () => void;
   onOpenGuide: () => void;
   onRematch: (matchId: string) => void;
   activeMatch?: { id: string; players: string; resume: () => void };
@@ -31,10 +29,9 @@ interface HomePageProps {
 }
 
 export function HomePage({
-  ipadCamera, onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice, onOpenCameras, onOpenGuide,
+  onCreateLocalMatch, onResumeLocalMatch, onOpenProfiles, onOpenStatistics, onRematch, onConnectDevice, onOpenSettings, onOpenGuide,
   activeMatch, connected, cameraStatus, cameraConnected, remoteCameraConnected, notice, error,
 }: HomePageProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [recent, setRecent] = useState<RecentLocalMatch | null>();
   const [recentError, setRecentError] = useState(false);
   const [, refresh] = useState(0);
@@ -146,7 +143,7 @@ export function HomePage({
               <HomeAction label="Gerät verbinden" description="Handy als Kamera hinzufügen" icon={<CameraIcon />}
                 disabled={!connected} onClick={onConnectDevice} />
               <HomeAction label="Einstellungen" description="Spiel und Kamera einrichten" icon={<SettingsIcon />}
-                onClick={() => setSettingsOpen(true)} />
+                onClick={onOpenSettings} />
               <HomeAction label="Anleitung" description="Spiel und Kameras erklärt" icon={<GuideIcon />} onClick={onOpenGuide} />
             </SimpleGrid>
           </Stack>
@@ -165,7 +162,6 @@ export function HomePage({
           </div>
         </div>
       </Stack>
-      {settingsOpen && <DartBrainSettings onOpenCameras={onOpenCameras} ipadCamera={ipadCamera} onClose={() => setSettingsOpen(false)} />}
       <Modal opened={!!endTarget} centered title="Spiel beenden?" onClose={() => { if (!endBusy) setEndTarget(null); }}
         closeOnEscape={!endBusy} closeOnClickOutside={!endBusy} withCloseButton={!endBusy}>
         {endTarget && <Stack gap="md">

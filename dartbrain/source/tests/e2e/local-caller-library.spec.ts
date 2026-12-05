@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 async function openCaller(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  const dialog = page.getByTestId('dartbrain-settings-page');
   await dialog.getByRole('tab', { name: 'Caller', exact: true }).click();
   await expect(dialog.getByText('Stimmenbibliothek', { exact: true })).toBeVisible();
   return dialog;
@@ -42,7 +42,7 @@ test('local caller library shows true summaries, saves global controls, preserve
   await dialog.getByLabel('Aktive Stimme', { exact: true }).selectOption('shorty');
   await expect.poll(() => fixture.settings().activeCallerId).toBe('shorty');
   await page.reload();
-  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
   await dialog.getByRole('tab', { name: 'Caller', exact: true }).click();
   await expect(dialog.getByRole('switch', { name: 'Caller aktivieren', exact: true })).toBeChecked();
   await expect(dialog.getByLabel('Aktive Stimme', { exact: true })).toHaveValue('shorty');

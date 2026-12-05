@@ -156,10 +156,10 @@ for (const width of [375, 393]) {
     await page.reload(); await expect(page.getByTestId('dartboard')).toHaveAttribute('data-can-throw', 'true');
     await expect(page.getByTestId('connection-indicator')).toHaveCount(0);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.getByRole('dialog', { name: 'Einstellungen', exact: true }); await expect(settings).toBeVisible();
+    const settings = page.getByTestId('dartbrain-settings-page'); await expect(settings).toBeVisible();
     await settings.getByRole('tab', { name: 'Training', exact: true }).click();
     await expect(settings.getByRole('heading', { name: 'Sammelsessions', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape'); await expect(settings).toHaveCount(0);
+    await settings.getByRole('button', { name: 'Zurück', exact: true }).click(); await expect(settings).toHaveCount(0);
     expect(app.unprefixedAssets).toEqual([]);
     await page.screenshot({ path: info.outputPath('iphone-match-' + width + '.png'), fullPage: true });
   });
@@ -180,20 +180,24 @@ for (const ingress of [false, true]) {
     await page.setViewportSize({ width: 393, height: 852 });
     await profiles(page, app);
     await page.goto(appUrl + '/');
-    const guide = page.getByRole('dialog', { name: 'Spielanleitung', exact: true });
-    const closeGuide = guide.getByRole('button', { name: 'Anleitung schließen', exact: true });
+    const guide = page.getByRole('region', { name: 'Spielanleitung', exact: true });
+    const closeGuide = guide.getByRole('button', { name: 'Zurück', exact: true });
 
-    async function expectEmbeddedGuide(expectedUrl: string) {
+    async function expectEmbeddedGuide() {
       await expect(guide).toBeVisible();
+      await expect(guide.getByRole('heading', { name: 'Spielanleitung', exact: true })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Spielanleitung', exact: true })).toHaveCount(0);
       await expect(guide.locator('iframe')).toHaveAttribute('src', appUrl + '/spielanleitung/index.html');
       await expect(guide.frameLocator('iframe').getByRole('heading', { name: /Dein Spiel.*Deine Kameras/ })).toBeVisible();
-      await expect(page).toHaveURL(expectedUrl);
+      await expect(page).toHaveURL(appUrl + '/guide');
       expect(context.pages()).toEqual([page]);
     }
 
     const homeGuide = page.getByRole('button', { name: 'Anleitung', exact: true });
     await homeGuide.click();
-    await expectEmbeddedGuide(appUrl + '/');
+    await expectEmbeddedGuide();
+    await page.reload();
+    await expectEmbeddedGuide();
     await closeGuide.click();
     await expect(guide).toBeHidden();
     await expect(homeGuide).toBeVisible();
@@ -207,16 +211,20 @@ for (const ingress of [false, true]) {
     await expect(page.getByTestId('visit-total')).toHaveText('60');
 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+    const settings = page.getByTestId('dartbrain-settings-page');
+    await expect(page).toHaveURL(appUrl + '/settings');
     await settings.getByRole('tab', { name: 'Darstellung', exact: true }).click();
     const source = settings.getByRole('link', { name: 'Source code', exact: true });
     await expect(source).toHaveAttribute('target', '_blank');
     await settings.getByRole('button', { name: 'Spielanleitung mit Bildern', exact: true }).click();
-    await expectEmbeddedGuide(matchUrl);
+    await expectEmbeddedGuide();
     await expect(settings).toBeHidden();
     await page.screenshot({ path: info.outputPath('embedded-guide.png') });
     await closeGuide.click();
     await expect(guide).toBeHidden();
+    await expect(page).toHaveURL(appUrl + '/settings');
+    await settings.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await expect(page).toHaveURL(matchUrl);
     await expect(page.getByTestId('visit-total')).toHaveText('60');
     expect(app.unprefixedAssets).toEqual([]);
   });

@@ -631,34 +631,22 @@ html[data-app="scorer"] #root {
   font-variant-numeric: tabular-nums;
 }
 
-.dartbrain-settings__dialog {
-  display: flex;
-  flex-direction: column;
-  height: min(48rem, calc(100dvh - var(--modal-y-offset) * 2));
-  overflow: hidden;
+.app-background-page {
+  position: fixed;
+  inset: var(--app-shell-header-height, 52px) 0 0;
+  overflow: clip;
+  visibility: hidden;
+  pointer-events: none;
 }
-.dartbrain-settings__header { flex: 0 0 auto; }
-.dartbrain-settings__body {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding-bottom: 0;
-}
-.dartbrain-settings__layout {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-  container-type: inline-size;
-}
+
+.dartbrain-settings__layout { min-width: 0; }
+
 .dartbrain-settings__tabs {
   display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(9, minmax(max-content, 1fr));
-  justify-content: stretch;
-  gap: 4px;
-  padding: 5px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
+  gap: .25rem;
+  padding: .375rem;
+  margin-bottom: var(--mantine-spacing-md);
   border: 1px solid var(--dartbrain-border);
   border-radius: var(--mantine-radius-lg);
   background: var(--dartbrain-surface-header);
@@ -667,15 +655,20 @@ html[data-app="scorer"] #root {
 .dartbrain-settings__tabs button {
   justify-content: center;
   min-width: 0;
-  min-height: 2.5rem;
-  padding: 5px 6px;
+  min-height: 2.75rem;
+  padding: .375rem .5rem;
   border: 0;
   border-radius: var(--mantine-radius-md);
   color: var(--dartbrain-tone-muted-fg);
-  font-size: .8125rem;
+  font-size: var(--mantine-font-size-sm);
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
+}
+.dartbrain-settings__tabs .mantine-Tabs-tabLabel {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dartbrain-settings__tabs button[data-active] {
   background: var(--dartbrain-tone-accent-bg);
@@ -683,30 +676,8 @@ html[data-app="scorer"] #root {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dartbrain-accent) 24%, transparent);
 }
 .dartbrain-settings__tabs button:focus-visible { outline-offset: -2px; }
-@container (max-width: 39rem) {
-  .dartbrain-settings__tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dartbrain-settings__tabs button { padding-inline: 3px; }
-  .dartbrain-settings__tabs .mantine-Tabs-tabLabel {
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-@container (max-width: 20rem) {
-  .dartbrain-settings__tabs button { font-size: .75rem; }
-}
-@container (max-width: 17.5rem) {
-  .dartbrain-settings__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.dartbrain-settings__panel {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--dartbrain-border-strong) transparent;
-  padding: 1px 5px var(--mantine-spacing-md) 1px;
-}
+
+.dartbrain-settings__panel { min-width: 0; }
 .dartbrain-settings__section {
   display: grid;
   gap: var(--mantine-spacing-md);
@@ -715,30 +686,15 @@ html[data-app="scorer"] #root {
   border-radius: var(--mantine-radius-lg);
   background: var(--dartbrain-surface);
 }
-@media (min-width: 1200px) {
-  .dartbrain-settings__dialog {
-    --modal-size: min(80rem, calc(100vw - 4rem));
-    height: min(64rem, calc(100dvh - var(--modal-y-offset) * 2));
-  }
-  .dartbrain-settings__header { padding: 20px 24px; }
-  .dartbrain-settings__header h2 { font-size: 1.25rem; font-weight: 650; }
-  .dartbrain-settings__body { padding-inline: 24px; }
-  .dartbrain-settings__tabs { padding: 7px; gap: 6px; margin-bottom: 20px; }
-  .dartbrain-settings__tabs button { min-height: 3rem; padding: 8px 12px; font-size: .9375rem; }
-  .dartbrain-settings__panel { padding-inline-end: 10px; }
-  .dartbrain-settings__section { gap: 24px; padding: 24px; }
-}
 @media (min-width: 80rem) and (hover: hover) and (pointer: fine) {
-  .dartbrain-settings__dialog {
-    --modal-size: min(calc(100vw - 4rem), clamp(80rem, 67vw, 105rem));
+  .app-page.dartbrain-settings__page {
+    max-width: var(--dartbrain-desktop-page-width);
+    padding-inline: var(--dartbrain-desktop-page-gutter);
     --mantine-font-size-xs: clamp(.8125rem, .6vw, 1rem);
     --mantine-font-size-sm: clamp(.9375rem, .65vw, 1.125rem);
     --mantine-font-size-md: clamp(1rem, .7vw, 1.25rem);
-    height: min(clamp(64rem, 70dvh, 76rem), calc(100dvh - var(--modal-y-offset) * 2));
   }
-
-  .dartbrain-settings__header h2 { font-size: clamp(1.375rem, 1vw, 1.75rem); }
-  .dartbrain-settings__tabs button { font-size: var(--mantine-font-size-sm); }
+  .dartbrain-settings__section { gap: 24px; padding: 24px; }
 }
 .theme-option {
   display: flex;

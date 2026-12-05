@@ -16,7 +16,7 @@ export async function openCameraMenu(page: Page) {
   else {
     if(await toolbar.isVisible())await toolbar.click();
     else await homeSettings.click();
-    const settings=page.getByRole('dialog',{name:'Einstellungen',exact:true});
+    const settings=page.getByTestId('dartbrain-settings-page');
     await settings.getByRole('tab',{name:'Kamera',exact:true}).click();
     await settings.getByRole('button',{name:'Kameramenü öffnen',exact:true}).click();
   }

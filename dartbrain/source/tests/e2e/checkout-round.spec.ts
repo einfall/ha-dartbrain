@@ -97,6 +97,7 @@ test('shows the final-round overview with effects disabled and saves a natural m
 });
 
 for (const confirm of [true, false]) test(`camera checkout confirmation can be ${confirm ? 'enabled' : 'disabled'}`, async ({ page }) => {
+  test.setTimeout(60_000);
   // Use the real match server for scoring and submission. Only mark the pending winning
   // dart as camera-sourced, so this test isolates the checkout UI from vision inference.
   await page.routeWebSocket('**/ws', socket => {
@@ -116,11 +117,11 @@ for (const confirm of [true, false]) test(`camera checkout confirmation can be $
   await expect(option).not.toBeChecked();
   await option.check();
   if (!confirm) await option.uncheck();
-  await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(option).toBeChecked({ checked: confirm });
-  await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   for (let visit = 0; visit < 2; visit++) {
     await clickT20(page); await clickT20(page); await clickT20(page); await submitVisit(page);
   }

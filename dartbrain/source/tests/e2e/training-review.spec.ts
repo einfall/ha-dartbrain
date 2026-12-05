@@ -11,7 +11,7 @@ test.use({mediaEnabled:true});
 async function enableTraining(page: Page) {
   await page.setExtraHTTPHeaders({Authorization:'Bearer '+operatorKey});
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen',exact:true });
+  const dialog = page.getByTestId('dartbrain-settings-page');
   await dialog.getByRole('tab',{name:'Training',exact:true}).click();
   const toggle = dialog.getByRole('switch', { name: /Trainingsbilder lokal speichern/i });
   await expect(toggle).not.toBeChecked();
@@ -21,7 +21,7 @@ async function enableTraining(page: Page) {
   expect((await saved).ok()).toBe(true);
   await dialog.getByRole('tab',{name:'Spiel',exact:true}).click();
   await setSwitch(dialog.getByRole('switch',{name:'Nach drei Darts automatisch weiter'}),false);
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
 }
 
 test('stores the winning model frame and attaches the tip marked on that original photo', async ({ browser, page, baseURL }) => {

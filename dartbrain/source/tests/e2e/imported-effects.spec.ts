@@ -28,7 +28,7 @@ async function putEffects(page: Page, data: unknown) {
 
 async function openSettings(page: Page) {
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  return page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+  return page.getByTestId('dartbrain-settings-page');
 }
 
 async function metadataFixture(page: Page) {
@@ -92,7 +92,7 @@ test('imports GIPHY identifiers without an app key and plays/cancels original GI
   const saved = await (await page.request.get('/api/dartbrain/effects')).json();
   expect(saved).toEqual({ rules, giphyApiKey: '' });
   await dialog.screenshot({ path: testInfo.outputPath('imported-giphy-desktop.png') });
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.reload();
   const reopened = await openSettings(page);
   await reopened.getByRole('tab', { name: 'Treffer-Effekte', exact: true }).click();
@@ -130,7 +130,7 @@ test('falls back after rejected keys and accepts a locally saved app key for dir
   await card.getByRole('button', { name: 'Vorschau', exact: true }).click();
   await expect(card.getByTestId('dart-effect-inline').locator('img').first()).toHaveAttribute('data-source', 'https://media.giphy.com/provider-original.gif');
   await expect(card.getByTestId('dart-effect-inline')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.reload();
   const reopened = await openSettings(page);
   await reopened.getByRole('tab', { name: 'Treffer-Effekte', exact: true }).click();

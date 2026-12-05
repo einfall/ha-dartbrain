@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import './spectate.css';
 import {
   ActionIcon,
@@ -6,75 +5,48 @@ import {
   Badge,
   Box,
   Button,
-  Divider,
   Group,
   Indicator,
   Modal,
   Stack,
-  Switch,
   Text,
   VisuallyHidden,
 } from '@mantine/core';
-import type { DeviceView, PairingCode } from '../hooks/useScoringDevices';
-import type { IpadCameraAction } from './IpadCameraPanel';
-import { DartBrainSettings } from './dartbrain/DartBrainSettings';
+import type { PairingCode } from '../hooks/useScoringDevices';
 import { FullscreenButton } from './FullscreenButton';
 import { NotificationInboxButton } from './NotificationInboxButton';
 import { HomeButton } from './HomeButton';
 import { ExitIcon, HistoryIcon, SettingsIcon } from './AppIcons';
 import { Mark } from './Wordmark';
-import { SOURCE_CODE_URL } from '../lib/links';
 import { PairDeviceDialog } from './PairDeviceDialog';
 import { useLayoutEditor } from '../layout/LayoutEditorContext';
-import {
-  applyAppZoom,
-  APP_ZOOM_STEP,
-  loadAppZoom,
-  MAX_APP_ZOOM,
-  MIN_APP_ZOOM,
-  saveAppZoom,
-} from '../layout/appZoom';
 
 interface TopBarProps {
   home?: boolean;
   onHome: () => void;
   matchHeader?: { spectator: boolean; exitLabel: string; onExit?: () => void; onOpenVisitHistory?: () => void };
-  ipadCamera?: IpadCameraAction;
   connected: boolean;
-  devices: DeviceView[];
+  pairedCount: number;
   pairing: boolean;
   pairingCode: PairingCode | null;
   onRequestPairingCode: () => void;
   onCancelPairing: () => void;
-  onOpenCameras: () => void;
-  onOpenGuide: () => void;
-  /**
-   * How a received board is drawn, which is why it sits under `Layout` rather than beside the media
-   * switch: the camera menu decides whether video happens, and this decides what it looks like.
-   */
-  straightenVideo: boolean;
-  onStraightenVideoChange: (enabled: boolean) => void;
+  onOpenSettings: () => void;
 }
 
 export function TopBar({
   home = false,
   onHome,
   matchHeader,
-  ipadCamera,
   connected,
-  devices,
+  pairedCount,
   pairing,
   pairingCode,
   onRequestPairingCode,
   onCancelPairing,
-  onOpenCameras,
-  onOpenGuide,
-  straightenVideo,
-  onStraightenVideoChange,
+  onOpenSettings,
 }: TopBarProps) {
   const editor = useLayoutEditor();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [frontendZoom, setFrontendZoom] = useState(() => loadAppZoom('frontend'));
   const connectionLabel = connected ? 'Connected' : 'Waiting for server…';
   const connection = (
     <Group component="span" gap={6} wrap="nowrap" role="status" aria-label={connectionLabel} title={connectionLabel}>
@@ -87,93 +59,6 @@ export function TopBar({
       </Indicator>}
     </Group>
   );
-  const changeFrontendZoom = (change: number) => {
-    setFrontendZoom((current) => {
-      const next = saveAppZoom('frontend', current + change);
-      applyAppZoom('frontend', next);
-      return next;
-    });
-  };
-
-  const layoutControls = <section className="dartbrain-settings__section">
-    <Group justify="space-between" gap="md" wrap="nowrap">
-      <Text fz="sm">Zoom</Text>
-      <Group gap={6} wrap="nowrap">
-        <ActionIcon
-          variant="default"
-          size="sm"
-          aria-label="Increase zoom"
-          title="Increase zoom"
-          disabled={frontendZoom >= MAX_APP_ZOOM}
-          onClick={() => changeFrontendZoom(APP_ZOOM_STEP)}
-        >
-          +
-        </ActionIcon>
-        <Text fz="sm" fw={600} ta="center" w="3rem" ff="monospace">
-          {frontendZoom}%
-        </Text>
-        <ActionIcon
-          variant="default"
-          size="sm"
-          aria-label="Decrease zoom"
-          title="Decrease zoom"
-          disabled={frontendZoom <= MIN_APP_ZOOM}
-          onClick={() => changeFrontendZoom(-APP_ZOOM_STEP)}
-        >
-          −
-        </ActionIcon>
-      </Group>
-    </Group>
-    <Switch
-      label="Straighten board video"
-      description="Shows a remote board square-on, laid over the virtual board."
-      checked={straightenVideo}
-      onChange={(event) => onStraightenVideoChange(event.currentTarget.checked)}
-    />
-    {editor.active && (
-      <Group justify="space-between" gap="sm" align="flex-start" wrap="nowrap">
-        <Switch
-          label="Edit Match Layout"
-          description="Drag box headers and resize corners"
-          checked={editor.editing}
-          onChange={(event) => editor.setEditing(event.currentTarget.checked)}
-          style={{ flex: 1 }}
-        />
-        <Badge variant="light" size="sm" mt={2}>{editor.active.breakpoint}</Badge>
-      </Group>
-    )}
-    {editor.active && editor.editing && editor.active.optionalItems.length > 0 && (
-      <>
-        <Divider />
-        <Stack gap="xs">
-          <Text fz="xs" c="dimmed" fw={600} tt="uppercase">
-            Optional cards · {editor.active.breakpoint}
-          </Text>
-          {editor.active.optionalItems.map((item) => (
-            <Switch
-              key={item.id}
-              label={item.label}
-              checked={item.enabled}
-              onChange={(event) => editor.active?.setOptionalItemEnabled(
-                item.id,
-                event.currentTarget.checked,
-              )}
-            />
-          ))}
-        </Stack>
-      </>
-    )}
-    {editor.active && <Button variant="default" color="red" onClick={editor.reset}>Reset layout</Button>}
-    <Group gap="xs">
-      <Button variant="subtle" onClick={() => {
-        setSettingsOpen(false);
-        onOpenGuide();
-      }}>Spielanleitung mit Bildern</Button>
-      <Button component="a" href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" variant="subtle">Source code</Button>
-      {import.meta.env.PROD && <Button component="a" href="/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer"
-        variant="subtle">Third-party notices</Button>}
-    </Group>
-  </section>;
 
   return (
     <>
@@ -198,7 +83,7 @@ export function TopBar({
             )}
 
             {!matchHeader?.spectator && <ActionIcon variant={editor.editing ? 'light' : 'default'} size="lg" aria-label="Settings" title="Einstellungen"
-              onClick={() => setSettingsOpen(true)}><SettingsIcon /></ActionIcon>}</>}
+              onClick={onOpenSettings}><SettingsIcon /></ActionIcon>}</>}
             {matchHeader?.onExit && <Button className="top-bar__exit" variant="default" aria-label={matchHeader.exitLabel}
               title={matchHeader.exitLabel} disabled={!connected && !matchHeader.spectator} onClick={matchHeader.onExit}>
               <span className="top-bar__exit-label">{matchHeader.exitLabel}</span>
@@ -209,9 +94,8 @@ export function TopBar({
         </div>
       </AppShell.Header>
 
-      {settingsOpen && <DartBrainSettings onOpenCameras={onOpenCameras} ipadCamera={ipadCamera} layoutControls={layoutControls} onClose={() => setSettingsOpen(false)} />}
       <Modal stackId="camera-pairing" opened={pairing} onClose={onCancelPairing} title={home ? "Gerät verbinden" : "Pair scoring device"} aria-label={home ? "Gerät verbinden" : "Pair scoring device"} centered size="sm" zIndex={440}>
-        <PairDeviceDialog language={home ? "de" : undefined} pairedCount={devices.length} code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
+        <PairDeviceDialog language={home ? "de" : undefined} pairedCount={pairedCount} code={pairingCode} onRequest={onRequestPairingCode} onCancel={onCancelPairing} />
       </Modal>
     </>
   );

@@ -281,41 +281,41 @@ test('gives both portrait panels the height freed by the smaller board with thre
   if (process.env.E2E_CAPTURE_DASHBOARD) await page.screenshot({ path: testInfo.outputPath('three-player-portrait.png') });
 });
 
-test('keeps settings at a fixed size with scrollable content and visible tabs', async ({ page }, testInfo) => {
+test('opens a full settings page with scrollable content and reachable tabs', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 769, height: 610 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen' });
-  const tabList = dialog.getByRole('tablist', { name: 'Einstellungsbereiche' });
-  await expect(dialog.getByRole('switch', { name: /^Nach drei Darts/ })).toBeVisible();
-  const initial = await dialog.boundingBox();
-  const navigation = await tabList.boundingBox();
+  const settings = page.getByTestId('dartbrain-settings-page');
+  const tabList = settings.getByRole('tablist', { name: 'Einstellungsbereiche' });
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(settings.getByRole('switch', { name: /^Nach drei Darts/ })).toBeVisible();
+  const initialWidth = (await settings.boundingBox())!.width;
 
   await tabList.getByRole('tab', { name: 'Home Assistant' }).click();
-  await expect(dialog.getByLabel('MQTT-Broker-URL')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Speichern & anwenden' }).scrollIntoViewIfNeeded();
-  expect(await dialog.getByRole('tabpanel').evaluate(panel => panel.scrollTop)).toBeGreaterThan(0);
-  expect(await dialog.boundingBox()).toEqual(initial);
-  expect(await tabList.boundingBox()).toEqual(navigation);
+  await expect(settings.getByLabel('MQTT-Broker-URL')).toBeVisible();
+  const save = settings.getByRole('button', { name: 'Speichern & anwenden' });
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  expect((await settings.boundingBox())!.width).toBe(initialWidth);
 
   await tabList.getByRole('tab', { name: 'Darstellung' }).click();
-  const cards = dialog.getByRole('group', { name: 'Farbstil' }).getByRole('button');
+  const cards = settings.getByRole('group', { name: 'Farbstil' }).getByRole('button');
   const colors = await cards.evaluateAll(elements => elements.map(card => getComputedStyle(card).backgroundColor));
   expect(new Set(colors).size).toBe(7);
   const arena = cards.getByText('Hell · Arena');
   await arena.click();
   await expect(cards.filter({ hasText: 'Hell · Arena' })).toHaveAttribute('aria-pressed', 'true');
   expect(await cards.evaluateAll(elements => elements.map(card => getComputedStyle(card).backgroundColor))).toEqual(colors);
-  expect(await dialog.boundingBox()).toEqual(initial);
+  expect((await settings.boundingBox())!.width).toBe(initialWidth);
   if (process.env.E2E_CAPTURE_DASHBOARD) await page.screenshot({ path: testInfo.outputPath('settings-appearance.png') });
 
   await page.setViewportSize({ width: 390, height: 680 });
   expect(await tabList.evaluate(list => list.scrollWidth === list.clientWidth)).toBe(true);
   expect(await tabList.getByRole('tab').evaluateAll(elements => elements.every(tab => tab.scrollWidth === tab.clientWidth))).toBe(true);
   await tabList.getByRole('tab', { name: 'Treffer-Effekte' }).click();
-  await expect(dialog.getByText('Ton ist für hinterlegte Sounds automatisch bereit. Lautstärke und Stummschalten werden am Gerät gesteuert.')).toBeVisible();
-  await expect(dialog.getByRole('slider', { name: /Effektlautstärke/ })).toHaveCount(0);
-  await expect(dialog.getByRole('switch', { name: /Ton|Stumm/ })).toHaveCount(0);
+  await expect(settings.getByText('Ton ist für hinterlegte Sounds automatisch bereit. Lautstärke und Stummschalten werden am Gerät gesteuert.')).toBeVisible();
+  await expect(settings.getByRole('slider', { name: /Effektlautstärke/ })).toHaveCount(0);
+  await expect(settings.getByRole('switch', { name: /Ton|Stumm/ })).toHaveCount(0);
   if (process.env.E2E_CAPTURE_DASHBOARD) await page.screenshot({ path: testInfo.outputPath('settings-mobile.png') });
 });
 
@@ -330,7 +330,7 @@ test('shows numbered darts, themed score summary and advances a full visit after
   await page.getByRole('radiogroup', { name: 'Effektart', exact: true }).getByText('Spiel', { exact: true }).click();
   await page.getByRole('button', { name: /Regel hinzufügen/ }).click();
   await expect(page.getByLabel('Spielereignis')).toHaveValue('leg_won');
-  await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
 
   await setupLocalMatch(page, ['Ben'], 301);
   const header = page.getByRole('banner');
@@ -410,7 +410,7 @@ test('publishes the chosen Home Assistant events, discovery and running state', 
     await page.getByRole('button', { name: 'Speichern & anwenden' }).click();
     await expect(page.getByText('MQTT-Einstellungen gespeichert.')).toBeVisible();
     await expect.poll(() => broker.messages.some(message => /^homeassistant\/event\/.+\/config$/.test(message.topic))).toBe(true);
-    await page.getByRole('button', { name: 'Einstellungen schließen' }).click();
+    await page.getByRole('button', { name: 'Zurück', exact: true }).click();
 
     await setupLocalMatch(page, ['Ben', 'Julia'], 301);
     await clickT20(page); await clickT20(page); await clickD20(page); await submitVisit(page);
