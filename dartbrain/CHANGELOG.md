@@ -1,3 +1,7 @@
+## 1.15.17
+
+- Die Spielanleitung und ihre PDF-Fassung zeigen die aktuelle DartBrain-Oberfläche mit neuen Aufnahmen in iPad-Auflösung.
+
 ## 1.15.16
 
 - Die Kopfzeile der lokalen Spielvorbereitung enthält keinen separaten Kamera-Check mehr.

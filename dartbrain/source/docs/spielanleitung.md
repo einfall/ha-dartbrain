@@ -1,8 +1,8 @@
 # DartBrain – Spielanleitung
 
-DartBrain 1.15 · Stand: Dezember 2026
+DartBrain 1.15.17 · Stand: Dezember 2026
 
-Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen die echte DartBrain-Oberfläche mit isolierten Beispielprofilen und Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
+Diese Anleitung führt vom Spielstart bis zur Rundenübersicht. Die Abbildungen zeigen DartBrain bei iPad-Auflösung (1180 × 820 Pixel) mit den Beispielprofilen „Mr. Dick“ und „Mrs. Boobs“ sowie Testkamerabildern. Sie enthalten keine Daten einer laufenden Partie.
 
 Die portable HTML-Fassung liegt unter [`src/client/public/spielanleitung/index.html`](../src/client/public/spielanleitung/index.html). Sie funktioniert mit ihren lokalen Bildern ohne externe Schriftarten oder Webdienste und lässt sich über den Browser drucken.
 
@@ -21,13 +21,15 @@ Die portable HTML-Fassung liegt unter [`src/client/public/spielanleitung/index.h
 
 Öffne DartBrain auf deiner Spielanzeige, zum Beispiel dem iPad. Unter **Spielen** bereitest du eine lokale Partie vor. **Spielerprofile** verwaltet Namen und Profilbilder; unter **Statistiken** findest du gespeicherte Ergebnisse.
 
-Unter **Home → Anleitung** öffnest du diese bebilderte Dokumentation direkt in DartBrain. Oben in der Anleitung kannst du die **PDF herunterladen**.
+Unter **Home → Anleitung** öffnest du die Spielanleitung als eigene Seite in DartBrain. Oben kannst du die **PDF herunterladen**. Die **Einstellungen** öffnen ebenfalls als eigene Seite. Im Spiel erreichst du sie über das Zahnrad. Mit **Zurück** kommst du zur vorherigen Ansicht.
 
 Eine unterbrochene Partie kannst du auf Home über **Spiel fortsetzen** öffnen. **Spiel beobachten** öffnet die Zuschaueransicht. Mit **Spiel beenden** in der passenden Spielzeile auf Home brichst du eine laufende Partie nach Bestätigung für alle Mitspieler ab; sie zählt für niemanden als Sieg oder Niederlage.
 
 Eine andere **verbundene Spielanzeige derselben Installation** kann eine lokale Partie ebenfalls auf Home mit **Spiel beenden** nach Bestätigung abbrechen, auch wenn die ursprüngliche Anzeige offline ist. Dafür sind keine Einstellungsrechte nötig. Kamerageräte und reine Zuschauer erhalten dadurch keine Abbruchberechtigung.
 
 Die persönliche Statistik zählt bereits die erste gewertete Aufnahme: Punkte, gewertete Darts und 3-Dart-Average bleiben auch nach einem Abbruch erhalten. Vollständige Legs zählen als Legs, Matchsiege und Niederlagen erst nach einer regulären Entscheidung. Fortsetzen zählt dieselben Würfe nicht doppelt; Korrekturen aktualisieren den gespeicherten Stand. Hauptmenü → Statistiken und Spielerprofile → Profil → Statistik zeigen dieselben Werte. Nicht regulär entschiedene Einträge sind als **Ohne Matchwertung** gekennzeichnet.
+
+In der Statistik filtern **Gesamt**, **Letzte 30 Tage** und **Letztes Spiel** die Kennzahlen und Trefferverteilung gemeinsam. Die Prozente an der Scheibe beziehen sich auf alle gespeicherten Scheibentreffer der Auswahl. Die Sprungleiste für **Treffer-Heatmap**, **Trefferverteilung** und **X01 nach Legs** bleibt beim Scrollen sichtbar.
 
 ![Home mit Spielen, Spielerprofilen, Statistiken und Geräteverbindung.](../src/client/public/spielanleitung/bilder/01-home.jpg)
 
@@ -156,7 +158,7 @@ Die App sammelt und prüft Trainingsmaterial. Ein tatsächlicher Modelltrainings
 
 ## 7. Einen Wurf prüfen, ändern oder löschen
 
-Tippe auf **Dart 1**, **Dart 2** oder **Dart 3**, um genau diesen Wurf zu prüfen. Je nach vorhandenem Kamerabild kannst du den Treffer im Bild anpassen oder über **Punkte eingeben** das Feld auswählen.
+Tippe auf **Dart 1**, **Dart 2** oder **Dart 3**, um genau diesen Wurf zu prüfen. Unter **Alle** siehst du bei genügend Platz die Scheibe über der Punkteauswahl. **Punkte** und **Scheibe** zeigen jeweils nur die gewählte Eingabe. DartBrain merkt sich die Auswahl pro Browser. Bei einem vorhandenen Kamerabild kannst du die Trefferposition außerdem direkt im Bild korrigieren.
 
 Mit **Wurf prüfen** an einer Dartkarte öffnest du den erkannten Wert und das Trefferbild, sofern eines vorliegt. Bestätige den angezeigten Wert, öffne die Korrektur oder entferne eine Doppelzählung.
 
@@ -174,7 +176,7 @@ Gespeicherte Wurfbilder stehen bei der Prüfung früherer Aufnahmen wieder zur V
 
 Unter **Einstellungen → Spiel → Kamera-Checkout zuerst prüfen** kannst du lokale X01-Finishes vor dem Siegereffekt prüfen. **Checkout bestätigen** öffnet nach dem Effekt die Rundenübersicht. Über **Würfe korrigieren** gelangst du zuerst zu den Dartkarten zurück. Bei deaktivierter Option löst ein Checkout seine Trefferregel sofort aus. **Checkout** und **Bust** haben Vorrang vor Regeln für Double, Triple oder andere Treffer. Sind für einen Effekt mehrere GIFs hinterlegt, wird eines zufällig ausgewählt. Bei längerem Ton bleibt das letzte GIF-Bild bis zum Tonende sichtbar.
 
-Nach den Checkout-Effekten erscheint die Rundenübersicht mit **🏆 Ben ist der Gewinner!** beziehungsweise dem Namen des Rundensiegers. Der Gewinner steht mit Profilbild, Pokalsymbol und hervorgehobener Überschrift im aktiven DartBrain-Theme; Farben und Kartenflächen passen sich auch beim Wechsel zwischen hell und dunkel an. Wähle die Spieler-Tabs mit Profilbild, Namen und Restpunkten, um die jeweilige Runden-Heatmap und die getroffenen Felder anzusehen. Die Heatmap zeigt Kameratreffer und im Trefferbild bestätigte Positionen; reine Punkteingaben haben keine gemessene Position. Die zusätzliche Trefferverteilungs-Grafik erscheint hier nicht.
+Nach den Checkout-Effekten erscheint die Rundenübersicht mit **🏆 Mr. Dick ist der Gewinner!** beziehungsweise dem Namen des Rundensiegers. Der Gewinner steht mit Profilbild, Pokalsymbol und hervorgehobener Überschrift im aktiven DartBrain-Theme; Farben und Kartenflächen passen sich auch beim Wechsel zwischen hell und dunkel an. Wähle die Spieler-Tabs mit Profilbild, Namen und Restpunkten, um die jeweilige Runden-Heatmap und die getroffenen Felder anzusehen. Die Heatmap zeigt Kameratreffer und im Trefferbild bestätigte Positionen; reine Punkteingaben haben keine gemessene Position. Die zusätzliche Trefferverteilungs-Grafik erscheint hier nicht.
 
 Die Aktionen unten bleiben beim Scrollen sichtbar. **Weiter** bestätigt den Übergang in die nächste Runde. Am natürlichen Matchende heißt die Abschlussaktion **Spiel abschließen**. **Spiel beenden** bricht die Partie ab. Über **Treffer prüfen / korrigieren** kommst du vor der Bestätigung zurück zu den Würfen.
 
@@ -204,9 +206,9 @@ Die Umsetzung unterstützt Dateinamen und CSV-Zuordnungen aus [Tools for Autodar
 
 ![Caller mit lokaler Stimmenbibliothek und getrennten Ansageoptionen.](../src/client/public/spielanleitung/bilder/11-caller.png)
 
-![Stimmenbibliothek mit tatsächlich lokal geladenem Russ-Bray-Paket.](../src/client/public/spielanleitung/bilder/12-caller-bibliothek.png)
+![Stimmenbibliothek mit einem lokal installierten Beispielpaket für Russ Bray.](../src/client/public/spielanleitung/bilder/12-caller-bibliothek.png)
 
-![Lokal importiertes Daniel-Paket mit 8.540 eindeutigen Dateien.](../src/client/public/spielanleitung/bilder/13-caller-daniel.png)
+![Lokal importiertes Beispielpaket für Daniel mit Testdaten.](../src/client/public/spielanleitung/bilder/13-caller-daniel.png)
 
 <a id="themes"></a>
 
@@ -224,7 +226,7 @@ Unter **Home → Einstellungen → Darstellung** wählst du den Farbstil. Im Spi
 
 ## Bilder reproduzieren
 
-Die Bilder entstehen ausschließlich in einer temporären lokalen Testinstanz mit Beispielprofilen und den Fotos unter `tests/media`. Der opt-in Test `tests/e2e/spielanleitung-capture.spec.ts` greift weder auf laufende Spiele noch auf Haushaltskameras zu. Mit dem installierten Playwright-Chromium regeneriert dieser Aufruf die acht Ablaufbilder:
+Die Aufnahmen entstehen in einer temporären lokalen Testinstanz mit Beispielprofilen und den Testfotos unter `tests/media`. Der opt-in Test `tests/e2e/spielanleitung-capture.spec.ts` erfasst die Spiel- und Kameraabläufe in der iPad-Auflösung 1180 × 820:
 
 ```sh
 DARTBRAIN_CAPTURE_GUIDE=1 npx playwright test -c playwright.guide.config.ts
@@ -232,4 +234,4 @@ DARTBRAIN_CAPTURE_GUIDE=1 npx playwright test -c playwright.guide.config.ts
 
 Bei einem systemseitigen Chromium kann zusätzlich `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` gesetzt werden. Der Test bleibt bei normalen Testläufen übersprungen.
 
-Die drei Theme-Abbildungen stammen aus `tests/e2e/theme-defaults.spec.ts`, jeweils Board und Gewinneransicht der isolierten Testinstanz.
+Die Farbstil-Aufnahmen zeigen dieselbe Spielansicht mit unterschiedlicher Darstellung. Die Caller-Aufnahmen verwenden lokal installierte Beispielpakete in der isolierten Testinstanz.
