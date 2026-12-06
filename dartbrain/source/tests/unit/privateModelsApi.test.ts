@@ -52,6 +52,19 @@ describe('private model API', () => {
     expect((await request('', { headers: operatorHeaders, method: 'PUT' })).status).toBe(405);
   });
 
+  it('permits only the authenticated Home Assistant panel to forward model requests', async () => {
+    const key = 'a4'.repeat(32);
+    const headers = {
+      'X-Ingress-Path': '/api/ingress/dartbrain_app', 'X-DartBrain-Model-Proxy': key,
+      'X-Forwarded-For': '203.0.113.1', 'Sec-Fetch-Site': 'same-origin',
+    };
+    expect((await request('', { headers })).status).toBe(403);
+    await writeFile(join(directory, 'private-model-proxy'), key + '\n', { mode: 0o600 });
+    expect((await request('', { headers: {...headers, 'X-DartBrain-Model-Proxy': '5e'.repeat(32)} })).status).toBe(403);
+    expect((await request('', { headers: {...headers, 'X-Ingress-Path': '/api/ingress/other'} })).status).toBe(403);
+    expect(await (await request('', { headers })).json()).toEqual({ models: [] });
+  });
+
   it('excludes missing, unpinned and symlinked weights and does not expose arbitrary files', async () => {
     const models = join(directory, 'private-models');
     await mkdir(models);

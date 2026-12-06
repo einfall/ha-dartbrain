@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, type FileHandle } from 'node:fs/promises';
+import { lstat, open, readFile, type FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { BlockList, isIP } from 'node:net';
 import { join } from 'node:path';
@@ -30,15 +30,29 @@ for (const [address, prefix] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as
   lan.addSubnet(address, prefix, 'ipv6');
 }
 
-function authorize(req: IncomingMessage) {
+async function isAuthenticatedIngress(req: IncomingMessage): Promise<boolean> {
+  const presented = req.headers['x-dartbrain-model-proxy'];
+  if (req.headers['x-ingress-path'] !== '/api/ingress/dartbrain_app'
+    || typeof presented !== 'string' || !/^[0-9a-f]{64}$/.test(presented)
+    || !isTrustedSettingsBrowser(req)) return false;
+  const secret = await readFile(join(dartbrainDataDir(), 'private-model-proxy'), 'utf8').catch(() => '');
+  const expected = secret.trim();
+  return /^[0-9a-f]{64}$/.test(expected)
+    && timingSafeEqual(Buffer.from(presented, 'hex'), Buffer.from(expected, 'hex'));
+}
+
+async function authorize(req: IncomingMessage) {
   const peer = req.socket.remoteAddress?.replace(/^::ffff:(?=\d)/, '') ?? '';
   const family = isIP(peer);
   if (!family || !lan.check(peer, family === 4 ? 'ipv4' : 'ipv6')
-    || req.headers.forwarded !== undefined || req.headers['x-forwarded-for'] !== undefined
-    || req.headers['x-forwarded-host'] !== undefined
     || (req.headers['sec-fetch-site'] !== undefined && req.headers['sec-fetch-site'] !== 'same-origin')
     || !isWebSocketOriginAllowed(req, CONFIG.server.allowedOrigins)) {
     throw new InputError('Private Modelle sind nur direkt im Heimnetz verfügbar.', 403);
+  }
+  if (await isAuthenticatedIngress(req)) return;
+  if (req.headers.forwarded !== undefined || req.headers['x-forwarded-for'] !== undefined
+    || req.headers['x-forwarded-host'] !== undefined) {
+    throw new InputError('Private Modelle sind nur direkt im Heimnetz oder im Home-Assistant-Panel verfügbar.', 403);
   }
   if (validOperatorKey(req.headers.authorization) || isTrustedSettingsBrowser(req) || isLocalMatchController(req)) return;
   if (isInstallationBrowser(req)) {
@@ -85,7 +99,7 @@ async function openVerifiedModel(directory: string, key: LocalAlternativeModelKe
 export async function handlePrivateModels(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
   const prefix = '/private-models';
   if (path !== prefix && !path.startsWith(prefix + '/')) return false;
-  authorize(req);
+  await authorize(req);
   if (req.method !== 'GET') throw new InputError('GET erforderlich.', 405);
 
   const directory = join(dartbrainDataDir(), 'private-models');
@@ -104,7 +118,7 @@ export async function handlePrivateModels(req: IncomingMessage, res: ServerRespo
     if (!file || !isLocalAlternativeModel(key)) throw new InputError('Private Modelldatei nicht gefunden.', 404);
     const { size } = privateModels[key];
     try {
-      res.writeHead(200, { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': size });
+      res.writeHead(200, { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': size, 'X-DartBrain-Model-Bytes': size });
       await pipeline(file.createReadStream({ start: 0, end: size - 1, autoClose: false }), res);
     } finally { await file.close(); }
   }

@@ -14,6 +14,13 @@ The instance owner can place any of the documented model files in `private-model
 
 Refresh DartBrain so it checks which files are available to the installation's controller or paired cameras. An available file becomes active on a given camera after inference succeeds there. The devices load the selected file from their DartBrain instance and run the inference locally.
 
+An authenticated Home Assistant panel can use the same files through a configured DartBrain
+Ingress proxy. Give the panel a dedicated random 32-byte token, stored as 64 lowercase hexadecimal
+characters in the instance's `private-model-proxy` file with mode `0600`. Set the proxy's upstream
+`X-DartBrain-Model-Proxy` header from a Home Assistant secret. The proxy must be a trusted settings
+client and use `/api/ingress/dartbrain_app`. Direct camera access continues to use the usual device
+and board permissions.
+
 ## Dart Sense
 
 - Source: [`bnww/dart-sense`, commit `6cbcb9192c30157415a8ef8658ece17cda044a85`](https://github.com/bnww/dart-sense/tree/6cbcb9192c30157415a8ef8658ece17cda044a85). Use the pinned [`weights.pt`](https://github.com/bnww/dart-sense/blob/6cbcb9192c30157415a8ef8658ece17cda044a85/weights.pt).

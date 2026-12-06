@@ -96,7 +96,8 @@ export async function loadLocalAlternativeModel(key: LocalAlternativeModelKey): 
   if (blob) return loadAlternative(key, new Uint8Array(await blob.arrayBuffer()));
   const response = await requestInstanceModel('/' + key, 60_000);
   if (!response.ok) throw new Error('Die Modelldatei ist auf diesem Gerät und in der DartBrain-Instanz nicht verfügbar.');
-  const size = Number(response.headers.get('Content-Length'));
+  // Ingress streams large responses and strips the upstream Content-Length.
+  const size = Number(response.headers.get('X-DartBrain-Model-Bytes') ?? response.headers.get('Content-Length'));
   if (!size || size > maxModelBytes) throw new Error('Die bereitgestellte Modelldatei hat eine ungültige Größe.');
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== size) throw new Error('Die bereitgestellte Modelldatei wurde nicht vollständig geladen.');

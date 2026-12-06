@@ -1,3 +1,7 @@
+## 1.16.3
+
+- Das authentifizierte Home-Assistant-Panel kann die privaten Spitzendetektoren über den eingerichteten Ingress-Proxy laden.
+
 ## 1.16.2
 
 - Privat bereitgestellte Modelle von Dart Sense und DeepDarts sind auf freigegebenen Spielanzeigen und gekoppelten Kameras ohne eigenen Dateiimport verfügbar.
