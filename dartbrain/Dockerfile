@@ -4,7 +4,7 @@ WORKDIR /app
 COPY source/package.json source/package-lock.json source/.npmrc ./
 RUN npm ci --include=dev
 COPY source/ ./
-RUN npm run build && npm prune --omit=dev
+RUN npm run models:dartscribe && npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim
 WORKDIR /app

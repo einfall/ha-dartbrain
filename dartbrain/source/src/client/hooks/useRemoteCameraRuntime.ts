@@ -64,7 +64,8 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
    const projection=active?computeDistortionCorrectedSpider(active.keypoints,sliderValueToLensK1(active.lens),s.boardThreshold,true):null;
    return {transmission:bridge.transmission?.getSnapshot(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId??v.cameraDeviceId,cameraActive:r.camera.active,cameraResolution:r.cameraResolution,
     cameras:v.cameras.map(c=>({deviceId:c.deviceId,label:c.label})),settings:{model:r.modelKey==='s_1280'?'s_1280':'s_960',digitalZoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),
-     lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,confirmationFrames:s.confirmationFrames,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask},
+     lens:r.lensCalibration,boardThreshold:s.boardThreshold,tipThreshold:s.tipThreshold,confirmationFrames:s.confirmationFrames,periodicBoardChecks:s.periodicBoardChecks,boardMask:s.boardMask,
+     tipDetector:s.tipDetector,detectorState:r.tipDetector},
     capabilities:{hardwareZoom:r.camera.zoomRange(),digitalZoomMax:MAX_DIGITAL_ZOOM},
     calibration:active?{active:true,lens:active.lens,originalLens:active.originalLens,canCompute:projection!.canCompute,
      rings:projection!.rings.map(p=>simplify(p,32)),radials:projection!.radials.map(p=>simplify(p,4)),keypoints:active.keypoints.slice(0,32).map(k=>k.map(rounded))}:null};
@@ -158,7 +159,8 @@ export function useRemoteCameraRuntime(vision:Vision,bridge:CameraRemoteBridge|u
     if(p.boardThreshold!==undefined||p.tipThreshold!==undefined)v.setThresholds({board:p.boardThreshold,tip:p.tipThreshold});
     if(p.confirmationFrames!==undefined)v.setConfirmationFrames(p.confirmationFrames);
     if(p.periodicBoardChecks!==undefined)v.setPeriodicBoardChecks(p.periodicBoardChecks);
-    if(p.model!==undefined)await v.setModel(p.model);
+    if(p.model!==undefined && !await v.setModel(p.model))throw new Error('Leere die Scheibe und versuche den Modellwechsel erneut.');
+    if(p.tipDetector!==undefined)v.setTipDetector(p.tipDetector);
    }else if(action.kind==='calibration_begin'){
     if(!calibration.current){calibration.current={originalLens:r.lensCalibration,lens:r.lensCalibration,keypoints:[],wasArmed:r.motion.isArmed(),cameraLabel:r.camera.label,cameraDeviceId:r.camera.settings.deviceId,model:r.modelKey,zoom:r.digitalZoom,hardwareZoom:Number((r.camera.settings as {zoom?:number}).zoom??r.camera.storedZoom()??1),frozen:null,runtime:r};r.motion.disarm();r.setKeepInputFrame(true);setCalibrating(true);try{await capture();}catch(error){cancel();throw error;}}
    }else if(action.kind==='calibration_capture')await capture();

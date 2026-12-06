@@ -1,3 +1,9 @@
+## 1.16.0
+
+- Pro Kamera lassen sich DartBrain 960/1280 und der experimentelle dartscribe-Spitzendetektor wählen. Die Kamera zeigt das tatsächlich aktive Modell und wartet beim Wechsel auf eine leere Scheibe.
+- Der Modellvergleich wertet dieselben Referenzbilder oder unabhängig geprüften Originalaufnahmen mit gemeinsamer Kalibrierung aus. Er zeigt Spitzen, Feldtreffer, Abweichungen und Laufzeiten.
+- Privat bereitgestellte Modelle von Dart Sense und DeepDarts D2/D1 stehen nach erfolgreicher Prüfung für lokale Bildvergleiche bereit.
+
 ## 1.15.24
 
 - Die Leerprüfung zeigt direkt am Board, welche Kamera noch eine Spitze meldet und wie aktuell ihre Meldung ist.

@@ -1,5 +1,6 @@
 import type { Point2D } from './vision/types';
 import { validCameraTransmission, type CameraTransmissionSample } from './cameraTransmission';
+import { validTipDetector, type TipDetectorKey, type TipDetectorState } from './vision/detectorSettings';
 
 export interface CameraSettingsPatch {
   digitalZoom?: number;
@@ -9,6 +10,7 @@ export interface CameraSettingsPatch {
   confirmationFrames?: number;
   periodicBoardChecks?: boolean;
   model?: 's_960' | 's_1280';
+  tipDetector?: TipDetectorKey;
   cameraDeviceId?: string;
 }
 export type CameraControlAction =
@@ -46,6 +48,7 @@ export interface CameraControlSnapshot {
   settings: {
     model: 's_960'|'s_1280'; digitalZoom:number; hardwareZoom:number;
     lens:number; boardThreshold:number; tipThreshold:number; confirmationFrames?:number; periodicBoardChecks:boolean;boardMask:boolean;
+    tipDetector?: TipDetectorKey; detectorState?: TipDetectorState;
   };
   capabilities: { hardwareZoom: {min:number;max:number;step:number}|null; digitalZoomMax:number };
   calibration: CameraCalibrationState|null;
@@ -63,10 +66,10 @@ export function validCameraControlAction(value:unknown):value is CameraControlAc
  if(input.kind==='settings'){
   if(Object.keys(input).some(k=>!['kind','patch'].includes(k))||!input.patch||typeof input.patch!=='object'||Array.isArray(input.patch))return false;
   const patch=input.patch as Record<string,unknown>;
-  if(!Object.keys(patch).length||Object.keys(patch).some(k=>!['digitalZoom','hardwareZoom','boardThreshold','tipThreshold','confirmationFrames','periodicBoardChecks','model','cameraDeviceId'].includes(k)))return false;
+  if(!Object.keys(patch).length||Object.keys(patch).some(k=>!['digitalZoom','hardwareZoom','boardThreshold','tipThreshold','confirmationFrames','periodicBoardChecks','model','tipDetector','cameraDeviceId'].includes(k)))return false;
   return Object.entries(patch).every(([key,v])=>key==='digitalZoom'?finiteRange(v,1,4):key==='hardwareZoom'?finiteRange(v,0,1000):
    key==='boardThreshold'||key==='tipThreshold'?finiteRange(v,0,1):key==='confirmationFrames'?finiteRange(v,1,3)&&Number.isInteger(v):key==='periodicBoardChecks'?typeof v==='boolean':
-   key==='model'?v==='s_960'||v==='s_1280':typeof v==='string'&&v.length>0&&v.length<=256);
+   key==='model'?v==='s_960'||v==='s_1280':key==='tipDetector'?validTipDetector(v):typeof v==='string'&&v.length>0&&v.length<=256);
  }
  if(input.kind==='calibration_preview')return Object.keys(input).length===2&&finiteRange(input.value,-100,100);
  return Object.keys(input).length===1&&['read','preview','calibration_begin','calibration_capture','calibration_commit','calibration_cancel'].includes(String(input.kind));
@@ -87,6 +90,9 @@ export function validCameraControlSnapshot(value:unknown):value is CameraControl
  if(!settings||!caps||!['s_960','s_1280'].includes(settings.model)||!finiteRange(settings.digitalZoom,1,4)||!finiteRange(settings.hardwareZoom,0,1000)||
   !finiteRange(settings.lens,-100,100)||!finiteRange(settings.boardThreshold,0,1)||!finiteRange(settings.tipThreshold,0,1)||typeof settings.periodicBoardChecks!=='boolean'||typeof settings.boardMask!=='boolean'||!finiteRange(caps.digitalZoomMax,1,4))return false;
  if(settings.confirmationFrames!==undefined&&(!finiteRange(settings.confirmationFrames,1,3)||!Number.isInteger(settings.confirmationFrames)))return false;
+ if(settings.tipDetector!==undefined&&!validTipDetector(settings.tipDetector))return false;
+ if(settings.detectorState!==undefined&&(!settings.detectorState||!validTipDetector(settings.detectorState.active)||
+  !['ready','loading','waiting-for-clear','recovering','fallback'].includes(settings.detectorState.status)))return false;
  const zoom=caps.hardwareZoom;
  if(zoom!==null&&(!zoom||!finiteRange(zoom.min,0,1000)||!finiteRange(zoom.max,zoom.min,1000)||!finiteRange(zoom.step,0.000001,1000)))return false;
  const c=s.calibration;if(c===null)return true;

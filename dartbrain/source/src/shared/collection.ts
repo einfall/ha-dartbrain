@@ -1,5 +1,6 @@
 import type { Point2D } from './vision/types';
 import type { TrainingFrame } from './trainingFrame';
+import type { TipDetectorKey } from './vision/detectorSettings';
 
 export type CaptureState = 'recording' | 'finishing' | 'paused';
 export type LabelOrigin = 'model' | 'manual' | 'legacy';
@@ -29,6 +30,7 @@ export interface CaptureGeometry extends Omit<TrainingFrame, 'tip'> {
   keypoints?: number[][];
   tip?: Point2D;
   modelVersion?: string;
+  tipDetector?: TipDetectorKey;
 }
 export interface CollectionSession {
   id: string; name: string; state: CaptureState; selected: boolean;

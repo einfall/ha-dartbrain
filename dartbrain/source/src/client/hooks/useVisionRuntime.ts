@@ -17,10 +17,12 @@ const MOTION_TILE_MS = 450;
 let previousRuntimeUnload = Promise.resolve();
 
 import { lensForCamera, loadSettings, saveSettings, saveSettingsForCamera, settingsForCamera, setLensForCamera, type ScorerSettings } from '../lib/scorerStorage';
+import type { TipDetectorKey, TipDetectorState } from '../../shared/vision/detectorSettings';
 
 interface Options {
   backgroundInference?: boolean;
   recoverLostBoard?: boolean;
+  scoring?: boolean;
   /** Receives board reports from the runtime. An empty array is the takeout signal. */
   onTips: (tips: BoardTip[], ms: number, frameId?: string, scanId?: string) => void;
   trainingFrames?: TrainingFrames;
@@ -44,7 +46,7 @@ import { e2eEnabled } from '../lib/e2e';
  * that can change at runtime, and tearing it down would mean reloading the model and restarting
  * the camera for the sake of a slider.
  */
-export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backgroundInference = false, recoverLostBoard = false }: Options) {
+export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backgroundInference = false, recoverLostBoard = false, scoring = false }: Options) {
   const video = useRef<HTMLVideoElement>(null);
 
   const runtimeRef = useRef<VisionRuntime | null>(null);
@@ -56,6 +58,8 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const [cameraDeviceId, setCameraDeviceId] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [status, setStatus] = useState<VisionStatus | null>(null);
+  const [tipDetector, setTipDetectorState] = useState<TipDetectorState>({ active: 'dartbrain', status: 'ready' });
+  const [modelChangeMessage, setModelChangeMessage] = useState('');
   const [frame, setFrame] = useState<FrameInfo | null>(null);
   const [settings, setSettings] = useState<ScorerSettings>(() => { const stored = loadSettings(); return settingsForCamera(stored, stored.camera); });
   const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
@@ -73,6 +77,8 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   // Held in refs so the runtime, built once, always calls the current callbacks.
   const onTipsRef = useRef(onTips);
   onTipsRef.current = onTips;
+  const scoringRef = useRef(scoring);
+  scoringRef.current = scoring;
   const onCameraActiveRef = useRef(onCameraActive);
   onCameraActiveRef.current = onCameraActive;
   /** Set by onFrame, which the runtime fires just before onTips. */
@@ -99,6 +105,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       // submit the visit while the darts are still in the board.
       onTips: (tips, frameId, scanId) => onTipsRef.current(tips, lastMs.current, frameId, scanId),
       onUncertain: setRecognitionWarning,
+      onTipDetector: setTipDetectorState,
       onStatus: (next) => {
         setStatus(next);
         if (next.stage === 'model') cameraDiagnostic('vision.model-status', { text: next.text });
@@ -138,6 +145,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       },
     });
     void runtime.setModel(stored.model);
+    runtime.setTipDetector(stored.tipDetector);
     runtime.setThresholds({ board: stored.boardThreshold, tip: stored.tipThreshold });
     runtime.setConfirmationFrames(stored.confirmationFrames);
     runtime.setPeriodicBoardChecks(stored.periodicBoardChecks);
@@ -231,6 +239,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
         if (current !== cameraOperation.current || !runtime.camera.active) return;
         setCameraResolution(runtime.cameraResolution);
       }
+      runtime.setTipDetector(saved.tipDetector);
       setCameraActive(true);
       onCameraActiveRef.current(true);
       // Prime the complete pipeline once without waiting for motion. When the model runs in a
@@ -309,7 +318,13 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   /** Dedicated scorers request capture at the model size. The iPad keeps its active stream. */
   const setModel = useCallback(async (model: string) => {
     const runtime = runtimeRef.current;
-    if (!runtime || !MODELS[model]) return;
+    if (!runtime || !MODELS[model]) return false;
+    setModelChangeMessage('');
+    if (runtime.modelKey === model) return true;
+    if (scoringRef.current && runtime.camera.active && !await runtime.checkEmptyForModelSwitch()) {
+      setModelChangeMessage('Leere die Scheibe und versuche den Modellwechsel erneut.');
+      return false;
+    }
     const label = runtime.camera.label || loadSettings().camera;
     setSettings(settingsForCamera(saveSettingsForCamera(label, { model }), label));
     if (backgroundInference) {
@@ -318,8 +333,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
       frameRef.current = null;
     }
     await runtime.setModel(model);
-    if (backgroundInference) return;
-    if (!runtime.camera.active) return;
+    if (backgroundInference || !runtime.camera.active) return true;
     const current = cameraDeviceId || cameras.find((c) => c.label === runtime.camera.label)?.deviceId;
     await stop();
     // `startPreferred` rather than nothing when the lookup misses. It matches the open camera by
@@ -328,7 +342,17 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     // never bring it back, leaving a scoring device dark because somebody changed the model.
     if (current) await start(current);
     else await startPreferred();
+    return true;
   }, [backgroundInference, cameraDeviceId, cameras, start, startPreferred, stop]);
+
+  const setTipDetector = useCallback((key: TipDetectorKey) => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    const label = runtime.camera.label || loadSettings().camera;
+    if (!label) return;
+    setSettings(settingsForCamera(saveSettingsForCamera(label, { tipDetector: key }), label));
+    runtime.setTipDetector(key);
+  }, []);
 
   const setThresholds = useCallback((next: { board?: number; tip?: number }) => {
     const runtime = runtimeRef.current;
@@ -408,6 +432,9 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     applyZoom,
     updateDigitalZoom,
     setModel,
+    setTipDetector,
+    tipDetector,
+    modelChangeMessage,
     setThresholds,
     setConfirmationFrames,
     setComputeOptions,

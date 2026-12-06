@@ -1,5 +1,6 @@
 import {expect,type Browser,type BrowserContext,type Locator,type Page} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
+import {existsSync} from 'node:fs';
 import {operatorKey,test} from './dartbrain-fixtures';
 import {openCameraMenu} from './cameraMenuHelpers';
 import {installFakeCamera,showScene} from './fakeCamera';
@@ -151,6 +152,51 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await expect(page.locator('.top-bar').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(0);
  await expect(page.locator('[data-grid-item="board"]').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(1);
 }
+
+test('switches real tip detectors in the camera menu only on an empty board', async ({page,context}) => {
+  test.skip(!existsSync(new URL('../../src/client/public/models/dartscribe.onnx', import.meta.url)), 'Run npm run models:dartscribe first.');
+  test.setTimeout(150_000);
+  const inferenceRequests: string[] = [];
+  page.on('request', request => { if (request.url().endsWith('/models/dartscribe.onnx')) inferenceRequests.push(request.url()); });
+  await startUsbMatch(page,context);
+  const cameras = await openCameraMenu(page);
+  const choice = cameras.getByLabel('Spitzendetektor dieser Kamera');
+  await expect(choice).toHaveValue('dartbrain');
+  expect(inferenceRequests).toHaveLength(0);
+  await choice.selectOption('dartscribe');
+  await expect(cameras.getByText(/^Aktiv: dartscribe/)).toBeVisible({timeout:60_000});
+  expect(inferenceRequests).toHaveLength(1);
+  await closeSettings(cameras);
+  await showScene(page,'darts');
+  const menu = await openCameraMenu(page);
+  await menu.getByLabel('Spitzendetektor dieser Kamera').selectOption('dartbrain');
+  await expect(menu.getByText(/Auswahl wird nach zwei frischen Bildern/)).toBeVisible();
+  await expect(page.getByTestId('visit-total')).toHaveText('0');
+  await showScene(page,'empty');
+  await expect(menu.getByText(/^Aktiv: DartBrain 960$/)).toBeVisible({timeout:60_000});
+  await closeSettings(menu);
+  await showScene(page,'darts');
+  await expect(page.getByTestId('visit-total')).toHaveText('140',{timeout:45_000});
+});
+
+test('preserves the per-camera tip detector preference when ONNX is missing', async ({page,context}) => {
+  test.setTimeout(120_000);
+  await page.route('**/models/dartscribe.onnx', route => route.fulfill({status:404}));
+  await startUsbMatch(page,context);
+  const menu = await openCameraMenu(page);
+  await menu.getByLabel('Spitzendetektor dieser Kamera').selectOption('dartscribe');
+  await expect(menu.getByText(/^Aktiv: DartBrain 960 · dartscribe konnte nicht verwendet werden/)).toBeVisible({timeout:25_000});
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('dartbrain_scorer_settings') ?? '{}')
+    .profilesByCamera?.['USB Board']?.tipDetector)).toBe('dartscribe');
+  await closeSettings(menu);
+  await page.reload();
+  const reopened = await openCameraMenu(page);
+  await expect(reopened.getByLabel('Spitzendetektor dieser Kamera')).toHaveValue('dartscribe',{timeout:30_000});
+  await expect(reopened.getByText(/^Aktiv: DartBrain 960 · dartscribe konnte nicht verwendet werden/)).toBeVisible({timeout:30_000});
+  await closeSettings(reopened);
+  await showScene(page,'darts');
+  await expect(page.getByTestId('visit-total')).toHaveText('140',{timeout:45_000});
+});
 
 test('selects USB and two phone views on the tablet and preserves isolated zoom and lens calibrations',async({browser,page,context,baseURL},testInfo)=>{
  test.setTimeout(240000);

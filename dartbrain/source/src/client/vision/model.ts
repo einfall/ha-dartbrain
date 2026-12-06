@@ -223,6 +223,12 @@ export async function unloadModel() {
   currentModelUrl = null;
 }
 
+/** A comparison must never replace or dispose the runner in use by the scoring camera. */
+export async function loadIndependentWasmModel(modelUrl: string): Promise<ModelRunner> {
+  await ensureLiteRtReady();
+  return loadWasmRunner(modelUrl);
+}
+
 async function loadWebGpuRunner(modelUrl: string) {
   const model = await loadAndCompile(modelUrl, { accelerator: "webgpu" });
   return createWebGpuRunner(model);

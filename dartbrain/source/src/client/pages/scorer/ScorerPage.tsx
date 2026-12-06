@@ -124,7 +124,7 @@ export function ScorerPage({
     onTips(tips, ms, frameId, scanId);
   }, [onTips]);
 
-  const vision = useVisionRuntime({ onTips: onTipsWithMeter, onCameraActive, trainingFrames });
+  const vision = useVisionRuntime({ onTips: onTipsWithMeter, onCameraActive, trainingFrames, scoring });
 
   useEffect(() => { vision.runtimeRef.current?.setAwaitingBoardClear(scoring && awaitingBoardClear); }, [scoring, awaitingBoardClear, vision.ready, vision.runtimeRef]);
 

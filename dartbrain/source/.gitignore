@@ -5,6 +5,7 @@ node_modules/
 /coverage/
 /test-results/
 /playwright-report/
+src/client/public/models/dartscribe.onnx
 /*.local.config.ts
 *.tsbuildinfo
 *.log

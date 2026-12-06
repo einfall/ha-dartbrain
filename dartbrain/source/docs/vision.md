@@ -83,6 +83,37 @@ The implementation is in [`server/scoring/`](../src/server/scoring/), principall
 [`tracker.ts`](../src/server/scoring/tracker.ts), and
 [`session.ts`](../src/server/scoring/session.ts).
 
+## Comparing tip detectors on the same images
+
+The camera menu exposes the per-camera tip detector and the active runtime. The DartBrain 960/1280
+choice continues to supply calibration. [Dartscribe](dartscribe-model.md) uses that same geometry
+and can become active after successful inference and two fresh empty observations. Its experimental
+live output requires independent DartBrain support for each scored tip. The offline comparison
+evaluates each detector on its own. [Local model files](local-tip-models.md) document Dart Sense and
+DeepDarts preparation, license status, checksums and desktop measurements.
+
+Open **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen**.
+Choose the two reference photos or an image collection. Collection samples need independent review
+in **Bilder prüfen**. A confirmed empty view is a valid sample. The comparison uses the fields and
+positions saved with that review. Reference photos have known fields and counts with no annotated
+positions. They contain an empty board and a board with S20 and two T20s.
+
+All detectors receive the same image and use the same calibration for it. Collection photos use the
+calibration saved with the original. Each reference photo uses the DartBrain 1280 calibration.
+Choose a shared minimum tip confidence. Confidence scales vary between models, so compare runs at
+more than one cutoff before drawing conclusions. A marked tip is paired with at most one prediction
+within 5.6 mm. Position error is the median distance over these pairs. The correct-field denominator
+is the total number of labelled tips on the evaluated images. For known fields without coordinates,
+the comparison uses matching field counts, then remaining counts for missing and extra tips.
+
+Timing includes preprocessing, inference and projection after two warmup runs for each detector.
+The first reference-only baseline in desktop Chromium with CPU/WASM used two images and three darts.
+At 80% confidence DartBrain 1280 and 960 each matched all three fields, while dartscribe found no
+tips. At 10% confidence dartscribe found three tips and matched one of three fields. This small
+sample cannot support a change to the default model. To compare accuracy on the iPad USB setup,
+collect separately reviewed shots from that setup and run the test in the iPad's browser. The
+offline comparison reads images and shows predictions without submitting a game event.
+
 ## What the tests cover
 
 | | where | what it pins |

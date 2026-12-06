@@ -1,6 +1,6 @@
 {
   "name": "dartbrain",
-  "version": "1.15.24",
+  "version": "1.16.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -13,7 +13,8 @@
     "start": "node --import tsx src/server/start.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "models:dartscribe": "node scripts/fetch-dartscribe.mjs"
   },
   "dependencies": {
     "mqtt": "^5.16.1",
@@ -32,6 +33,7 @@
     "@webgpu/types": "^0.1.74",
     "esbuild": "^0.28.2",
     "mqtt-packet": "^9.0.2",
+    "onnxruntime-web": "1.31.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-grid-layout": "^2.3.0",

@@ -10,6 +10,7 @@ import { trainingImageToBoard, type TrainingFrame } from '../shared/trainingFram
 import { boardCount, type DartThrow, type MatchState } from '../shared/types';
 import type { Point2D } from '../shared/vision/types';
 import type { CaptureGeometry, CollectionImage, DiagnosticCaptureStatus } from '../shared/collection';
+import { validTipDetector } from '../shared/vision/detectorSettings';
 import { dartbrainDataDir, writePrivateJson } from './dartbrainStorage';
 import { InputError } from './effectAssets';
 import {
@@ -217,6 +218,7 @@ function readFrame(raw:unknown,png:Buffer,item:Pending):CaptureGeometry {
   if(item.capture.role==='after'&&item.capture.frameId!=='latest'&&f.frameId!==undefined&&f.frameId!==item.capture.frameId)
     throw new InputError('Die Aufnahme gehört zu einem anderen Kamerabild.');
   if(typeof f.modelVersion==='string'&&/^[A-Za-z0-9_.:-]{1,180}$/.test(f.modelVersion))geometry.modelVersion=f.modelVersion;
+  if(validTipDetector(f.tipDetector))geometry.tipDetector=f.tipDetector;
   if(f.keypoints!==undefined) {
     if(!Array.isArray(f.keypoints)||f.keypoints.length>128||!f.keypoints.every(p=>Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)))
       throw new InputError('Ungültige ursprüngliche Modellvorhersagen.');

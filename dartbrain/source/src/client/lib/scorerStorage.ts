@@ -7,6 +7,7 @@
 import type { MediaTier } from '../../shared/media';
 import { DEFAULT_BOARD_THRESHOLD, DEFAULT_TIP_THRESHOLD } from '../../shared/vision/constants';
 import { DEFAULT_CONFIRMATION_FRAMES, normalizeConfirmationFrames } from '../../shared/vision/recognitionSettings';
+import { validTipDetector, type TipDetectorKey } from '../../shared/vision/detectorSettings';
 import { clampMinutes, GRACE_MINUTES, STANDBY_MINUTES } from './scorerPower';
 
 const DEVICE_KEY = 'dartbrain_scorer_device';
@@ -23,6 +24,7 @@ export interface ScorerIdentity {
 
 export interface ScorerSettings {
   model: string;
+  tipDetector: TipDetectorKey;
   periodicBoardChecks: boolean;
   boardThreshold: number;
   tipThreshold: number;
@@ -96,7 +98,7 @@ export interface ScorerSettings {
 }
 
 export type CameraRecognitionSettings = Pick<ScorerSettings, 'model' | 'boardThreshold' | 'tipThreshold' | 'periodicBoardChecks'>
-  & Partial<Pick<ScorerSettings, 'confirmationFrames'>>;
+  & Partial<Pick<ScorerSettings, 'confirmationFrames' | 'tipDetector'>>;
 
 // The remembered camera and its zoom are NOT here: they live in vision/camera.js, which is the
 // module that knows a camera by its label and applies the zoom to the track.
@@ -106,6 +108,7 @@ export type CameraRecognitionSettings = Pick<ScorerSettings, 'model' | 'boardThr
 // re-tuned, and a second copy here is a second thing to forget.
 const SETTINGS_DEFAULTS: ScorerSettings = {
   model: 's_960',
+  tipDetector: 'dartbrain',
   periodicBoardChecks: false,
   boardThreshold: DEFAULT_BOARD_THRESHOLD,
   tipThreshold: DEFAULT_TIP_THRESHOLD,
@@ -197,6 +200,7 @@ export function loadSettings(): ScorerSettings {
       zoomByCamera: { ...stored.zoomByCamera },
       digitalZoomByCamera: { ...stored.digitalZoomByCamera },
       profilesByCamera: readCameraProfiles(stored.profilesByCamera),
+      tipDetector: 'dartbrain',
       confirmationFrames: normalizeConfirmationFrames(stored.confirmationFrames),
       // Clamped on the way out rather than on the way in, so a value hand-edited into storage — or
       // left behind by an older build — cannot switch off a limit that exists to protect a battery.
@@ -243,6 +247,7 @@ function readCameraProfiles(value: unknown): Record<string, CameraRecognitionSet
       || typeof profile.periodicBoardChecks !== 'boolean') continue;
     Object.defineProperty(profiles, label, { value: { model: profile.model, boardThreshold: profile.boardThreshold,
       tipThreshold: profile.tipThreshold, periodicBoardChecks: profile.periodicBoardChecks,
+      ...(validTipDetector(profile.tipDetector) && { tipDetector: profile.tipDetector }),
       confirmationFrames: normalizeConfirmationFrames(profile.confirmationFrames) }, enumerable: true, configurable: true, writable: true });
   }
   return profiles;
@@ -259,7 +264,8 @@ export function saveSettingsForCamera(cameraLabel: string, patch: Partial<Camera
   const settings = loadSettings(), effective = settingsForCamera(settings, cameraLabel);
   return saveSettings({ profilesByCamera: { ...settings.profilesByCamera, [cameraLabel]: {
     model: effective.model, boardThreshold: effective.boardThreshold, tipThreshold: effective.tipThreshold,
-    periodicBoardChecks: effective.periodicBoardChecks, confirmationFrames: effective.confirmationFrames, ...patch,
+    periodicBoardChecks: effective.periodicBoardChecks, confirmationFrames: effective.confirmationFrames,
+    tipDetector: effective.tipDetector, ...patch,
   } } });
 }
 

@@ -1,6 +1,7 @@
 import type { RecognitionUncertainty } from '../../../shared/vision/types';
 import { CameraTransmissionReadout } from '../../components/CameraTransmissionReadout';
 import { RecognitionSettings } from '../../components/RecognitionSettings';
+import { TipDetectorControl } from '../../components/TipDetectorControl';
 import type {CameraRemoteBridge} from '../../lib/cameraRemoteBridge';
 import {useRemoteCameraRuntime} from '../../hooks/useRemoteCameraRuntime';
 import { Alert, Box, Button, Divider, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
@@ -59,7 +60,7 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
     (/iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
   const vision = useVisionRuntime({
     onTips: link.sendTips,
-    trainingFrames, onCameraActive, backgroundInference, recoverLostBoard: true,
+    trainingFrames, onCameraActive, backgroundInference, recoverLostBoard: true, scoring: link.scoring,
   });
   const {calibrating:remoteCalibrating,calibrationCanvas}=useRemoteCameraRuntime(vision,remoteCamera);
   const { ready, listCameras, start, stop, cameraActive, cameraDeviceId, runtimeRef, digitalZoom, frame } = vision;
@@ -407,6 +408,9 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
           <NativeSelect label="Erkennungsmodell" value={vision.settings.model} disabled={busy || testing}
             onChange={event => void changeModel(event.currentTarget.value)}
             data={Object.entries(MODELS).map(([value, model]) => ({ value, label: model.inputSize + ' px' }))} />
+          {vision.modelChangeMessage && <Text role="status" size="sm">{vision.modelChangeMessage}</Text>}
+          <TipDetectorControl value={vision.settings.tipDetector} state={vision.tipDetector}
+            model={vision.settings.model} disabled={busy || testing || (!cameraActive && !vision.settings.camera)} onChange={vision.setTipDetector} />
           <Switch label="Regelmäßige Kontrollbilder" description="Prüft die ruhende Scheibe zusätzlich zur Bewegungserkennung."
             checked={vision.settings.periodicBoardChecks}
             onChange={event => vision.setPeriodicBoardChecks(event.currentTarget.checked)} />

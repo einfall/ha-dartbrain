@@ -8,6 +8,9 @@ import { SessionSummary } from './SessionSummary';
 import { CollectionControls,GoalFields,selectedGoal } from './CollectionControls';
 import { CollectionGallery } from './CollectionGallery';
 import { byteLabel,collectionAction,collectionExportUrl,useCollectionStatus } from './collectionApi';
+import { deferredComponent } from '../DeferredComponent';
+
+const ModelComparison = deferredComponent(async () => ({ default: (await import('./ModelComparison')).ModelComparison }));
 
 interface DeletePlan {session:CollectionSession;datasets:DatasetVersion[];revision:string}
 export function TrainingEditor({openReview=false}:{openReview?:boolean}) {
@@ -16,6 +19,7 @@ export function TrainingEditor({openReview=false}:{openReview?:boolean}) {
   const [goalMode,setGoalMode]=useState('unlimited');
   const [goalCount,setGoalCount]=useState<number|string>(50);
   const [trialOpen,setTrialOpen]=useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [gallery,setGallery]=useState(false);
   const [plan,setPlan]=useState<DeletePlan>();
   const [clearOnly,setClearOnly]=useState(false);
@@ -83,6 +87,8 @@ export function TrainingEditor({openReview=false}:{openReview?:boolean}) {
       <Alert color="blue">Modelltraining wird erst nach der Prüfung mit echten Würfen und Kameras angebunden. Ein gesicherter Datensatz startet keinen Rechenauftrag und ersetzt keines der Originalmodelle.</Alert>
     </>}
     {notice&&<Text role="status">{notice}</Text>}
+    <Button variant="light" aria-expanded={comparisonOpen} onClick={() => setComparisonOpen(open => !open)}>Erkennungsmodelle vergleichen</Button>
+    {comparisonOpen && <ModelComparison sessions={status?.sessions ?? []} />}
     <Button variant="light" aria-expanded={trialOpen} onClick={()=>setTrialOpen(open=>!open)}>100-Wurf-Praxistest</Button>
     {trialOpen&&<FieldTrial/>}
     {gallery&&session&&<CollectionGallery sessionId={session.id} onClose={()=>setGallery(false)}/>}
