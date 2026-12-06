@@ -16,7 +16,7 @@ describe('reconnect message queue', () => {
       { type: 'update_settings', value: 3 }, { type: 'start_match' },
     ]);
   });
-  it.each(['add_dart','correct_dart','set_dart_slot','delete_dart_slot','delete_dart','undo_dart','submit_visit','confirm_board_empty','scorer_tips','media_signal','camera_control','camera_control_result'])('never replays stale %s after reconnect', type => {
+  it.each(['add_dart','correct_dart','set_dart_slot','delete_dart_slot','delete_dart','undo_dart','submit_visit','confirm_board_empty','read_board_clear','scorer_tips','media_signal','camera_control','camera_control_result'])('never replays stale %s after reconnect', type => {
     const queue = new SocketQueue();
     expect(queue.enqueue({ type }, '/match/a', 0)).toBe(false);
     expect(queue.take('/match/a', 1)).toEqual([]);

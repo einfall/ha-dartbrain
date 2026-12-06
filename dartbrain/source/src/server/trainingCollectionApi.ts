@@ -5,8 +5,8 @@ import { readLimited } from './effectImport';
 import { ensureBoardKey } from './dartbrainBoard';
 import { isWebSocketOriginAllowed } from './websocketOrigin';
 import { CONFIG } from './config';
-import { cancelTrainingSession,clearTrainingFailure,bindCollectionBoard,trainingStatus } from './trainingStore';
-import { requestMissedTrainingCapture,refreshTrainingScorers } from './scoringDevices';
+import { cancelTrainingSession,clearTrainingFailure,bindCollectionBoard,diagnosticCaptureStatus,trainingStatus } from './trainingStore';
+import { requestDiagnosticCapture,requestMissedTrainingCapture,refreshTrainingScorers } from './scoringDevices';
 import { collectionDatasetPreview,collectionDeletionPreview,collectionExport,collectionHistory,collectionImage,collectionImages,
   createCollectionDataset,createCollectionSession,clearCollectionSession,deleteCollectionSession,pauseCollectionSession,resumeCollectionSession,
   reviseCollectionImage,selectCollectionSession } from './trainingCollection';
@@ -53,8 +53,17 @@ export async function handleCollectionApi(req:IncomingMessage,res:ServerResponse
   } else if((section==='sessions'||section==='datasets')&&id&&action==='export'&&req.method==='GET') {
     const snapshot=await collectionExport(board,section==='sessions'?'session':'dataset',id);
     try {await sendTrainingZip(res,snapshot.images,id);}finally{await snapshot.release();}
+  } else if (section === 'capture' && id?.startsWith('diagnostic_') && !action && req.method === 'GET') {
+    json(res, diagnosticCaptureStatus(board, id));
   } else if(section==='capture'&&!id&&req.method==='POST') {
     const input=await body(req);
+    if (input.turn !== undefined) {
+      if (typeof input.turn !== 'string' || input.turn.length > 200 || (input.kind !== 'missed' && input.kind !== 'duplicate'))
+        throw new InputError('Ungültige Anfrage für die Wurfdiagnose.');
+      try { json(res, requestDiagnosticCapture(board, input.turn, input.kind)); }
+      catch(error) { throw new InputError(error instanceof Error ? error.message : 'Keine Kameraaufnahme möglich.', 409); }
+      return true;
+    }
     if(input.kind!=='missed'&&input.kind!=='empty')throw new InputError('Bitte Wurfbild oder Leerbild wählen.');
     try {json(res,requestMissedTrainingCapture(board,input.kind));}
     catch(error){throw new InputError(error instanceof Error?error.message:'Keine Kameraaufnahme möglich.',409);}

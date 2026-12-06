@@ -8,11 +8,14 @@ import type { DartThrow, MatchState } from '../../shared/types';
 import { addDartToMatch, pendingCheckout, submitVisitToMatch } from '../match';
 import { cameraDiagnosticsEnabled, cameraScoringDiagnostic } from '../cameraDiagnostics';
 import type { BoardTip, TipFrameRef } from '../../shared/vision/types';
-import { DartTracker } from './tracker';
+import { THROW_WINDOW_DART_RADIUS } from '../../shared/vision/constants';
+import { DartTracker, type ScoredDart } from './tracker';
 import { ThrowWindows, type TipReport, type WindowResult } from './throwWindow';
 
 /** Limit first-dart reconciliation to two nearly simultaneous observations. */
 const FIRST_DART_SYNC_MS = 300;
+/** A close group can contain distinct darts visible from just one angle. */
+const EXTRA_TIP_MIN_DISTANCE = 45_000;
 
 export type AcceptedFrameHandler = (
   match: MatchState, dart: DartThrow, deviceId: string, frame: TipFrameRef | undefined, reports?: TipReport[],
@@ -20,6 +23,7 @@ export type AcceptedFrameHandler = (
 
 export interface ScoringSessionOptions {
   acceptedFrame?: AcceptedFrameHandler;
+  requestExtraTipCheck?: (deviceIds: string[]) => void;
   /** The match these cameras are watching, or null once it is gone. Re-resolved on every use. */
   getMatch: () => MatchState | null;
   /** Which players the owning frontend controls. Empty means it controls none and scores nothing. */
@@ -41,9 +45,11 @@ export class ScoringSession {
    * a takeout needs all of them to agree, and one camera going quiet must not un-say what it said.
    */
   private readonly emptyCameras = new Set<string>();
+  private readonly clearanceChecks = new Map<string, number>();
   private readonly cameras = new Set<string>();
   private readonly latestReports = new Map<string, TipReport>();
   private readonly manualSightings = new Set<string>();
+  private deferredTips: ScoredDart[] = [];
   /** Turn associated with the physical tip tracker. */
   private visitMark: string | null = null;
 
@@ -94,6 +100,7 @@ export class ScoringSession {
     // "All of them have seen an empty board" is a statement about a different set now, and cannot
     // be carried over.
     this.emptyCameras.clear();
+    this.clearanceChecks.clear();
     this.windows.forget(deviceId);
     // A window waiting on a camera that has just left would otherwise sit open until the cap.
     this.windows.recount();
@@ -107,8 +114,10 @@ export class ScoringSession {
     this.windows.stop();
     this.tracker.reset();
     this.emptyCameras.clear();
+    this.clearanceChecks.clear();
     this.latestReports.clear();
     this.manualSightings.clear();
+    this.deferredTips = [];
   }
 
   get cameraCount(): number {
@@ -119,15 +128,23 @@ export class ScoringSession {
     return this.tracker.count;
   }
 
+  lastBoardCheck(deviceId: string, turn: string, now: number): { empty: boolean; ageMs: number } | null {
+    const observed = this.clearanceChecks.get(deviceId);
+    return this.visitMark === turn && observed !== undefined
+      ? { empty: this.emptyCameras.has(deviceId), ageMs: Math.max(0, now - observed) } : null;
+  }
+
   /** Drop any partly collected report from the old turn before passing the board on. */
   afterManualSubmit(previous: MatchState, next: MatchState): MatchState {
     const alreadyEmpty = !this.windows.hasNonEmptyPending && this.allEmpty()
       && (!previous.currentVisit || previous.currentVisit.confirmCameraMisses || Boolean(pendingCheckout(previous)));
     this.windows.stop();
+    this.deferredTips = [];
     if (alreadyEmpty) return next;
     const board = this.opts.ownerPlayerIds[0];
     if (!board || next.cameraBoardsAwaitingClear?.includes(board)) return next;
     this.emptyCameras.clear();
+    this.clearanceChecks.clear();
     return { ...next, cameraBoardsAwaitingClear: [...(next.cameraBoardsAwaitingClear ?? []), board] };
   }
 
@@ -136,9 +153,11 @@ export class ScoringSession {
     const board=this.opts.ownerPlayerIds[0];
     if (match.status!=='in_progress' || !board || !match.cameraBoardsAwaitingClear?.includes(board) || match.currentVisit?.darts.length) return null;
     this.windows.stop();this.tracker.reset();this.manualSightings.clear();this.visitMark=turnKeyOf(match);
+    this.deferredTips = [];
     for (const [deviceId, report] of this.latestReports) if (this.cameras.has(deviceId))
       for (const tip of report.tips) this.tracker.remember(tip.x,tip.y,tip.confidence,deviceId);
     this.emptyCameras.clear();
+    this.clearanceChecks.clear();
     logSessionEvent(match.id,'score.board-cleared-manual','game',{activeCameras:this.cameras.size,reason:'owner-confirmed-empty'});
     return {...match,cameraBoardsAwaitingClear:match.cameraBoardsAwaitingClear.filter(id=>id!==board)};
   }
@@ -190,6 +209,10 @@ export class ScoringSession {
       waitingForClear, visit: match.visits.length + 1, playerPosition: match.currentPlayerIndex + 1,
     });
     if (waitingForClear) {
+      const observedAt = Date.now();
+      for (const report of result.reports) {
+        if (this.cameras.has(report.deviceId)) this.clearanceChecks.set(report.deviceId, observedAt);
+      }
       if (this.allEmpty()) {
         this.tracker.reset();
         log('score.board-cleared');
@@ -211,7 +234,7 @@ export class ScoringSession {
       && result.reports.every(report => this.cameras.has(report.deviceId) && report.tips.length === 1);
     const darts = this.tracker.ingest(result.reports, diagnostics ? (tip, reason) => {
       log('score.tip-filtered', { reason, camera: tip.deviceId.slice(0, 8), x: tip.x, y: tip.y, confidence: tip.confidence });
-    } : undefined, firstDartFromEmptyBoard);
+    } : undefined, firstDartFromEmptyBoard, candidates => this.checkExtraTips(candidates, match, result, wasEmpty, log));
     if (diagnostics && firstDartFromEmptyBoard && darts[0]?.views?.length === 2 && darts[0].cameraCount === 1) {
       log('score.first-dart-views-reconciled', { elapsedMs: result.elapsedMs });
     }
@@ -279,6 +302,37 @@ export class ScoringSession {
     // Deliberately no submit here, however full the visit is.
   }
 
+  private checkExtraTips(darts: ScoredDart[], match: MatchState, window: WindowResult, wasEmpty: boolean,
+    log: (event: string, details?: Record<string, unknown>) => void): ScoredDart[] {
+    if (!this.scoringPlayerId(match) || match.currentVisit?.locked) return darts;
+    const agreed = darts.filter(dart => dart.cameraCount > 1);
+    const checkExtra = wasEmpty && !match.currentVisit?.darts.length && agreed.length === 1
+      && this.cameras.size === 2 && window.reason === 'all-cameras'
+      && window.expected === 2 && window.reports.length === 2 && window.elapsedMs <= FIRST_DART_SYNC_MS
+      && window.reports.every(report => this.cameras.has(report.deviceId));
+    const within = (a: ScoredDart, b: ScoredDart, radius: number) => Math.hypot(a.x - b.x, a.y - b.y) < radius;
+    let request = false;
+    const accepted = darts.filter(dart => {
+      const prior = this.deferredTips.find(tip => within(tip, dart, THROW_WINDOW_DART_RADIUS));
+      if (prior) {
+        if (dart.cameraCount === 1 && prior.deviceId === dart.deviceId) return false;
+        this.deferredTips = this.deferredTips.filter(tip => tip !== prior);
+        log('score.extra-tip-confirmed', { score: dart.score.label, confidence: dart.confidence });
+        return true;
+      }
+      if (dart.cameraCount !== 1 || !checkExtra || within(agreed[0], dart, EXTRA_TIP_MIN_DISTANCE)) return true;
+      // The first dart was corroborated after a single near-simultaneous report from each camera.
+      // Hold an isolated additional sighting until another angle independently sees it, even
+      // if the originating camera's tracker repeatedly reports the same stationary candidate.
+      this.deferredTips.push(dart);
+      request = true;
+      log('score.extra-tip-deferred', { score: dart.score.label, confidence: dart.confidence });
+      return false;
+    });
+    if (request) this.opts.requestExtraTipCheck?.([...this.cameras]);
+    return accepted;
+  }
+
   private onEmptyBoard(match: MatchState, log: (event: string, details?: Record<string, unknown>) => void): void {
     const filled = match.currentVisit?.darts.length ?? 0;
     // Nothing to send. This is also the guard that stops a camera pointed at an empty board from
@@ -295,7 +349,7 @@ export class ScoringSession {
 
     if (pendingCheckout(match)) { log('score.takeout-awaiting-round-start', { reason: 'checkout' }); return; }
     const requiredDarts = this.armThreshold(match);
-    if (filled < requiredDarts) {
+    if (filled < requiredDarts || (this.deferredTips.length > 0 && !match.currentVisit?.locked)) {
       log('score.takeout-awaiting-confirmation', { darts: filled, requiredDarts });
       const visit = match.currentVisit!;
       if (!visit.confirmCameraMisses && visit.darts.some(dart => dart.detection)) {
@@ -319,8 +373,10 @@ export class ScoringSession {
     if (mark === this.visitMark) return;
     const first = this.visitMark === null;
     this.visitMark = mark;
+    this.clearanceChecks.clear();
     this.tracker.reset();
     this.manualSightings.clear();
+    this.deferredTips = [];
     if (first && match?.currentVisit && this.scoringPlayerId(match)) {
       // On a restored match the scoring session starts after some of its darts were accepted.
       for (const dart of match.currentVisit.darts) {

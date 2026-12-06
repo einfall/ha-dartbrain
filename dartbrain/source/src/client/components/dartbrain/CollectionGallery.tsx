@@ -33,7 +33,7 @@ export function CollectionGallery({sessionId,onClose}:{sessionId:string;onClose:
             <Button variant="transparent" h="auto" p={0} onClick={()=>setChosen(image)} aria-label={'Bild prüfen: '+image.cameraName+' · '+image.id}>
               <img src={collectionImageUrl(image.id)} alt={'Originalaufnahme '+image.cameraName} loading="lazy" style={{width:'100%',aspectRatio:'1',objectFit:'contain'}}/>
             </Button>
-            <Text size="sm" fw={600}>{image.cameraName}</Text>
+            <Text size="sm" fw={600}>{image.cameraName}{image.kind === 'duplicate' ? ' · Doppelerkennung' : image.kind === 'missed' ? ' · Übersehener Wurf' : ''}</Text>
             <Text size="xs">{new Date(image.capturedAt).toLocaleString()} · {image.geometry.modelKey} · {image.geometry.modelSize} px</Text>
             <Text size="xs" c={image.review==='excluded'?'red':'dimmed'}>{image.review==='manual'?'Manuell bearbeitet':image.review==='legacy'?'Bisherige Einzelmarkierung':image.review==='excluded'?'Ausgeschlossen':'Vom Modell übernommen'}</Text>
           </Stack>

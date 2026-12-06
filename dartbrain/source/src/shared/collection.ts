@@ -42,7 +42,7 @@ export interface CollectionImage {
   id: string; sessionId: string; throwId: string; throwIds: string[];
   matchId: string | null; visitId: string | null;
   cameraId: string; cameraName: string; frameId: string;
-  capturedAt: number; receivedAt: number; kind: 'detected' | 'missed' | 'empty';
+  capturedAt: number; receivedAt: number; kind: 'detected' | 'missed' | 'duplicate' | 'empty';
   role: 'after' | 'before'; afterId: string | null;
   bytes: number; geometry: CaptureGeometry;
   predictions: CapturePrediction[]; labels: CaptureLabel[];
@@ -72,3 +72,7 @@ export interface CollectionStatus {
   archive: 'durable-originals';
 }
 export type CaptureGoal = { mode: 'unlimited' } | { mode: 'additional'; count: number } | { mode: 'remaining' };
+
+export type DiagnosticCaptureKind = Extract<CollectionImage['kind'], 'missed' | 'duplicate'>;
+export interface DiagnosticCaptureReceipt { throwId: string; requested: string[] }
+export interface DiagnosticCaptureStatus { saved: string[]; pending: string[] }

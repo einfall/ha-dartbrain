@@ -21,14 +21,15 @@ import {scoreFromBoardCoords} from '../shared/scoring';
 import { addedDartHits, finalizedVisitEvent } from '../shared/dartEvents';
 import { mqttBoardKey, publishDartEvent, publishMqttState } from './mqtt';
 import type { GameEvent } from '../shared/gameEvents';
-import { standingsOf } from '../shared/matchFormat';
-import { beginCollectionCapture, trainingEnabledFor } from './trainingStore';
+import { standingsOf, turnKeyOf } from '../shared/matchFormat';
+import type { DiagnosticCaptureKind, DiagnosticCaptureReceipt } from '../shared/collection';
+import { beginCollectionCapture, beginDiagnosticCapture, trainingEnabledFor } from './trainingStore';
 import type { AcceptedFrameHandler } from './scoring/session';
 import type { MatchState } from '../shared/types';
 import type { Client } from './types';
 import { getMatch, updateMatch } from './store';
 import { sanitizeCameraError, sanitizeName, sanitizeScorerName, validateDeviceClaims, validateTips } from './validation';
-import { getScoringSession, dropScoringSessions, scoringContextId } from './scoring/store';
+import { existingScoringSession, getScoringSession, dropScoringSessions, scoringContextId } from './scoring/store';
 import { cameraScoringDiagnostic } from './cameraDiagnostics';
 import { SUMMARY_TTL_MS, touch } from './lifecycle';
 import { recordProfileMatch } from './profiles';
@@ -139,6 +140,32 @@ export function requestMissedTrainingCapture(board:string,kind:'missed'|'empty')
   return {throwId,cameras};
 }
 
+export function requestDiagnosticCapture(board: string, turn: string, kind: DiagnosticCaptureKind): DiagnosticCaptureReceipt {
+  const [matchId] = turn.split(':', 1);
+  const entry = [...allClients()].find(([socket, client]) => socket.readyState === socket.OPEN
+    && !client.deviceId && !client.isSpectator && client.boardKey === board && client.matchId === matchId);
+  const owner = entry?.[1].sessionId;
+  const target = owner && resolveScoringTarget(owner);
+  if (!owner || !target || !target.match.localMatch || target.match.apiManaged || turnKeyOf(target.match) !== turn
+      || !target.ownerPlayerIds.includes(target.match.players[target.match.currentPlayerIndex]?.id)) {
+    throw new Error('Die Aufnahme hat gewechselt oder ist auf dieser Spielanzeige nicht verfügbar.');
+  }
+  const cameras = collectionCameras(owner).flatMap(cameraId => {
+    const socket = deviceSockets.get(cameraId);
+    return socket && socket.readyState === socket.OPEN ? [{ socket, cameraId, cameraName: scorerLabel(cameraId) }] : [];
+  });
+  if (!cameras.length) throw new Error('Keine aktive Kamera mit Medienfreigabe verfügbar.');
+  const throwId = 'diagnostic_' + randomUUID();
+  const tokens = beginDiagnosticCapture(board, cameras.map(({ cameraId, cameraName }) => ({
+    throwId, matchId: target.match.id, visitId: target.match.currentVisit?.id ?? null,
+    kind, cameraId, cameraName, frameId: 'latest', tipIndex: null,
+  })));
+  cameras.forEach(({ socket }, index) => send(socket, {
+    type: 'training_frame_request', frameId: 'latest', tipIndex: -1, token: tokens[index],
+  }));
+  return { throwId, requested: cameras.map(camera => camera.cameraName) };
+}
+
 /**
  * Tell a frontend how its devices are doing.
  *
@@ -178,6 +205,13 @@ function publishScorerState(deviceId: string): void {
   });
 }
 
+function requestExtraTipCheck(deviceIds: string[]): void {
+  for (const id of deviceIds) {
+    const socket = deviceSockets.get(id);
+    if (socket) send(socket, { type: 'scorer_extra_tip_check' });
+  }
+}
+
 /** Push to a set of devices captured earlier — see `devicesScoringInto`. */
 export function publishScorerStateFor(deviceIds: readonly string[]): void {
   for (const deviceId of deviceIds) publishScorerState(deviceId);
@@ -215,6 +249,24 @@ function resolveScoringTarget(ownerSessionId: string): { match: MatchState; owne
   return { match, ownerPlayerIds: boardPlayers(match, playersOf(client)) };
 }
 
+/** Clearance observations belong to the owning game display, independently of media sharing. */
+export function handleReadBoardClear(ws: WebSocket, turn: string): void {
+  const client = getClient(ws);
+  if (!client || client.deviceId || findSessionSocket(client.sessionId) !== ws) return;
+  const target = resolveScoringTarget(client.sessionId);
+  if (!target || turn !== turnKeyOf(target.match)) return;
+  const { match, ownerPlayerIds } = target;
+  const boardId = ownerPlayerIds[0];
+  if (!boardId || !ownerPlayerIds.includes(match.players[match.currentPlayerIndex]?.id)
+    || !match.cameraBoardsAwaitingClear?.includes(boardId)) return;
+  const session = existingScoringSession(match.id, boardId);
+  const now = Date.now();
+  const cameras = devicesForSession(client.sessionId).filter(device => device.online && device.cameraActive)
+    .map(device => ({ cameraId: device.deviceId, label: device.label,
+      lastCheck: session?.lastBoardCheck(device.deviceId, turn, now) ?? null }));
+  send(ws, { type: 'board_clear_state', turn, cameras });
+}
+
 /**
  * One inference's dart tips from a scoring device.
  *
@@ -247,7 +299,7 @@ export function handleScorerTips(ws: WebSocket, msg: any): void {
   if (target.match.manualScoringBoards?.includes(target.ownerPlayerIds[0])) return;
 
   logSessionEvent(target.match.id, 'score.report', 'camera', { cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), scanId, frameId: typeof msg.frameId === 'string' && /^[a-f0-9]{32}$/.test(msg.frameId) ? msg.frameId : undefined, tips, active: isCameraActive(client.deviceId), ms: typeof msg.ms === 'number' ? msg.ms : undefined });
-  const session = getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame);
+  const session = getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame, requestExtraTipCheck);
   session.setCameras(activeCameras(owner));
   cameraScoringDiagnostic('score.report', () => ({ camera, scanId, tips, active: isCameraActive(client.deviceId!),
     cameras: session.cameraCount, ms: typeof msg.ms === 'number' && Number.isFinite(msg.ms) ? msg.ms : undefined }));
@@ -304,7 +356,7 @@ export function commitManualVisit(previous: MatchState, next: MatchState, owner:
   const owned = boardPlayers(next, players);
   if (next.status === 'in_progress' && !next.manualScoringBoards?.includes(owned[0])
     && (active.length || previous.currentVisit?.darts.some(d => d.detection))) {
-    const session = getScoringSession(next.id, owned, commitScoredMatch, requestTrainingFrame);
+    const session = getScoringSession(next.id, owned, commitScoredMatch, requestTrainingFrame, requestExtraTipCheck);
     next = session.afterManualSubmit(previous, next);
   }
   cameraScoringDiagnostic('score.manual-submit', () => ({ darts: previous.currentVisit?.darts.map(dart => dart.score.label) ?? [],
@@ -322,7 +374,7 @@ export function setManualScoring(match: MatchState, owner: string, players: stri
   if (!manual && match.currentVisit?.darts.length) return 'Schließe die laufende Aufnahme ab, bevor du die Kamera-Wertung fortsetzt.';
   if (!manual && activeCameras(owner).length === 0) return 'Verbinde zuerst eine aktive Kamera.';
 
-  const session = getScoringSession(match.id, owned, commitScoredMatch, requestTrainingFrame);
+  const session = getScoringSession(match.id, owned, commitScoredMatch, requestTrainingFrame, requestExtraTipCheck);
   session.resetForInputMode();
   const awaitingClear = (match.cameraBoardsAwaitingClear ?? []).filter(id => id !== board);
   if (!manual) awaitingClear.push(board);
@@ -337,7 +389,7 @@ export function setManualScoring(match: MatchState, owner: string, players: stri
 }
 
 export function confirmManualEmpty(match: MatchState, owner: string, players: string[]): boolean {
-  const session=getScoringSession(match.id,boardPlayers(match,players),commitScoredMatch,requestTrainingFrame);
+  const session=getScoringSession(match.id,boardPlayers(match,players),commitScoredMatch,requestTrainingFrame, requestExtraTipCheck);
   session.setCameras(activeCameras(owner));
   const next=session.confirmEmpty(match);if(!next)return false;
   commitScoredMatch(next);return true;
@@ -601,7 +653,7 @@ export function handleScorerUnpair(ws: WebSocket): void {
   // waits for a report that is never coming — the same reason handleScorerCamera does this.
   const target = resolveScoringTarget(owner);
   if (target) {
-    getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame).setCameras(activeCameras(owner));
+    getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame, requestExtraTipCheck).setCameras(activeCameras(owner));
   }
   publishMediaForOwner(owner);
   publishDevicesState(owner);
@@ -639,7 +691,7 @@ export function handleScorerCamera(ws: WebSocket, msg: any): void {
     const target = resolveScoringTarget(owner);
     if (target) {
       logSessionEvent(target.match.id, 'camera.state', 'camera', { cameraId: client.deviceId, cameraName: scorerLabel(client.deviceId), active, error: error?.replace(/https?:\/\/[^\s]+|[a-f0-9]{32,}/gi, '[redacted]') });
-      getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame).setCameras(activeCameras(owner));
+      getScoringSession(target.match.id, target.ownerPlayerIds, commitScoredMatch, requestTrainingFrame, requestExtraTipCheck).setCameras(activeCameras(owner));
     }
     publishDevicesState(owner);
   }

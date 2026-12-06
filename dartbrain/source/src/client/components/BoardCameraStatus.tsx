@@ -1,5 +1,6 @@
-import { Group, Stack, Text } from '@mantine/core';
+import { Group, Popover, Stack, Text, UnstyledButton } from '@mantine/core';
 import type { CurrentVisit } from '../../shared/types';
+import type { BoardClearCameraStatus } from '../../shared/protocol';
 import { CameraIcon, DartboardIcon } from './AppIcons';
 import type { BoardCameraControl } from './IpadCameraPanel';
 import './board-camera.css';
@@ -8,6 +9,37 @@ const cameraLabels = {
   off: 'Keine Kamera verbunden', searching: 'Scheibe nicht erkannt',
   ready: 'Scheibe erkannt', error: 'Kamerafehler',
 };
+
+const FRESH_CHECK_MS = 4000;
+
+function checkDetail(check: BoardClearCameraStatus['lastCheck']): string {
+  if (!check) return 'Kein Prüfbild';
+  const observation = check.empty ? 'Leer gemeldet' : 'Dart gemeldet';
+  return `${observation} · ${check.ageMs < FRESH_CHECK_MS ? 'Bild aktuell' : 'Bild veraltet'}`;
+}
+
+function ClearanceDetails({ cameras }: { cameras: readonly BoardClearCameraStatus[] }) {
+  const blocking = cameras.find(camera => camera.lastCheck?.empty === false && camera.lastCheck.ageMs < FRESH_CHECK_MS);
+  const camera = blocking ?? cameras.find(item => !item.lastCheck || item.lastCheck.ageMs >= FRESH_CHECK_MS) ?? cameras[0];
+  if (!camera) return <Text size="xs">Keine aktive Kamera für die Leerprüfung.</Text>;
+  return <Popover position="top-start" shadow="md" width="target">
+    <Popover.Target>
+      <UnstyledButton type="button" className="match-board__clear-cameras" aria-label={'Leerprüfung je Kamera: ' + camera.label + ' · ' + checkDetail(camera.lastCheck)}>
+        <Text size="xs" lh={1.2} truncate>{camera.label}</Text>
+        <Text size="xs" lh={1.2} truncate>{checkDetail(camera.lastCheck)}</Text>
+      </UnstyledButton>
+    </Popover.Target>
+    <Popover.Dropdown className="match-board__clear-popover">
+      <Stack gap="xs">
+        <Text size="sm" fw={700}>Leerprüfung je Kamera</Text>
+        {cameras.map(item => <div key={item.cameraId}>
+          <Text size="sm" fw={600}>{item.label}</Text>
+          <Text size="xs">{checkDetail(item.lastCheck)}</Text>
+        </div>)}
+      </Stack>
+    </Popover.Dropdown>
+  </Popover>;
+}
 
 function StatusIcon({ status, waiting }: { status: BoardCameraControl['status']; waiting: boolean }) {
   if (waiting) return <DartboardIcon />;
@@ -28,11 +60,14 @@ function StatusIcon({ status, waiting }: { status: BoardCameraControl['status'];
 }
 
 /** One icon belongs to the whole status block, including its second line. */
-export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear, manual }: {
+export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear, manual, clearance }: {
   camera: BoardCameraControl; visit: CurrentVisit | null | undefined; dartsPerVisit: number; awaitingClear: boolean; manual?: boolean;
+  clearance?: readonly BoardClearCameraStatus[];
 }) {
-  const waiting = awaitingClear && Boolean(camera.stream || camera.scoring) && camera.status !== 'error';
-  const label = manual ? 'Manuelle Eingabe' : waiting ? 'Scheibe nicht leer' : cameraLabels[camera.status];
+  const waiting = awaitingClear && (Boolean(clearance) || Boolean(camera.stream || camera.scoring) && camera.status !== 'error');
+  const occupied = clearance?.some(item => item.lastCheck?.empty === false && item.lastCheck.ageMs < FRESH_CHECK_MS);
+  const clearLabel = !clearance || occupied ? 'Scheibe nicht leer' : 'Leerprüfung läuft';
+  const label = manual ? 'Manuelle Eingabe' : waiting ? clearLabel : cameraLabels[camera.status];
   const dartCount = visit?.darts.length ?? 0;
   const last = visit?.darts.at(-1);
   const recorded = last
@@ -53,7 +88,8 @@ export function BoardCameraStatus({ camera, visit, dartsPerVisit, awaitingClear,
     </span>
     <Stack gap={2} miw={0}>
       <Text size="xs" lh={1.2} fw={700}>{label}</Text>
-      <Text size="xs" lh={1.2} className="match-board__recognition">{detail}</Text>
+      {!manual && waiting && clearance ? <ClearanceDetails cameras={clearance} />
+        : <Text size="xs" lh={1.2} className="match-board__recognition">{detail}</Text>}
     </Stack>
   </Group>;
 }

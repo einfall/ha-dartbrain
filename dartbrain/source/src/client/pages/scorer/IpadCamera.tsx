@@ -266,10 +266,12 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
     handledCommand.current = command.seq;
     if (command.name === 'camera_on') {
       if (!cameraActive) void openCamera();
+    } else if (command.name === 'check_extra_tip') {
+      if (cameraActive && link.scoring) void runtimeRef.current?.scanBoard('extra-tip-check');
     } else {
       stopCamera();
     }
-  }, [link.command, openCamera, cameraActive, stopCamera]);
+  }, [link.command, link.scoring, openCamera, cameraActive, stopCamera, runtimeRef]);
 
   async function changeModel(model: string) {
     cameraDiagnostic('ipad.model-selected', { from: vision.settings.model, to: model });

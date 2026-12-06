@@ -6,7 +6,7 @@ import { trainingZip } from '../../src/server/trainingExport';
 import { DatabaseSync } from 'node:sqlite';
 import { crc32,deflateSync } from 'node:zlib';
 import { afterEach,beforeEach,expect,it,vi } from 'vitest';
-import { beginCollectionCapture,closeTrainingDatabase,dropTrainingUpload,finishTrainingUpload,readTrainingSample,recordTrainingCorrection,reserveTrainingUpload,saveTrainingSettings } from '../../src/server/trainingStore';
+import { beginCollectionCapture,beginDiagnosticCapture,closeTrainingDatabase,diagnosticCaptureStatus,dropTrainingUpload,finishTrainingUpload,readTrainingSample,recordTrainingCorrection,reserveTrainingUpload,saveTrainingSettings } from '../../src/server/trainingStore';
 import { collectionDeletionPreview,clearCollectionSession,collectionExport,collectionImage,collectionImages,collectionSession,collectionStatus,createCollectionDataset,createCollectionSession,datasetImages,deleteCollectionSession,imageBytes,migrateOriginalArchive,pauseCollectionSession,recordCollectionCorrection,registerCapture,resumeCollectionSession,reviseCollectionImage,saveCapture,selectCollectionSession,settleCollection,type SaveCapture } from '../../src/server/trainingCollection';
 import { scoreFromBoardCoords } from '../../src/shared/scoring';
 
@@ -46,6 +46,35 @@ async function upload(id:string,value=0,camera='camera-a') {
 }
 beforeEach(()=>{disk.available=undefined;directory=mkdtempSync(join(tmpdir(),'dart-collections-'));vi.stubEnv('DARTBRAIN_DATA_DIR',directory);});
 afterEach(async()=>{await settleCollection();closeTrainingDatabase();vi.unstubAllEnvs();vi.useRealTimers();rmSync(directory,{recursive:true,force:true});});
+
+it('archives one diagnostic frame per camera without switching the selected recording session', async () => {
+  const normal = createCollectionSession(board, 'Continuous');
+  const throwId = 'diagnostic_test';
+  const captures = ['USB', 'Phone'].map(cameraName => ({
+    throwId, matchId: 'match-a', visitId: 'visit-a', kind: 'duplicate' as const,
+    cameraId: cameraName, cameraName, frameId: 'latest', tipIndex: null,
+  }));
+  const tokens = beginDiagnosticCapture(board, captures);
+  expect(() => beginDiagnosticCapture(board, captures)).toThrow('vorherige Wurfdiagnose');
+  expect(() => diagnosticCaptureStatus('another-display', throwId)).toThrow();
+  expect(diagnosticCaptureStatus(board, throwId)).toEqual({ saved: [], pending: ['USB', 'Phone'] });
+  for (const [i, token] of tokens.entries()) {
+    expect(reserveTrainingUpload(token)).toBe(true);
+    await finishTrainingUpload(token, frame('diagnostic-frame-' + i), png(i));
+  }
+  const capture = diagnosticCaptureStatus(board, throwId);
+  expect(capture.saved.sort()).toEqual(['Phone', 'USB']);
+  expect(capture.pending).toEqual([]);
+  const state = collectionStatus(board);
+  expect(state.activeSessionId).toBe(normal.id);
+  expect(state.sessions.find(session => session.id === normal.id)).toMatchObject({ state: 'recording', images: 0 });
+  const session = state.sessions.find(session => session.name === 'Wurfdiagnose')!;
+  expect(session).toMatchObject({ state: 'paused', selected: false, images: 2, beforeImages: 0 });
+  expect(collectionImages(board, session.id).images).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'duplicate', cameraName: 'USB', visitId: 'visit-a' }),
+    expect.objectContaining({ kind: 'duplicate', cameraName: 'Phone', visitId: 'visit-a' }),
+  ]));
+});
 
 it('retains the same 100-image session through pauses, games and restart, then appends twenty images',async()=>{
   saveTrainingSettings({enabled:true},board);

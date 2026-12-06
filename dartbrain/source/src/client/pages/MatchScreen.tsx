@@ -12,8 +12,10 @@ import { turnKeyOf, type Standings } from '../../shared/matchFormat';
 import { liveX01Stats, visitPoints } from '../../shared/x01Stats';
 import { dartSlotVersion, type DartSlotTarget } from '../../shared/visitEdits';
 import type { VideoFeedId } from '../../shared/media';
+import type { BoardClearCameraStatus } from '../../shared/protocol';
 import type { VideoFeedView } from '../hooks/useVideoFeed';
 import { VisitInput } from '../components/VisitInput';
+import { DartDiagnosticCapture } from '../components/DartDiagnosticCapture';
 import { DartScorePicker, dartScoreDialogClassNames } from '../components/DartScorePicker';
 import { DartScoreDialogTitle } from '../components/DartScoreDialogTitle';
 import { CameraIcon, DartboardIcon, DartIcon, StatisticsIcon } from '../components/AppIcons';
@@ -88,6 +90,7 @@ interface MatchScreenProps {
   onAcceptVideo: (feedId: VideoFeedId) => void;
   onDeclineVideo: (feedId: VideoFeedId) => void;
   boardCameraControl?: BoardCameraControl;
+  boardClearCameras?: readonly BoardClearCameraStatus[];
   effectHost?: RefCallback<HTMLDivElement>;
 }
 
@@ -122,6 +125,7 @@ export function MatchScreen({
   onAcceptVideo,
   onDeclineVideo,
   boardCameraControl,
+  boardClearCameras,
   effectHost,
 }: MatchScreenProps) {
   const [confirmEmptyOpen,setConfirmEmptyOpen]=useState(false);
@@ -366,7 +370,8 @@ export function MatchScreen({
             </Modal>
             <div className="match-board__footer">
               {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
-                dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active} />}
+                dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active}
+                clearance={isMyTurn && !reviewed ? boardClearCameras : undefined} />}
               <Stack className="match-board__readouts" align="flex-end" gap={4}>
                 {!reviewed && isMyTurn && awaitingClear && onConfirmBoardEmpty &&
                   <Button size="compact-xs" variant="default" onClick={() => setConfirmEmptyOpen(true)}>Board ist leer</Button>}
@@ -416,6 +421,7 @@ export function MatchScreen({
               </ActionIcon>}
               {x01 && currentDarts.length > 0 && <ActionIcon size={28} variant="default" aria-label="Letzten Dart zurücknehmen"
                 title="Letzten Dart zurücknehmen" onClick={onUndoDart}>↶</ActionIcon>}
+              {match.localMatch && <DartDiagnosticCapture turn={turn} />}
             </Group>
           ) : undefined}
         >

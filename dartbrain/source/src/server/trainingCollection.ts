@@ -219,6 +219,27 @@ export function createCollectionSession(board: string, name: unknown, goal: Capt
   resumeCollectionSession(board,id,goal);
   return collectionSession(id,board);
 }
+
+function diagnosticSessionId(board: string): string {
+  return 'diagnostic_' + createHash('sha256').update(board).digest('hex');
+}
+
+/** A deliberate one-shot saves independently of the selected continuous collection. */
+export function diagnosticSession(board: string): string {
+  const id = diagnosticSessionId(board);
+  const result = db().prepare("INSERT OR IGNORE INTO capture_sessions VALUES (?,?,?,'paused',?,NULL,NULL,NULL)")
+    .run(id, board, 'Wurfdiagnose', Date.now());
+  if (result.changes) collectionChanged();
+  return id;
+}
+
+export function diagnosticCaptureImages(board: string, throwId: string): string[] {
+  if (!db().prepare('SELECT 1 FROM capture_throws WHERE id=? AND boardKey=? AND sessionId=?')
+    .get(throwId, board, diagnosticSessionId(board))) throw absent();
+  const images = db().prepare(`SELECT i.json FROM capture_links l JOIN capture_images i ON l.imageId=i.id
+    WHERE l.throwId=? AND i.boardKey=? AND i.role='after'`).all(throwId, board);
+  return images.map(row => (JSON.parse(String(row.json)) as CollectionImage).cameraName);
+}
 export function selectCollectionSession(board: string,id: string): void {
   sessionRow(id,board);
   db().prepare("UPDATE capture_sessions SET state='paused',reason=NULL WHERE boardKey=? AND state!='paused'").run(board);

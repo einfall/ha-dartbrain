@@ -40,6 +40,9 @@
 }
 .match-board__footer > * { min-height: 0; overflow-y: auto; }
 .match-board__footer .match-board__camera { align-items: flex-start; }
+.match-board__clear-cameras { min-width: 0; max-width: 100%; text-align: start; }
+.match-board__clear-cameras > :first-child { text-decoration: underline; text-underline-offset: .15em; }
+.match-board__clear-popover { min-width: min(16rem, 80vw); overflow-wrap: anywhere; }
 .match-board__readouts { min-width: 0; text-align: right; }
 .match-board__recognition-warning { padding-inline-end: .5rem; border-inline-end: 2px solid currentColor; color: var(--dartbrain-tone-warning-fg); }
 .board-camera-metrics {

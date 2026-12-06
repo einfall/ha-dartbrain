@@ -5,7 +5,7 @@ import type { BoardTip,Point2D } from '../../shared/vision/types';
 import { trainingImageToBoard } from '../../shared/trainingFrame';
 import { scoreFromBoardCoords } from '../../shared/scoring';
 
-interface FrozenInput {canvas:HTMLCanvasElement;generation:number;capturedAt:number;transmissionEpoch?:number}
+interface FrozenInput {canvas:HTMLCanvasElement;generation:number;capturedAt:number;transmissionEpoch?:number;requested:boolean}
 type Geometry=Omit<CaptureGeometry,'frameId'|'capturedAt'|'predictions'|'tip'>;
 interface RetainedFrame extends FrozenInput {
   id:string;metadata:Geometry;tips:Point2D[];projections:BoardTip[];png?:Promise<Blob|null>;
@@ -31,19 +31,19 @@ export class TrainingFrames {
     this.context=context;this.generation++;this.scratch=null;
     // Already-triggered requests still own their old frame. A pause/new game never revokes it.
   }
-  freeze(video:HTMLVideoElement,size:number,zoom=1):FrozenInput|null {
-    if(!this.context)return null;
+  freeze(video:HTMLVideoElement,size:number,zoom=1,requested=false):FrozenInput|null {
+    if(!this.context&&!requested)return null;
     const canvas=this.scratch??=document.createElement('canvas');
     if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;
     try {
       const context=canvas.getContext('2d');if(!context)return null;
       const {cropX,cropY,cropSize}=getCenterSquareCrop(video,zoom);
       context.drawImage(video,cropX,cropY,cropSize,cropSize,0,0,size,size);
-      return {canvas,generation:this.generation,capturedAt:Date.now(),transmissionEpoch:this.transmission?.getEpoch()};
+      return {canvas,generation:this.generation,capturedAt:Date.now(),transmissionEpoch:this.transmission?.getEpoch(),requested};
     }catch{return null;}
   }
   remember(input:FrozenInput,metadata:Geometry,tips:Point2D[],projections?:BoardTip[]):string|undefined {
-    if(!this.context||input.generation!==this.generation)return undefined;
+    if((!this.context&&!input.requested)||input.generation!==this.generation)return undefined;
     const previous=[...this.frames.values()].at(-1);
     this.scratch=null;
     const points=projections??tips.map(point=>{
@@ -66,15 +66,16 @@ export class TrainingFrames {
     return id;
   }
   private async latest():Promise<Observation|undefined> {
-    const initial=[...this.frames.keys()].at(-1);
+    const newestRequested = () => [...this.frames.values()].filter(frame => frame.requested).at(-1);
+    const initial=newestRequested()?.id;
     await this.refresh?.();
-    if([...this.frames.keys()].at(-1)===initial&&this.refresh) {
+    if(newestRequested()?.id===initial&&this.refresh) {
       await new Promise<void>(resolve=>{
         const done=()=>{clearTimeout(timer);this.waiters.delete(done);resolve();};
         const timer=setTimeout(done,2500);this.waiters.add(done);
       });
     }
-    const newest=[...this.frames.values()].at(-1);
+    const newest=newestRequested();
     // Do not mislabel a stale pre-throw view as a fresh after-image.
     return newest&&newest.id!==initial&&Date.now()-newest.capturedAt<TTL?newest:undefined;
   }
@@ -106,8 +107,8 @@ export class TrainingFrames {
       else await this.unavailable(token);
     }catch{await this.unavailable(token);}
   }
-  async upload(frameId:string,tipIndex:number,token:string,beforeToken?:string):Promise<void> {
-    if(this.uploads.size>=MAX_FRAMES){await this.unavailable(token);if(beforeToken)await this.unavailable(beforeToken);return;}
+  async upload(frameId:string,tipIndex:number,token:string,beforeToken?:string,permission=true):Promise<void> {
+    if(!permission||this.uploads.size>=MAX_FRAMES){await this.unavailable(token);if(beforeToken)await this.unavailable(beforeToken);return;}
     const controller=new AbortController();this.uploads.add(controller);
     const timeout=setTimeout(()=>controller.abort(),35_000);
     try {

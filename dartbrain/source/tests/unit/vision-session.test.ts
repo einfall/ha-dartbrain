@@ -44,6 +44,7 @@ const SCORER_NAMES: Record<string, string> = { 'cam-a': 'Left', 'cam-b': 'Right'
 function harness(overrides: Parameters<typeof makeMatch>[0] = {}, owner: string[] = ['p1', 'p2']) {
   let match = makeMatch({ ...overrides });
   const commits: MatchState[] = [];
+  const requestExtraTipCheck = vi.fn();
   const session = new ScoringSession({
     getMatch: () => match,
     ownerPlayerIds: owner,
@@ -53,12 +54,14 @@ function harness(overrides: Parameters<typeof makeMatch>[0] = {}, owner: string[
     },
     scorerLabel: (deviceId) => SCORER_NAMES[deviceId] ?? '',
     scorerId: (deviceId) => `public-${deviceId}`,
+    requestExtraTipCheck,
   });
   session.setCameraActive('cam-a', true);
 
   return {
     session,
     commits,
+    requestExtraTipCheck,
     get match() {
       return match;
     },
@@ -177,6 +180,28 @@ describe('ScoringSession — detection record', () => {
     h.see('cam-b', nearby);
     expect(h.labels()).toHaveLength(2);
     expect(detections(h.match).map(entry => entry?.contributingScorers)).toEqual([2, 1]);
+  });
+
+  it.each([false, true])('rechecks a distant extra after the first corroborated dart (second view: %s)', corroborated => {
+    vi.useFakeTimers();
+    const h = harness();
+    const hit = tip([640_000, 523_000], 0.96);
+    const extra = tip([755_000, 767_000], 0.95);
+    h.session.setCameraActive('cam-b', true);
+    h.see('cam-a'); h.see('cam-b');
+    h.see('cam-a', hit);
+    vi.advanceTimersByTime(256);
+    h.see('cam-b', tip([641_000, 526_000]), extra);
+    expect(h.labels()).toEqual(['S13']);
+    expect(h.requestExtraTipCheck).toHaveBeenCalledExactlyOnceWith(['cam-a', 'cam-b']);
+
+    h.see('cam-b', hit, extra);
+    h.see('cam-a', hit, ...(corroborated ? [extra] : []));
+    expect(h.labels()).toEqual(corroborated ? ['S13', 'D18'] : ['S13']);
+    h.see('cam-a'); h.see('cam-b');
+    expect(h.match.visits).toHaveLength(corroborated ? 1 : 0);
+    expect(h.match.currentVisit?.confirmCameraMisses).toBe(corroborated ? undefined : true);
+    expect(h.requestExtraTipCheck).toHaveBeenCalledTimes(1);
   });
 
   it.each(['missing empty confirmation', 'slow report', 'large offset'])('does not use the wider first-dart pairing with %s', (condition) => {

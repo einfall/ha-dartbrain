@@ -351,6 +351,7 @@ export type ClientMessage =
   | UndoDartMessage
   | {type:'delete_dart_slot';target:import('./visitEdits').DartSlotTarget}
   | {type:'confirm_board_empty';expectedTurn:string}
+  | { type: 'read_board_clear'; turn: string }
   | { type: 'set_manual_scoring'; manual: boolean; expectedTurn: string }
   | DeleteDartMessage
   | SubmitVisitMessage
@@ -552,6 +553,19 @@ export interface DeviceLostMessage {
   deviceId: string;
 }
 
+export interface BoardClearCameraStatus {
+  cameraId: string;
+  label: string;
+  lastCheck: { empty: boolean; ageMs: number } | null;
+}
+
+/** Private response to the display whose board is waiting for clearance. */
+export interface BoardClearStateMessage {
+  type: 'board_clear_state';
+  turn: string;
+  cameras: BoardClearCameraStatus[];
+}
+
 /** To a scoring device: it is paired, and these are its credentials. Store them. */
 export interface ScorerPairedMessage {
   type: 'scorer_paired';
@@ -600,6 +614,9 @@ export interface ScorerCommandMessage {
   type: 'scorer_command';
   command: 'camera_on' | 'camera_off' | 'power_off';
 }
+
+/** Ask both active cameras for a fresh observation of a disputed candidate. */
+export interface ScorerExtraTipCheckMessage { type: 'scorer_extra_tip_check' }
 
 /**
  * To a scoring device: it cannot go on, and why.
@@ -702,11 +719,13 @@ export type ServerMessage =
   | PairingCodeMessage
   | DevicePairedMessage
   | DevicesStateMessage
+  | BoardClearStateMessage
   | DeviceLostMessage
   | ScorerPairedMessage
   | ScorerStateMessage
   | { type: 'training_frame_request'; frameId: string; tipIndex: number; token: string; beforeToken?: string }
   | ScorerCommandMessage
+  | ScorerExtraTipCheckMessage
   | ScorerRefusedMessage
   | AppConfigMessage
   | MediaPeersMessage

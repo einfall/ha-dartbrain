@@ -9,12 +9,12 @@ import { BOARD_MAX, scoreFromBoardCoords } from '../shared/scoring';
 import { trainingImageToBoard, type TrainingFrame } from '../shared/trainingFrame';
 import { boardCount, type DartThrow, type MatchState } from '../shared/types';
 import type { Point2D } from '../shared/vision/types';
-import type { CaptureGeometry, CollectionImage } from '../shared/collection';
+import type { CaptureGeometry, CollectionImage, DiagnosticCaptureStatus } from '../shared/collection';
 import { dartbrainDataDir, writePrivateJson } from './dartbrainStorage';
 import { InputError } from './effectAssets';
 import {
   hasCollectionBoard, captureRowByFrame, closeCollection, collectionChanged, collectionSession, collectionStatus,
-  correctionForThrow, createCollectionSession, finishCaptureGoal, imageBytes, imageForDart,
+  correctionForThrow, createCollectionSession, diagnosticCaptureImages, diagnosticSession, finishCaptureGoal, imageBytes, imageForDart,
   pauseCollectionSession, recordCollectionCorrection, registerCapture, resumeCollectionSession,
   saveCapture, selectedSession, sessionExists, sessionIsRecording, viewsForDart, withdrawCollectionDart,
   type SaveCapture,
@@ -117,18 +117,43 @@ export function beginCollectionCapture(board:string,input:CaptureRequest):{token
   if(!sessionId||technicalPauses.has(board)||!sessionIsRecording(board))return null;
   if(pending.size+2>MAX_PENDING) {pauseCollectionSession(board,sessionId,'Zu viele ausstehende Kamerabilder. Aufnahme pausiert.');return null;}
   if([...pending.values()].some(item=>item.capture.sessionId===sessionId&&item.capture.cameraId===input.cameraId&&item.capture.throwId===input.throwId))return null;
-  registerCapture(board,sessionId,input);
   const duplicate=captureRowByFrame({sessionId,cameraId:input.cameraId,frameId:input.frameId,role:'after'});
   const inFlight=[...pending.values()].find(item=>item.capture.sessionId===sessionId&&item.capture.cameraId===input.cameraId&&item.capture.frameId===input.frameId&&item.capture.role==='after');
   const imageId=duplicate?.id??inFlight?.capture.imageId??randomUUID();
-  const capture:Omit<SaveCapture,'geometry'>={...input,board,sessionId,imageId,role:'after',afterId:null};
-  const token=randomBytes(32).toString('hex'),beforeToken=randomBytes(32).toString('hex');
-  const common={expires:Date.now()+UPLOAD_TTL,uploading:false,confidence:input.confidence??0};
-  pending.set(token,{...common,capture,expected:input.expected});
-  pending.set(beforeToken,{...common,capture:{...capture,imageId:randomUUID(),role:'before',afterId:imageId,tipIndex:null}});
-  logCapture(pending.get(token)!, 'image.capture-requested', { selectedForScore: input.selectedForScore === true });
+  const { token, item } = reserveAfterCapture(board, sessionId, input, imageId);
+  const beforeToken = randomBytes(32).toString('hex');
+  pending.set(beforeToken,{...item,expected:undefined,capture:{...item.capture,imageId:randomUUID(),role:'before',afterId:imageId,tipIndex:null}});
   logCapture(pending.get(beforeToken)!, 'image.capture-requested');
   prunePending();return {token,beforeToken};
+}
+
+function reserveAfterCapture(board: string, sessionId: string, input: CaptureRequest, imageId: string = randomUUID()) {
+  registerCapture(board, sessionId, input);
+  const capture: Omit<SaveCapture, 'geometry'> = { ...input, board, sessionId, imageId, role: 'after', afterId: null };
+  const token = randomBytes(32).toString('hex');
+  const item: Pending = { capture, expires: Date.now() + UPLOAD_TTL, uploading: false, confidence: input.confidence ?? 0, expected: input.expected };
+  pending.set(token, item);
+  logCapture(item, 'image.capture-requested', { selectedForScore: input.selectedForScore === true });
+  return { token, item };
+}
+
+/** Reserve a bounded batch of one-shot uploads without enabling continuous recording. */
+export function beginDiagnosticCapture(board: string, captures: CaptureRequest[]): string[] {
+  current(); prunePending();
+  if ([...pending.values()].some(item => item.capture.board === board && item.capture.throwId.startsWith('diagnostic_'))) {
+    throw new InputError('Die vorherige Wurfdiagnose wird noch gespeichert.', 409);
+  }
+  if (pending.size + captures.length > MAX_PENDING) throw new InputError('Zu viele ausstehende Kamerabilder.', 409);
+  const sessionId = diagnosticSession(board);
+  const tokens = captures.map(input => reserveAfterCapture(board, sessionId, input).token);
+  prunePending();
+  return tokens;
+}
+
+export function diagnosticCaptureStatus(board: string, throwId: string): DiagnosticCaptureStatus {
+  prunePending();
+  return { saved: diagnosticCaptureImages(board, throwId), pending: [...pending.values()]
+    .filter(({ capture }) => capture.board === board && capture.throwId === throwId).map(({ capture }) => capture.cameraName) };
 }
 export function beginTrainingSample(match:MatchState,dart:DartThrow,boardKey:string|null|undefined):string|null {
   if(!boardKey||!trainingEnabledFor(match,boardKey)||!dart.id||!dart.detection||!match.currentVisit?.id||!match.currentVisit.darts.some(d=>d.id===dart.id))return null;

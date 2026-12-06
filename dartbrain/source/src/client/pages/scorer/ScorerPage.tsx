@@ -251,8 +251,11 @@ export function ScorerPage({
       case 'power_off':
         powerOff();
         break;
+      case 'check_extra_tip':
+        if (scoring && vision.cameraActive) void vision.runtimeRef.current?.scanBoard('extra-tip-check');
+        break;
     }
-  }, [command, noteActivity, powerOff, startCamera, stopCamera]);
+  }, [command, noteActivity, powerOff, startCamera, stopCamera, scoring, vision.cameraActive, vision.runtimeRef]);
 
   return (
     <AppShell header={{ height: 52 }} padding={0} className="app-main">

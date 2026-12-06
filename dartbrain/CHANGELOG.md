@@ -1,3 +1,9 @@
+## 1.15.24
+
+- Die Leerprüfung zeigt direkt am Board, welche Kamera noch eine Spitze meldet und wie aktuell ihre Meldung ist.
+- Übersehene oder doppelt erkannte Würfe lassen sich direkt im Spiel mit je einem Bild der verfügbaren Kameras in der lokalen Wurfdiagnose sichern.
+- Weit entfernte Zusatzkandidaten nach einem von zwei Kameras bestätigten ersten Wurf werden nachgeprüft, bevor sie gewertet werden.
+
 ## 1.15.23
 
 - Bereits in der Leerprüfung sichtbare schwache Kandidaten außerhalb des Doppelrings werden beim Freigeben auch dann wiedererkannt, wenn ihre Konfidenz erst anschließend über die Wertungsschwelle steigt.

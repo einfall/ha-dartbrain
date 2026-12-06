@@ -238,7 +238,7 @@ test.describe('camera scoring, end to end', () => {
     await expect(player.locator('[data-player="Bob"]')).toHaveAttribute('aria-current', 'true');
     await expect(player.locator('[data-player="Bob"]').getByText('501', { exact: true })).toBeVisible();
 
-    const waiting = player.getByText('Darts entfernen – die Kamera wartet auf ein leeres Board.');
+    const waiting = player.getByRole('button', { name: 'Board ist leer', exact: true });
     await expect(waiting).toBeVisible();
     await scan(scorer.page);
     await expect(player.getByTestId('visit-total')).toHaveText('0');

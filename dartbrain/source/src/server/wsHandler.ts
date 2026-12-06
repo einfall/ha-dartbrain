@@ -74,6 +74,7 @@ import {
   handleCreatePairingCode,
   handleDeactivateDevice,
   handlePowerOffDevice,
+  handleReadBoardClear,
   handleCameraControl,
   handlePrivateCameraPreview,
   handleCameraControlResult,
@@ -453,6 +454,9 @@ function dispatchMessage(ws: WebSocket, raw: string): void {
       break;
     case 'scorer_warning':
       handleScorerWarning(ws, msg);
+      break;
+    case 'read_board_clear':
+      handleReadBoardClear(ws, msg.turn);
       break;
     case 'scorer_tips':
       handleScorerTips(ws, msg);

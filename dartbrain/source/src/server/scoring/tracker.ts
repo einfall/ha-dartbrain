@@ -47,7 +47,8 @@ export class DartTracker {
    * Candidates come back ranked, because with three slots and possibly more candidates than that,
    * the order decides which darts get in.
    */
-  ingest(reports: TipReport[], onKnown?: Parameters<typeof filterKnownTips>[2], firstDartFromEmptyBoard = false): ScoredDart[] {
+  ingest(reports: TipReport[], onKnown?: Parameters<typeof filterKnownTips>[2], firstDartFromEmptyBoard = false,
+    shouldTrack?: (darts: ScoredDart[]) => ScoredDart[]): ScoredDart[] {
     const points: DartPoint[] = reports.flatMap((report) =>
       report.tips.map((tip, tipIndex) => ({
         ...(report.frameId && { frame: { id: report.frameId, tipIndex } }),
@@ -61,15 +62,8 @@ export class DartTracker {
     const { survivors, tracked } = filterKnownTips(points, this.tracked, onKnown);
     this.tracked = tracked;
 
-    const fresh: ScoredDart[] = [];
-    for (const candidate of clusterNewTips(survivors, firstDartFromEmptyBoard && !this.tracked.length).sort(rankCandidates)) {
-      this.tracked.push({
-        x: candidate.x,
-        y: candidate.y,
-        confidence: candidate.confidence,
-        observations: candidate.observations,
-      });
-      fresh.push({
+    const candidates = clusterNewTips(survivors, firstDartFromEmptyBoard && !this.tracked.length).sort(rankCandidates)
+      .map((candidate): ScoredDart => ({
         x: candidate.x,
         y: candidate.y,
         deviceId: candidate.deviceId,
@@ -78,8 +72,9 @@ export class DartTracker {
         views: candidate.observations,
         cameraCount: candidate.cameraCount,
         score: scoreFromBoardCoords(candidate.x, candidate.y),
-      });
-    }
+      }));
+    const fresh = shouldTrack ? shouldTrack(candidates) : candidates;
+    for (const dart of fresh) this.tracked.push({ x: dart.x, y: dart.y, confidence: dart.confidence, observations: dart.views ?? [] });
     return fresh;
   }
 

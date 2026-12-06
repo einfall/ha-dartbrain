@@ -24,7 +24,7 @@ export type ScorerLinkStatus = 'connecting' | 'unpaired' | 'pairing' | 'waiting'
  * lets whoever acts on one tell a repeat from a re-render.
  */
 export interface PendingCommand {
-  name: 'camera_on' | 'camera_off' | 'power_off';
+  name: 'camera_on' | 'camera_off' | 'power_off' | 'check_extra_tip';
   seq: number;
 }
 
@@ -130,6 +130,9 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
         // Numbered, because the same command twice in a row is two instructions: the owner turning
         // a camera off, back on, and off again must not collapse into one.
         setCommand((current) => ({ name: msg.command, seq: (current?.seq ?? 0) + 1 }));
+        break;
+      case 'scorer_extra_tip_check':
+        setCommand((current) => ({ name: 'check_extra_tip', seq: (current?.seq ?? 0) + 1 }));
         break;
       case 'scorer_refused':
         setRefusal(msg.reason);

@@ -10,6 +10,7 @@ interface Entry { encoded: string; bytes: number; expiresAt: number; context: st
 const liveOnly = new Set([
   'add_dart', 'correct_dart', 'set_dart_slot', 'delete_dart_slot', 'delete_dart', 'undo_dart',
   'submit_visit', 'confirm_board_empty', 'scorer_tips', 'scorer_diagnostic', 'media_signal',
+  'read_board_clear',
   'camera_control', 'camera_control_result', 'reconnect',
 ]);
 const states = new Set(['scorer_name', 'scorer_camera', 'media_ready', 'media_join', 'update_settings', 'set_player_name', 'set_device_camera']);

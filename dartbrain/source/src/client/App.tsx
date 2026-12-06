@@ -43,7 +43,7 @@ import { loadDeviceName, loadSettings, saveDeviceName } from './lib/scorerStorag
 import { playPreference, usePlayPreference } from './lib/playPreferences';
 import { loadReconnectInfo } from './lib/ws';
 import { cameraDiagnostic } from './lib/cameraDiagnostics';
-import type { ServerMessage } from '../shared/protocol';
+import type { BoardClearStateMessage, ServerMessage } from '../shared/protocol';
 import type { ControlMessage } from '../shared/media';
 import { boardCount } from '../shared/types';
 import { turnKeyOf } from '../shared/matchFormat';
@@ -91,6 +91,7 @@ export function App() {
   const privatePreviewHandler=useRef<((message:ServerMessage)=>void)|null>(null);
   const mediaHandler = useRef<((msg: ServerMessage) => void) | null>(null);
   const localCheckoutMatchId = useRef<string | null>(null);
+  const [boardClear, setBoardClear] = useState<BoardClearStateMessage | null>(null);
 
   const {
     lobby,
@@ -130,6 +131,7 @@ export function App() {
     undoDart,
     deleteDart,
   } = useMatch((msg) => {
+    if (msg.type === 'board_clear_state') setBoardClear(msg);
     if (msg.type === 'seat_taken_over' || msg.type === 'match_closed' || msg.type === 'lobby_abandoned') stopIpadCamera();
     if(msg.type==='camera_control_state')cameraControlHandler.current?.(msg);
     privatePreviewHandler.current?.(msg);
@@ -274,6 +276,17 @@ export function App() {
 
   const currentBoardId = match?.players.find((p) => p.id === (match.currentVisit?.playerId ?? currentPlayer?.id))?.boardId ?? null;
   const awaitingBoardClear = !!currentBoardId && Boolean(match?.cameraBoardsAwaitingClear?.includes(currentBoardId));
+  const boardClearTurn = cameraInBoard && !subpage && connected && awaitingBoardClear && !manualScoring ? manualTurn : null;
+  useEffect(() => {
+    if (!boardClearTurn) {
+      setBoardClear(null);
+      return;
+    }
+    const readBoardClear = () => send({ type: 'read_board_clear', turn: boardClearTurn });
+    readBoardClear();
+    const timer = window.setInterval(readBoardClear, 1500);
+    return () => window.clearInterval(timer);
+  }, [boardClearTurn, send]);
   const evidence = useDartEvidence({
     mesh: media.mesh,
     links: media.links,
@@ -637,6 +650,7 @@ export function App() {
             cameraSourceKey={selectedCameraId ? cameraControl.values[selectedCameraId]?.state?.cameraDeviceId : undefined}
             remotePreview={remotePreview}
             boardCameraControl={matchCamera}
+            boardClearCameras={boardClearTurn && boardClear?.turn === boardClearTurn ? boardClear.cameras : undefined}
             cameraRecognition={cameraInBoard && connected && devices.claimsReady && !manualScoring
               ? <BoardRecognitionNotices warnings={devices.recognitionWarnings} /> : undefined}
             effectHost={mountBoardEffectHost}

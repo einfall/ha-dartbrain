@@ -316,7 +316,7 @@ export function VisitInput({
       <Modal opened={missPromptOpen} onClose={() => setMissPromptTurn(null)} title="Fehlwürfe prüfen" centered
         closeButtonProps={{ 'aria-label': 'Schließen' }}>
         <Stack>
-          <Text size="sm">Ein Dart erkannt, das Board erscheint leer. Sind die übrigen Würfe Fehlwürfe?</Text>
+          <Text size="sm">Die Scheibe wurde als leer erkannt. Prüfe, ob noch Treffer fehlen oder die übrigen Würfe Fehlwürfe waren.</Text>
           <Group justify="flex-end">
             <Button variant="default" data-autofocus onClick={() => setMissPromptTurn(null)}>Abbrechen</Button>
             <Button disabled={submitPending || doubleTapGuard} onClick={() => {

@@ -146,6 +146,20 @@ afterEach(() => {
 // ============================================================
 
 describe('camera darts', () => {
+  it('only asks the active cameras of this board to recheck a disputed extra tip', () => {
+    const { frontend, scorer, match } = setup();
+    const other = pairTo(frontend).scorer;
+    other.send({ type: 'scorer_camera', active: true });
+    const idle = pairTo(frontend).scorer;
+    tips(scorer); tips(other);
+    tips(scorer, [640_000, 523_000]);
+    tips(other, [641_000, 525_000], [755_000, 767_000]);
+    expect(visitLabels(match())).toEqual(['S13']);
+    expect(scorer.last('scorer_extra_tip_check')).toEqual({ type: 'scorer_extra_tip_check' });
+    expect(other.last('scorer_extra_tip_check')).toEqual({ type: 'scorer_extra_tip_check' });
+    expect(idle.last('scorer_extra_tip_check')).toBeUndefined();
+  });
+
   it('switches to manual input without counting queued or recovering camera tips', () => {
     vi.useFakeTimers();
     try {
@@ -321,6 +335,53 @@ describe('camera darts', () => {
     expect(visitLabels(match())).toEqual(['T20', 'T20', 'T20']);
   });
 
+  it('reports the current board’s named camera checks and their age only to its owner', () => {
+    vi.useFakeTimers();
+    try {
+      const { frontend, scorer, deviceId, match } = setup();
+      const phone = pairTo(frontend);
+      scorer.send({ type: 'scorer_name', name: 'USB-Kamera' });
+      phone.scorer.send({ type: 'scorer_name', name: 'iPhone' });
+      phone.scorer.send({ type: 'scorer_camera', active: true });
+      tips(scorer, T20);
+      tips(phone.scorer, T20);
+      frontend.send({ type: 'submit_visit', expectedTurn: turnKeyOf(match()) });
+      const turn = turnKeyOf(match());
+      const request = { type: 'read_board_clear', turn };
+
+      frontend.send(request);
+      expect(frontend.last('board_clear_state')?.cameras).toEqual(expect.arrayContaining([
+        { cameraId: deviceId, label: 'USB-Kamera', lastCheck: null },
+        { cameraId: phone.deviceId, label: 'iPhone', lastCheck: null },
+      ]));
+
+      tips(scorer, T20);
+      tips(phone.scorer);
+      vi.advanceTimersByTime(4500);
+      tips(scorer, T20);
+      vi.advanceTimersByTime(750);
+      frontend.send(request);
+      const status = frontend.last('board_clear_state')!;
+      expect(status.turn).toBe(turn);
+      expect(status.cameras).toEqual(expect.arrayContaining([
+        { cameraId: deviceId, label: 'USB-Kamera', lastCheck: { empty: false, ageMs: expect.any(Number) } },
+        { cameraId: phone.deviceId, label: 'iPhone', lastCheck: { empty: true, ageMs: 5250 } },
+      ]));
+      expect(status.cameras.find(camera => camera.cameraId === deviceId)?.lastCheck?.ageMs).toBeLessThan(1000);
+
+      const watcher = connect();
+      watcher.send({ type: 'spectate', id: match().id });
+      watcher.send(request);
+      expect(watcher.last('board_clear_state')).toBeUndefined();
+      scorer.send(request);
+      expect(scorer.last('board_clear_state')).toBeUndefined();
+      frontend.send({ ...request, turn: 'obsolete' });
+      expect(frontend.last('board_clear_state')).toBe(status);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a reordered shared roster on the same public board across a manual advance', () => {
     const { frontend, scorer, match } = setup({ reverseOrder: true });
     expect(match().players.map(player => player.name)).toEqual(['Bob', 'Alice']);
@@ -337,6 +398,8 @@ describe('camera darts', () => {
     other.send({ type: 'scorer_camera', active: true });
     tips(scorer, T20);
     frontend.send({ type: 'submit_visit', expectedTurn: turnKeyOf(match()) });
+    opponent!.send({ type: 'read_board_clear', turn: turnKeyOf(match()) });
+    expect(opponent!.last('board_clear_state')).toBeUndefined();
     tips(other, T20);
     expect(match().currentVisit?.playerId).toBe(match().players[1].id);
     tips(scorer, T20);

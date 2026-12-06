@@ -58,7 +58,7 @@ export interface VisionComputeOptions {
 }
 
 export type CameraInfo = CameraChoice;
-type ScanReason = 'remote-calibration' | 'training' | 'manual' | 'initial' | 'motion' | 'periodic' | 'activation' | 'after-clear' | 'model-change' | 'after-calibration' | 'zoom-change';
+type ScanReason = 'remote-calibration' | 'training' | 'manual' | 'initial' | 'motion' | 'periodic' | 'activation' | 'after-clear' | 'model-change' | 'after-calibration' | 'zoom-change' | 'extra-tip-check';
 
 export interface VisionRuntimeOptions {
   video: HTMLVideoElement;
@@ -400,16 +400,16 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     // run is still using the interpreter. Give the requested scan the first fresh frame after it.
     const calibrating = keepInputFrame||reason==='remote-calibration';
     if (referenceCheck) return skip('reference-check');
-    if (periodic === undefined && inferring && (inferring.periodic || calibrating)) {
+    if (periodic === undefined && inferring && (inferring.periodic || calibrating || reason === 'training')) {
       const previous = inferring;
-      cancelPeriodicCheck();
+      if (reason !== 'training') cancelPeriodicCheck();
       await previous.done;
       if (previous.session !== cameraSession || (calibrating && !keepInputFrame)) return skip('camera-or-calibration-changed');
     }
     if (busy || !camera.active) return skip(busy ? 'inference-busy' : 'camera-inactive');
     busy = true;
     nextPeriodicCheck = performance.now() + periodicIntervalMs;
-    if (periodic === undefined && !awaitingBoardClear) periodicReports.clearCandidate();
+    if (periodic === undefined && !awaitingBoardClear && reason !== 'training') periodicReports.clearCandidate();
     const running = {
       session: cameraSession, modelKey, periodic: periodic !== undefined,
       done: inferFrame(cameraSession, calibrating, reason, scanId, periodic),
@@ -448,7 +448,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       const time = video.currentTime;
       const frameKey = `${time}:${video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0}`;
       const { videoWidth: width, videoHeight: height } = video;
-      const frozen = calibrating ? undefined : trainingFrames?.freeze(video, size, zoom);
+      const frozen = calibrating ? undefined : trainingFrames?.freeze(video, size, zoom, reason === 'training');
       let source: HTMLVideoElement | HTMLCanvasElement = frozen?.canvas ?? video;
       if (calibrating) {
         source = drawModelInput(inputFrame ??= document.createElement('canvas'), size, zoom);

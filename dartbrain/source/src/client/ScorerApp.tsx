@@ -79,7 +79,7 @@ export function ScorerApp({ embedded, embeddedName, onStop, embeddedStills, awai
     if(msg.type==='camera_preview_request'||msg.type==='camera_preview_signal'){privatePreviewHandler.current?.(msg);}
     else if(msg.type==='camera_control_request'){remoteCamera.receive(msg,message=>link.sendBestEffort(message));}
     else if (msg.type === 'training_frame_request') {
-      void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token, msg.beforeToken);
+      void trainingFrames.upload(msg.frameId, msg.tipIndex, msg.token, msg.beforeToken, wantsMedia !== 'disabled');
     } else {
       mediaHandler.current?.(msg);
     }

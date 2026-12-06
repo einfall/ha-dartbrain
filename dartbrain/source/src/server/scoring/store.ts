@@ -36,6 +36,10 @@ export function scoringContextId(matchId: string, boardId: string | null): strin
   return createHash('sha256').update(sessionKey(matchId, boardId)).digest('base64url');
 }
 
+export function existingScoringSession(matchId: string, boardId: string): ScoringSession | undefined {
+  return sessions.get(sessionKey(matchId, boardId));
+}
+
 /**
  * The session for this board of this match, created on first use.
  *
@@ -47,6 +51,7 @@ export function getScoringSession(
   ownerPlayerIds: string[],
   commit: (match: MatchState) => void,
   acceptedFrame?: AcceptedFrameHandler,
+  requestExtraTipCheck?: (deviceIds: string[]) => void,
 ): ScoringSession {
   // The board these players share, named the same way `Player.boardId` names it — the first player
   // the user added.
@@ -58,6 +63,7 @@ export function getScoringSession(
       ownerPlayerIds,
       commit,
       acceptedFrame,
+      requestExtraTipCheck,
       scorerLabel,
       scorerId: (deviceId) => scorerId(matchId, deviceId),
     });

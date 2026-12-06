@@ -1,6 +1,6 @@
 import {expect,type Browser,type BrowserContext,type Locator,type Page} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
-import {test} from './dartbrain-fixtures';
+import {operatorKey,test} from './dartbrain-fixtures';
 import {openCameraMenu} from './cameraMenuHelpers';
 import {installFakeCamera,showScene} from './fakeCamera';
 import {pairingCode,renameScorerDevice,setSwitch,skipOnboarding,startScorerCamera,openScorerSettings,closeScorerSettings,selectLocalSetting} from './appHelpers';
@@ -334,11 +334,43 @@ test('private iPhone settings work without VideoEncoder and both cameras must fr
  }finally{await phone.context.close();}
 });
 
+test('saves one diagnostic image per camera directly in the match without continuous recording', async ({ browser, page, context, baseURL }) => {
+  test.setTimeout(110_000);
+  await startUsbMatch(page, context);
+  const phone = await addPhone(browser, page, baseURL!, 'iPhone Diagnose', true);
+  try {
+    // The test phone's motion loop is disarmed. The capture must find tips without scoring them.
+    await showScene(phone.page, 'darts');
+    await page.getByRole('button', { name: 'Wurfdiagnose sichern', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Wurfdiagnose sichern', exact: true });
+    await dialog.getByRole('button', { name: 'Doppelerkennung sichern', exact: true }).click();
+    await expect(dialog.getByText('2 / 2 Kamerabilder gespeichert', { exact: true })).toBeVisible({ timeout: 55_000 });
+    await expect(dialog.getByText('USB Board · Gespeichert', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('iPhone Diagnose · Gespeichert', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('visit-total')).toHaveText('0');
+
+    const headers = { Authorization: 'Bearer ' + operatorKey };
+    const state = await (await page.request.get('/api/dartbrain/training/status', { headers })).json();
+    expect(state).toMatchObject({ activeSessionId: null, recording: false, sessions: [{ name: 'Wurfdiagnose', state: 'paused', images: 2, beforeImages: 0 }] });
+    const result = await (await page.request.get('/api/dartbrain/training/sessions/' + state.sessions[0].id + '/images', { headers })).json();
+    expect(result.images).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'duplicate', cameraName: 'USB Board' }),
+      expect.objectContaining({ kind: 'duplicate', cameraName: 'iPhone Diagnose', predictions: expect.arrayContaining([expect.objectContaining({ label: 'T20' })]) }),
+    ]));
+  } finally { await phone.context.close(); }
+});
+
 test('owner can explicitly confirm a blocked empty board without changing points',async({page,context},info)=>{
  await startUsbMatch(page,context);await showScene(page,'darts');
  await expect(page.locator('[data-visit-slot]').nth(2)).not.toContainText('—',{timeout:30000});
  await page.getByRole('button',{name:'Weiter',exact:true}).click();
  const confirm=page.getByRole('button',{name:'Board ist leer',exact:true});await expect(confirm).toBeVisible();
+ const clearance=page.getByRole('button',{name:/Leerprüfung je Kamera: USB Board.*Dart gemeldet.*Bild aktuell/});
+ await expect(clearance).toBeVisible();
+ await clearance.click();
+ await expect(page.getByText('Leerprüfung je Kamera',{exact:true})).toBeVisible();
+ await page.screenshot({path:info.outputPath('board-clearance-camera-status.png'),animations:'disabled'});
+ await clearance.click();
  const scores=await page.locator('[data-player="Ben"]').innerText();
  await confirm.click();const dialog=page.getByRole('dialog',{name:'Leere Scheibe bestätigen',exact:true});
  await dialog.screenshot({path:info.outputPath('manual-empty-confirmation.png')});
