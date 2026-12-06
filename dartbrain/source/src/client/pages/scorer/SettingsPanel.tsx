@@ -17,6 +17,7 @@ import { AppearanceControl } from '../../components/AppearanceControl';
 import type { useVisionRuntime } from '../../hooks/useVisionRuntime';
 import { RecognitionSettings } from '../../components/RecognitionSettings';
 import { TipDetectorControl } from '../../components/TipDetectorControl';
+import { LocalAlternativeModelFiles } from '../../components/dartbrain/LocalAlternativeModelFiles';
 import type { MediaTier } from '../../../shared/media';
 import { resetSettings, saveSettings, type ScorerSettings } from '../../lib/scorerStorage';
 import { GRACE_MINUTES, STANDBY_MINUTES, type MinuteBounds } from '../../lib/scorerPower';
@@ -129,7 +130,8 @@ export function SettingsPanel({
           />
           {vision.modelChangeMessage && <Text role="status" size="sm">{vision.modelChangeMessage}</Text>}
           <TipDetectorControl value={vision.settings.tipDetector} state={vision.tipDetector}
-            model={vision.settings.model} disabled={!vision.cameraActive && !vision.settings.camera} onChange={vision.setTipDetector} />
+            model={vision.settings.model} localModels={vision.localTipModels} disabled={!vision.cameraActive && !vision.settings.camera} onChange={vision.setTipDetector} />
+          <LocalAlternativeModelFiles />
 
           <Switch
             label="Periodic board checks"

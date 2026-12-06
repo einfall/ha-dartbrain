@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { corroboratedTipIndexes, TipDetectorSelection } from '../../src/client/vision/tipDetectorSelection';
+import { refineLiveTips, TipDetectorSelection } from '../../src/client/vision/tipDetectorSelection';
 
-it('preserves adjacent true tips and declines extra detections without a separate reference point', () => {
+it('refines distinct close tips and keeps native positions on disagreement or missing evidence', () => {
   const first = { x: 500_000, y: 726_000, confidence: 0.94 };
   const second = { x: 505_000, y: 726_000, confidence: 0.93 };
-  const falseMiss = { x: 890_000, y: 500_000, confidence: 0.9 };
-  expect(corroboratedTipIndexes([first, second], [first, { ...first, x: first.x + 900 }, second, falseMiss])).toEqual([0, 2]);
-  expect(corroboratedTipIndexes([first, second, falseMiss], [first, second, falseMiss])).toEqual([0, 1, 2]);
+  const wire = { x: 500_000, y: 737_000, confidence: 0.93 };
+  const unrelated = { x: 890_000, y: 500_000, confidence: 0.9 };
+  const native = { tips: [first, second, wire], imageTips: [[.5,.72],[.51,.72],[.5,.737]] as [number, number][] };
+  const close = { ...first, x: first.x + 900 };
+  const wrongField = { ...wire, y: 738_000 };
+  const external = { tips: [close, wrongField, unrelated], imageTips: [[.50,.721],[.5,.738],[.89,.5]] as [number, number][] };
+  expect(refineLiveTips(native, external)).toEqual({
+    tips: [close, second, wire], imageTips: [external.imageTips[0], native.imageTips[1], native.imageTips[2]],
+  });
+  expect(refineLiveTips(native, { tips: [], imageTips: [] })).toEqual(native);
 });
 
 describe('camera tip detector selection', () => {
@@ -57,4 +64,40 @@ describe('camera tip detector selection', () => {
     selection.observe('5', true);
     expect(selection.state).toEqual({ active: 'dartbrain', status: 'fallback' });
   });
+});
+
+it('releases the prior detector before loading an alternative and recovers after file replacement', async () => {
+  const firstRelease = vi.fn();
+  const load = vi.fn(async () => ({ detect: vi.fn(), release: vi.fn() }))
+    .mockResolvedValueOnce({ detect: vi.fn(), release: firstRelease });
+  const selection = new TipDetectorSelection(() => {}, load);
+  const input = {} as CanvasImageSource;
+  selection.select('dart_sense');
+  selection.prepare();
+  await vi.waitFor(() => expect(selection.needsValidation).toBe(true));
+  await selection.validate(input);
+  selection.observe('1', true);
+  selection.observe('2', true);
+  selection.select('deepdarts_d2');
+  selection.prepare();
+  expect(load).toHaveBeenCalledTimes(1);
+  selection.observe('3', false);
+  selection.observe('4', true);
+  expect(selection.state.active).toBe('dart_sense');
+  selection.observe('5', true);
+  expect(firstRelease).toHaveBeenCalledOnce();
+  selection.prepare();
+  expect(load.mock.calls).toEqual([['dart_sense'], ['deepdarts_d2']]);
+  await vi.waitFor(() => expect(selection.needsValidation).toBe(true));
+  await selection.validate(input);
+  selection.observe('6', true);
+  selection.observe('7', true);
+  expect(selection.state).toEqual({ active: 'deepdarts_d2', status: 'ready' });
+  selection.fileChanged('deepdarts_d2', false);
+  selection.fileChanged('deepdarts_d2', true);
+  expect(selection.state.status).toBe('recovering');
+  selection.observe('8', true);
+  selection.observe('9', true);
+  selection.prepare();
+  expect(load).toHaveBeenLastCalledWith('deepdarts_d2');
 });

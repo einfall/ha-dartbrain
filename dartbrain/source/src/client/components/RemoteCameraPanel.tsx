@@ -191,7 +191,7 @@ export function CameraControls({ label, state, busy, error, online, privatePrevi
           data={[{ value: 's_960', label: '960 px' }, { value: 's_1280', label: '1280 px' }]}
           onChange={event => patch({ model: event.currentTarget.value as 's_960' | 's_1280' })} />
         {settings?.detectorState && <TipDetectorControl value={settings.tipDetector ?? 'dartbrain'} state={settings.detectorState}
-          model={settings.model} disabled={settingsDisabled || !state?.cameraLabel} onChange={tipDetector => patch({ tipDetector })} />}
+          model={settings.model} localModels={settings.localTipModels} disabled={settingsDisabled || !state?.cameraLabel} onChange={tipDetector => patch({ tipDetector })} />}
         <Switch label="Regelmäßige Scheibenprüfung" checked={settings?.periodicBoardChecks ?? false} disabled={settingsDisabled}
           onChange={event => patch({ periodicBoardChecks: event.currentTarget.checked })} />
         <RecognitionSettings boardThreshold={settings?.boardThreshold ?? DEFAULT_BOARD_THRESHOLD}

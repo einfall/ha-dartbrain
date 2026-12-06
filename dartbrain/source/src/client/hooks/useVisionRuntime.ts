@@ -1,6 +1,7 @@
 import type { TrainingFrames } from '../vision/trainingFrames';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createVisionRuntime, MODELS } from '../vision/visionRuntime';
+import { getLocalAlternativeModels, watchLocalModelFiles, type LocalAlternativeModelKey } from '../vision/localAlternativeModels';
 import type { CameraInfo, FrameInfo, VisionComputeOptions, VisionRuntime, VisionStatus } from '../vision/visionRuntime';
 import type { MotionReport } from '../vision/motion';
 import type { BoardTip, RecognitionUncertainty } from '../../shared/vision/types';
@@ -59,6 +60,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
   const [cameraActive, setCameraActive] = useState(false);
   const [status, setStatus] = useState<VisionStatus | null>(null);
   const [tipDetector, setTipDetectorState] = useState<TipDetectorState>({ active: 'dartbrain', status: 'ready' });
+  const [localTipModels, setLocalTipModels] = useState<LocalAlternativeModelKey[]>([]);
   const [modelChangeMessage, setModelChangeMessage] = useState('');
   const [frame, setFrame] = useState<FrameInfo | null>(null);
   const [settings, setSettings] = useState<ScorerSettings>(() => { const stored = loadSettings(); return settingsForCamera(stored, stored.camera); });
@@ -154,6 +156,18 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     trainingFrames?.setRefresh(async()=>{await runtime.infer('training');});
     runtimeRef.current = runtime;
     setReady(true);
+    let modelFilesRevision = 0;
+    function refreshLocalTipModels() {
+      const revision = ++modelFilesRevision;
+      void getLocalAlternativeModels().catch(() => []).then(models => {
+        if (revision === modelFilesRevision) setLocalTipModels(models);
+      });
+    }
+    const unwatchLocalModels = watchLocalModelFiles((key, present) => {
+      refreshLocalTipModels();
+      runtime.tipModelFileChanged(key, present);
+    });
+    refreshLocalTipModels();
 
     // The e2e seam. It replaces nothing in the pipeline — the model, the preprocessor, the
     // homography and the wire are all the real ones; a test just needs a way to ask for one
@@ -163,6 +177,8 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     }
 
     return () => {
+      ++modelFilesRevision;
+      unwatchLocalModels();
       trainingFrames?.setRefresh(undefined);
       ++cameraOperation.current;
       discovery.current?.abort();
@@ -434,6 +450,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     setModel,
     setTipDetector,
     tipDetector,
+    localTipModels,
     modelChangeMessage,
     setThresholds,
     setConfirmationFrames,

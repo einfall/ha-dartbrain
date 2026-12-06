@@ -1,3 +1,8 @@
+## 1.16.1
+
+- Dart Sense und DeepDarts D2/D1 lassen sich im Modell-Tab als lokale Dateien importieren und im Kameramenü als experimentelle Spitzendetektoren einsetzen.
+- Externe Modelle verfeinern die Position von bestätigten Treffern im gleichen Feld. DartBrain sichert Feld, Anzahl und Leerprüfung ab.
+
 ## 1.16.0
 
 - Pro Kamera lassen sich DartBrain 960/1280 und der experimentelle dartscribe-Spitzendetektor wählen. Die Kamera zeigt das tatsächlich aktive Modell und wartet beim Wechsel auf eine leere Scheibe.

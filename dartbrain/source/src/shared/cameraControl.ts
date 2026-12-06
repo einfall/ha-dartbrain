@@ -1,6 +1,6 @@
 import type { Point2D } from './vision/types';
 import { validCameraTransmission, type CameraTransmissionSample } from './cameraTransmission';
-import { validTipDetector, type TipDetectorKey, type TipDetectorState } from './vision/detectorSettings';
+import { isLocalAlternativeModel, validTipDetector, type LocalAlternativeModelKey, type TipDetectorKey, type TipDetectorState } from './vision/detectorSettings';
 
 export interface CameraSettingsPatch {
   digitalZoom?: number;
@@ -48,7 +48,7 @@ export interface CameraControlSnapshot {
   settings: {
     model: 's_960'|'s_1280'; digitalZoom:number; hardwareZoom:number;
     lens:number; boardThreshold:number; tipThreshold:number; confirmationFrames?:number; periodicBoardChecks:boolean;boardMask:boolean;
-    tipDetector?: TipDetectorKey; detectorState?: TipDetectorState;
+    tipDetector?: TipDetectorKey; detectorState?: TipDetectorState; localTipModels?: LocalAlternativeModelKey[];
   };
   capabilities: { hardwareZoom: {min:number;max:number;step:number}|null; digitalZoomMax:number };
   calibration: CameraCalibrationState|null;
@@ -90,6 +90,7 @@ export function validCameraControlSnapshot(value:unknown):value is CameraControl
  if(!settings||!caps||!['s_960','s_1280'].includes(settings.model)||!finiteRange(settings.digitalZoom,1,4)||!finiteRange(settings.hardwareZoom,0,1000)||
   !finiteRange(settings.lens,-100,100)||!finiteRange(settings.boardThreshold,0,1)||!finiteRange(settings.tipThreshold,0,1)||typeof settings.periodicBoardChecks!=='boolean'||typeof settings.boardMask!=='boolean'||!finiteRange(caps.digitalZoomMax,1,4))return false;
  if(settings.confirmationFrames!==undefined&&(!finiteRange(settings.confirmationFrames,1,3)||!Number.isInteger(settings.confirmationFrames)))return false;
+ if(settings.localTipModels!==undefined&&(!Array.isArray(settings.localTipModels)||settings.localTipModels.length>3||!settings.localTipModels.every(isLocalAlternativeModel)))return false;
  if(settings.tipDetector!==undefined&&!validTipDetector(settings.tipDetector))return false;
  if(settings.detectorState!==undefined&&(!settings.detectorState||!validTipDetector(settings.detectorState.active)||
   !['ready','loading','waiting-for-clear','recovering','fallback'].includes(settings.detectorState.status)))return false;

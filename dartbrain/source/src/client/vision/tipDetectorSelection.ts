@@ -1,24 +1,41 @@
-import type { TipDetectorKey, TipDetectorState } from '../../shared/vision/detectorSettings';
-import type { BoardTip, Keypoint } from '../../shared/vision/types';
+import type { ExternalTipDetectorKey, LocalAlternativeModelKey, TipDetectorKey, TipDetectorState } from '../../shared/vision/detectorSettings';
+import type { BoardTip, Keypoint, Point2D } from '../../shared/vision/types';
+import { REPEAT_FILTER_RADIUS } from '../../shared/vision/constants';
 import { scoreFromBoardCoords } from '../../shared/scoring';
 import { matchBoardTips } from '../../shared/vision/tipAssociation';
 
-export interface ExternalTipDetector {
-  detect(input: CanvasImageSource): Promise<Keypoint[]>;
+interface ExternalTipDetector {
+  detect(input: CanvasImageSource, threshold?: number): Promise<Keypoint[]>;
   release(): void | Promise<void>;
 }
 
-/** Experimental live tips must agree with the reference at the same physical position. */
-export function corroboratedTipIndexes(native: BoardTip[], external: BoardTip[]): number[] {
-  return [...matchBoardTips(native, external)].flatMap(([reference, candidate]) => {
-    const tip = external[candidate];
-    const original = native[reference];
-    const miss = scoreFromBoardCoords(tip.x, tip.y).label === 'miss';
-    return miss && scoreFromBoardCoords(original.x, original.y).label !== 'miss' ? [] : [candidate];
-  }).sort((a, b) => a - b);
+interface ProjectedTips {
+  tips: BoardTip[];
+  imageTips: Point2D[];
 }
 
-/** A detector change takes effect after a fresh clear board, so model drift cannot replay a dart. */
+/** Limit positional changes to the same field and well inside the repeat suppression radius. */
+export function refineLiveTips(native: ProjectedTips, external: ProjectedTips): ProjectedTips {
+  const matches = matchBoardTips(native.tips, external.tips);
+  const tips = [...native.tips];
+  const imageTips = [...native.imageTips];
+  for (const [index, candidate] of matches) {
+    const original = native.tips[index];
+    const proposed = external.tips[candidate];
+    if (Math.hypot(original.x - proposed.x, original.y - proposed.y) > REPEAT_FILTER_RADIUS / 3) continue;
+    if (scoreFromBoardCoords(original.x, original.y).label !== scoreFromBoardCoords(proposed.x, proposed.y).label) continue;
+    tips[index] = { ...original, x: proposed.x, y: proposed.y };
+    imageTips[index] = external.imageTips[candidate];
+  }
+  return { tips, imageTips };
+}
+
+async function loadDetector(key: ExternalTipDetectorKey): Promise<ExternalTipDetector> {
+  if (key === 'dartscribe') return (await import('./dartscribe')).loadDartscribe();
+  return (await import('./localAlternativeModels')).loadLocalAlternativeModel(key);
+}
+
+/** Keep at most one external runner. Retire it on a clear board before warming another one. */
 export class TipDetectorSelection {
   private selected: TipDetectorKey = 'dartbrain';
   private active: TipDetectorKey = 'dartbrain';
@@ -26,12 +43,13 @@ export class TipDetectorSelection {
   private validated = false;
   private loading = false;
   private failed = false;
+  private retryAfterRecovery = false;
   private generation = 0;
   private frame = '';
   private emptyFrames = 0;
 
   constructor(private readonly changed: (state: TipDetectorState) => void,
-    private readonly load: () => Promise<ExternalTipDetector> = async () => (await import('./dartscribe')).loadDartscribe()) {}
+    private readonly load: (key: ExternalTipDetectorKey) => Promise<ExternalTipDetector> = loadDetector) {}
 
   get state(): TipDetectorState {
     return { active: this.active, status: this.failed ? (this.active === 'dartbrain' ? 'fallback' : 'recovering')
@@ -42,30 +60,47 @@ export class TipDetectorSelection {
     return this.state.status === 'waiting-for-clear' || this.state.status === 'recovering';
   }
 
-  get useExternal(): boolean { return this.active === 'dartscribe' && !this.failed; }
+  get useExternal(): boolean { return this.active !== 'dartbrain' && !this.failed; }
   get needsValidation(): boolean {
-    return this.active === 'dartbrain' && this.selected === 'dartscribe' && !!this.runner && !this.validated && !this.failed;
+    return this.active === 'dartbrain' && this.runner !== null && !this.validated && !this.failed;
   }
-  get recovering(): boolean { return this.active === 'dartscribe' && this.failed; }
+  get recovering(): boolean { return this.active !== 'dartbrain' && this.failed; }
 
   select(key: TipDetectorKey) {
     if (this.selected === key) return;
     this.selected = key;
-    if (this.active === 'dartbrain') this.failed = false;
+    if (this.active === 'dartbrain') {
+      this.retireRunner();
+      this.failed = false;
+    }
     this.emptyFrames = 0;
     this.changed(this.state);
   }
 
+  fileChanged(key: LocalAlternativeModelKey, present: boolean) {
+    if (this.active === key) {
+      this.retryAfterRecovery = present;
+      this.fail();
+    }
+    else if (this.active === 'dartbrain' && this.selected === key) {
+      this.retireRunner();
+      this.failed = !present;
+      this.emptyFrames = 0;
+      this.changed(this.state);
+    }
+  }
+
   prepare() {
-    if (this.selected !== 'dartscribe' || this.runner || this.loading || this.failed) return;
+    const key = this.selected;
+    if (this.active !== 'dartbrain' || key === 'dartbrain' || this.runner || this.loading || this.failed) return;
     const generation = this.generation;
     this.loading = true;
     this.changed(this.state);
-    void this.load().then(async runner => {
+    void this.load(key).then(async runner => {
       if (this.generation !== generation) { await runner.release(); return; }
       this.runner = runner;
     }).catch(() => {
-      if (this.generation === generation && this.selected === 'dartscribe') this.failed = true;
+      if (this.generation === generation) this.failed = true;
     }).finally(() => {
       if (this.generation !== generation) return;
       this.loading = false;
@@ -73,12 +108,16 @@ export class TipDetectorSelection {
     });
   }
 
-  detect(input: CanvasImageSource): Promise<Keypoint[]> { return this.runner!.detect(input); }
+  detect(input: CanvasImageSource, threshold: number): Promise<Keypoint[]> { return this.runner!.detect(input, threshold); }
 
   async validate(input: CanvasImageSource) {
     const generation = this.generation;
-    await this.detect(input);
-    if (this.generation === generation) this.validated = true;
+    try {
+      await this.runner!.detect(input);
+      if (this.generation === generation) this.validated = true;
+    } catch (error) {
+      if (this.generation === generation) throw error;
+    }
   }
 
   fail() {
@@ -90,26 +129,33 @@ export class TipDetectorSelection {
   observe(frame: string, empty: boolean) {
     if (this.frame === frame) return;
     this.frame = frame;
-    const next = this.recovering ? 'dartbrain' : this.selected;
-    if (next === this.active || (next === 'dartscribe' && (!this.validated || this.failed))) {
-      this.emptyFrames = 0;
-      return;
-    }
-    this.emptyFrames = empty ? this.emptyFrames + 1 : 0;
+    const switching = this.active === 'dartbrain'
+      ? this.selected !== 'dartbrain' && this.validated && !this.failed
+      : this.active !== this.selected || this.failed;
+    this.emptyFrames = switching && empty ? this.emptyFrames + 1 : 0;
     if (this.emptyFrames < 2) return;
-    this.active = next;
     this.emptyFrames = 0;
+    if (this.active === 'dartbrain') this.active = this.selected;
+    else {
+      this.failed = this.failed && this.active === this.selected && !this.retryAfterRecovery;
+      this.retryAfterRecovery = false;
+      this.active = 'dartbrain';
+      this.retireRunner();
+    }
     this.changed(this.state);
   }
 
-  reset() {
+  private retireRunner() {
     this.generation++;
     void Promise.resolve(this.runner?.release()).catch(() => {});
     this.runner = null;
-    this.validated = false;
-    this.selected = 'dartbrain';
-    this.active = 'dartbrain';
-    this.loading = this.failed = false;
+    this.validated = this.loading = false;
+  }
+
+  reset() {
+    this.retireRunner();
+    this.selected = this.active = 'dartbrain';
+    this.failed = this.retryAfterRecovery = false;
     this.frame = '';
     this.emptyFrames = 0;
     this.changed(this.state);

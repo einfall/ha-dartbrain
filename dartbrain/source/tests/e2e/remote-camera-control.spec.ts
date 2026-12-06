@@ -153,6 +153,125 @@ async function startUsbMatch(page:Page,context:BrowserContext){
  await expect(page.locator('[data-grid-item="board"]').getByRole('button',{name:'Kameras',exact:true})).toHaveCount(1);
 }
 
+async function openModelSettings(page: Page) {
+  await page.getByRole('button', { name: /^(Einstellungen|Settings)$/ }).click();
+  const settings = page.getByTestId('dartbrain-settings-page');
+  await settings.getByRole('tab', { name: 'Modell', exact: true }).click();
+  return settings;
+}
+
+const localModelFixtures = [
+  { value: 'dart_sense', label: 'Dart Sense · ONNX', path: process.env.DARTBRAIN_E2E_DART_SENSE_ONNX },
+  { value: 'deepdarts_d2', label: 'DeepDarts D2 · TFLite', path: process.env.DARTBRAIN_E2E_DEEPDARTS_D2_TFLITE },
+  { value: 'deepdarts_d1', label: 'DeepDarts D1 · TFLite', path: process.env.DARTBRAIN_E2E_DEEPDARTS_D1_TFLITE },
+];
+
+test('rejects an invalid local model before it can become a camera detector', async ({ page, context }) => {
+  test.setTimeout(75_000);
+  await page.goto('/');
+  const settings = await openModelSettings(page);
+  const chooserPromise = page.waitForEvent('filechooser');
+  await settings.getByRole('button', { name: 'DeepDarts D2 · TFLite importieren', exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name: 'invalid.tflite', mimeType: 'application/octet-stream', buffer: Buffer.from('invalid model') });
+  await expect(settings.getByRole('alert')).toContainText('dokumentierten DeepDarts-Version');
+  await expect(settings.getByRole('button', { name: 'DeepDarts D2 · TFLite entfernen', exact: true })).toHaveCount(0);
+
+  await startUsbMatch(page, context);
+  const menu = await openCameraMenu(page);
+  const choice = menu.getByLabel('Spitzendetektor dieser Kamera');
+  await expect(choice).toHaveValue('dartbrain');
+  await expect(choice.locator('option[value="deepdarts_d2"]:not(:disabled)')).toHaveCount(0);
+});
+
+for (const model of localModelFixtures) {
+  test(`imports ${model.label} and activates it for the USB camera`, async ({ page, context, baseURL }) => {
+    test.skip(!model.path, `Set the matching DARTBRAIN_E2E_* model path for ${model.label}.`);
+    test.setTimeout(180_000);
+    const file = model.path!;
+    expect(existsSync(file), 'The configured test artifact must exist').toBe(true);
+    const externalModelRequests: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.protocol.startsWith('http') && url.origin !== new URL(baseURL!).origin
+        && /\.(?:onnx|tflite|wasm)(?:$|\?)/i.test(url.pathname + url.search)) externalModelRequests.push(url.pathname);
+    });
+    await page.goto('/');
+    const settings = await openModelSettings(page);
+    const chooserPromise = page.waitForEvent('filechooser');
+    await settings.getByRole('button', { name: `${model.label} importieren`, exact: true }).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles(file);
+    const remove = settings.getByRole('button', { name: `${model.label} entfernen`, exact: true });
+    await expect(remove).toBeVisible({ timeout: 45_000 });
+
+    await startUsbMatch(page, context);
+    const menu = await openCameraMenu(page);
+    await menu.getByLabel('Spitzendetektor dieser Kamera').selectOption(model.value);
+    await expect(menu.getByText(`Aktiv: ${model.label}`, { exact: true })).toBeVisible({ timeout: 65_000 });
+    await closeSettings(menu);
+    await expect(page.getByTestId('visit-total')).toHaveText('0');
+    await page.reload();
+
+    const reopened = await openCameraMenu(page);
+    await expect(reopened.getByLabel('Spitzendetektor dieser Kamera')).toHaveValue(model.value);
+    await expect(reopened.getByText(`Aktiv: ${model.label}`, { exact: true })).toBeVisible({ timeout: 65_000 });
+    await closeSettings(reopened);
+    await expect(page.getByTestId('visit-total')).toHaveText('0');
+
+    // Removing a file must return the remembered camera to the working built-in detector.
+    if (model.value === 'dart_sense') {
+      const currentSettings = await openModelSettings(page);
+      await currentSettings.getByRole('button', { name: `${model.label} entfernen`, exact: true }).click();
+      await expect(currentSettings.getByRole('button', { name: `${model.label} importieren`, exact: true })).toBeVisible();
+      await currentSettings.getByRole('button', { name: 'Zurück', exact: true }).click();
+      const fallback = await openCameraMenu(page);
+      await expect(fallback.getByText(/^Aktiv: DartBrain 960/)).toBeVisible({ timeout: 65_000 });
+      await closeSettings(fallback);
+    }
+    await showScene(page, 'darts');
+    await expect(page.getByTestId('visit-total')).toHaveText('140', { timeout: 45_000 });
+    expect(externalModelRequests).toEqual([]);
+  });
+}
+
+test('only enables imported models for the phone that holds the file', async ({ browser, page, context, baseURL }) => {
+  const file = process.env.DARTBRAIN_E2E_DART_SENSE_ONNX;
+  test.skip(!file, 'Set DARTBRAIN_E2E_DART_SENSE_ONNX to the verified local ONNX export.');
+  test.setTimeout(180_000);
+  await startUsbMatch(page, context);
+  const phone = await addPhone(browser, page, baseURL!, 'Android links');
+  try {
+    const usbMenu = await openSettings(page, USB);
+    const usbChoice = usbMenu.getByLabel('Spitzendetektor dieser Kamera');
+    await expect(usbChoice.locator('option[value="dart_sense"]:not(:disabled)')).toHaveCount(0);
+    await closeSettings(usbMenu);
+
+    await openScorerSettings(phone.page);
+    await phone.page.getByText('Lokale Modelle hinzufügen', { exact: true }).click();
+    const chooserPromise = phone.page.waitForEvent('filechooser');
+    await phone.page.getByRole('button', { name: 'Dart Sense · ONNX importieren', exact: true }).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles(file!);
+    await expect(phone.page.getByRole('button', { name: 'Dart Sense · ONNX entfernen', exact: true })).toBeVisible({ timeout: 45_000 });
+    await closeScorerSettings(phone.page);
+
+    const phoneMenu = await openSettings(page, 'Android links', true);
+    const phoneChoice = phoneMenu.getByLabel('Spitzendetektor dieser Kamera');
+    await expect(phoneChoice.locator('option[value="dart_sense"]:not(:disabled)')).toHaveCount(1, { timeout: 20_000 });
+    await phoneChoice.selectOption('dart_sense');
+    await expect.poll(() => phone.page.evaluate(() => (window as unknown as {
+      __scorer: { tipDetector: { active: string; status: string } };
+    }).__scorer.tipDetector), { timeout: 65_000 }).toEqual({ active: 'dart_sense', status: 'ready' });
+    await expect(phoneMenu.getByText('Aktiv: Dart Sense · ONNX', { exact: true })).toBeVisible({ timeout: 65_000 });
+    await closeSettings(phoneMenu);
+    const reopenedUsbMenu = await openSettings(page, USB);
+    await expect(reopenedUsbMenu.getByLabel('Spitzendetektor dieser Kamera')).toHaveValue('dartbrain');
+    await expect(reopenedUsbMenu.getByText(/^Aktiv: DartBrain 960/)).toBeVisible();
+    await expect(page.getByTestId('visit-total')).toHaveText('0');
+  } finally { await phone.context.close(); }
+});
+
 test('switches real tip detectors in the camera menu only on an empty board', async ({page,context}) => {
   test.skip(!existsSync(new URL('../../src/client/public/models/dartscribe.onnx', import.meta.url)), 'Run npm run models:dartscribe first.');
   test.setTimeout(150_000);
@@ -168,15 +287,17 @@ test('switches real tip detectors in the camera menu only on an empty board', as
   expect(inferenceRequests).toHaveLength(1);
   await closeSettings(cameras);
   await showScene(page,'darts');
+  await expect(page.getByTestId('visit-total')).toHaveText('140',{timeout:45_000});
+  const slots = await page.locator('[data-visit-slot]').allTextContents();
   const menu = await openCameraMenu(page);
   await menu.getByLabel('Spitzendetektor dieser Kamera').selectOption('dartbrain');
   await expect(menu.getByText(/Auswahl wird nach zwei frischen Bildern/)).toBeVisible();
-  await expect(page.getByTestId('visit-total')).toHaveText('0');
+  await expect(page.getByTestId('visit-total')).toHaveText('140');
+  expect(await page.locator('[data-visit-slot]').allTextContents()).toEqual(slots);
   await showScene(page,'empty');
   await expect(menu.getByText(/^Aktiv: DartBrain 960$/)).toBeVisible({timeout:60_000});
   await closeSettings(menu);
-  await showScene(page,'darts');
-  await expect(page.getByTestId('visit-total')).toHaveText('140',{timeout:45_000});
+  await expect(page.getByTestId('visit-total')).toHaveText('140');
 });
 
 test('preserves the per-camera tip detector preference when ONNX is missing', async ({page,context}) => {

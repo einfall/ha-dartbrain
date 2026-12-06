@@ -86,11 +86,13 @@ The implementation is in [`server/scoring/`](../src/server/scoring/), principall
 ## Comparing tip detectors on the same images
 
 The camera menu exposes the per-camera tip detector and the active runtime. The DartBrain 960/1280
-choice continues to supply calibration. [Dartscribe](dartscribe-model.md) uses that same geometry
-and can become active after successful inference and two fresh empty observations. Its experimental
-live output requires independent DartBrain support for each scored tip. The offline comparison
-evaluates each detector on its own. [Local model files](local-tip-models.md) document Dart Sense and
-DeepDarts preparation, license status, checksums and desktop measurements.
+choice supplies calibration and the live scoring decisions. Experimental detectors use the same
+calibration. They can become active after successful inference and two fresh empty observations.
+The live pipeline pairs their tips one-to-one with DartBrain tips and uses the experimental
+coordinates for nearby matches within the same field. Unmatched predictions leave the DartBrain
+result intact. The offline comparison evaluates each detector independently. See
+[Dartscribe](dartscribe-model.md) and [local Dart Sense and DeepDarts models](local-tip-models.md)
+for setup, model provenance and desktop measurements.
 
 Open **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen**.
 Choose the two reference photos or an image collection. Collection samples need independent review

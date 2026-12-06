@@ -410,7 +410,7 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
             data={Object.entries(MODELS).map(([value, model]) => ({ value, label: model.inputSize + ' px' }))} />
           {vision.modelChangeMessage && <Text role="status" size="sm">{vision.modelChangeMessage}</Text>}
           <TipDetectorControl value={vision.settings.tipDetector} state={vision.tipDetector}
-            model={vision.settings.model} disabled={busy || testing || (!cameraActive && !vision.settings.camera)} onChange={vision.setTipDetector} />
+            model={vision.settings.model} localModels={vision.localTipModels} disabled={busy || testing || (!cameraActive && !vision.settings.camera)} onChange={vision.setTipDetector} />
           <Switch label="Regelmäßige Kontrollbilder" description="Prüft die ruhende Scheibe zusätzlich zur Bewegungserkennung."
             checked={vision.settings.periodicBoardChecks}
             onChange={event => vision.setPeriodicBoardChecks(event.currentTarget.checked)} />

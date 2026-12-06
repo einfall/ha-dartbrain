@@ -1,6 +1,10 @@
-# Local model files for comparison
+# Local Dart Sense and DeepDarts models
 
-Use **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen → Lokale Modelle hinzufügen**. Import runs a test inference before making a model available. The file stays in the browser's IndexedDB for this DartBrain origin and persists on reload. Import separately on each device that runs the comparison. These models are available for offline comparison. Live scoring continues to use the models in the camera model selector.
+Import the file on the device running the camera. On the iPad with a USB camera, open **Einstellungen → Modell → Spitzendetektoren**. On a paired phone, open **Settings → Camera and AI → Lokale Modelle hinzufügen** on the phone itself. The browser runs a test inference before storing the file in IndexedDB for the current DartBrain address. The file persists across reloads. Each browser needs its own import.
+
+In **Kameras**, select the camera and choose the imported model under **Spitzendetektor dieser Kamera**. The camera must complete inference with the model and see two fresh images of a clear board before showing it as active. DartBrain still decides the field and the number of tips. An experimental model contributes coordinates only when its prediction is close to a matching DartBrain tip in the same field.
+
+For independent measurements, open **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen**. Models imported in this browser are available in the comparison. The importer there uses the same browser storage as the Model tab.
 
 ## Dart Sense
 

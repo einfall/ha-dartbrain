@@ -1,21 +1,30 @@
-import { Button, FileButton, Group, Stack, Text } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { Alert, Button, FileButton, Group, Stack, Text } from '@mantine/core';
+import { useEffect, useRef, useState } from 'react';
 import {
   getLocalAlternativeModels, importLocalAlternativeModel, localAlternativeModelLabels, removeLocalAlternativeModel,
   type LocalAlternativeModelKey,
 } from '../../vision/localAlternativeModels';
 
 const choices = Object.keys(localAlternativeModelLabels) as LocalAlternativeModelKey[];
+const filenames: Record<LocalAlternativeModelKey, string> = {
+  dart_sense: 'dart-sense.onnx',
+  deepdarts_d2: 'deepdarts_d2.tflite',
+  deepdarts_d1: 'deepdarts_d1.tflite',
+};
 
-export function LocalAlternativeModelFiles({ onChange }: { onChange?: () => void }) {
-  const [present, setPresent] = useState<LocalAlternativeModelKey[]>([]);
+export function LocalAlternativeModelFiles({ expanded = false, onChange }: { expanded?: boolean; onChange?: () => void }) {
+  const [present, setPresent] = useState<LocalAlternativeModelKey[]>();
   const [busy, setBusy] = useState<LocalAlternativeModelKey>();
   const [error, setError] = useState('');
 
   function failure(error: unknown) {
     setError(error instanceof Error ? error.message : 'Die lokale Modelldatei konnte nicht verarbeitet werden.');
   }
-  useEffect(() => { void getLocalAlternativeModels().then(setPresent, failure); }, []);
+  useEffect(() => {
+    let active = true;
+    void getLocalAlternativeModels().then(keys => { if (active) setPresent(keys); }, reason => { if (active) failure(reason); });
+    return () => { active = false; };
+  }, []);
 
   async function change(key: LocalAlternativeModelKey, file: File | null) {
     setError('');
@@ -29,21 +38,36 @@ export function LocalAlternativeModelFiles({ onChange }: { onChange?: () => void
     finally { setBusy(undefined); }
   }
 
-  return <details>
-    <summary>Lokale Modelle hinzufügen</summary>
-    <Stack gap="xs" mt="xs">
-      <Text size="sm">Importierte Gewichte bleiben in diesem Browser. Dart Sense benötigt den lokalen ONNX-Export.</Text>
-      {choices.map(key => <Group key={key} justify="space-between" gap="xs">
-        <Text size="sm">{localAlternativeModelLabels[key]}</Text>
-        {present.includes(key) ? <Button size="compact-sm" variant="subtle" disabled={Boolean(busy)}
-          onClick={() => void change(key, null)} aria-label={`${localAlternativeModelLabels[key]} entfernen`}>Entfernen</Button>
-          : <FileButton accept={key === 'dart_sense' ? '.onnx' : '.tflite'}
-            onChange={file => { if (file) void change(key, file); }}>
-            {props => <Button {...props} size="compact-sm" variant="default" loading={busy === key} disabled={Boolean(busy)}
-              aria-label={`${localAlternativeModelLabels[key]} importieren`}>Datei wählen</Button>}
-          </FileButton>}
-      </Group>)}
-      {error && <Text role="alert" size="sm" c="red">{error}</Text>}
-    </Stack>
-  </details>;
+  const fields = <Stack gap="sm" mt={expanded ? undefined : 'xs'}>
+    <Text size="sm">Die Datei bleibt in diesem Browser. Importiere sie auf dem Gerät, das die Kamera auswertet. Für Dart Sense brauchst du den ONNX-Export aus <code>weights.pt</code>.</Text>
+    {!present && !error && <Text role="status" size="sm">Modellspeicher wird gelesen …</Text>}
+    {choices.map(key => <ModelFile key={key} model={key} imported={present?.includes(key)}
+      pending={busy === key} disabled={Boolean(busy) || !present} onChange={file => void change(key, file)} />)}
+    {error && <Alert role="alert" color="red">{error}</Alert>}
+  </Stack>;
+
+  return expanded ? fields : <details><summary>Lokale Modelle hinzufügen</summary>{fields}</details>;
+}
+
+function ModelFile({ model, imported, pending, disabled, onChange }: {
+  model: LocalAlternativeModelKey; imported?: boolean; pending: boolean; disabled: boolean; onChange: (file: File | null) => void;
+}) {
+  const reset = useRef<() => void>(null);
+  const label = localAlternativeModelLabels[model];
+  return <Group justify="space-between" gap="xs">
+    <div>
+      <Text size="sm" fw={600}>{label}</Text>
+      <Text c="dimmed" size="xs" role="status">{pending ? (imported ? 'Wird entfernt …' : 'Datei wird geprüft …')
+        : imported ? 'Importiert' : filenames[model]}</Text>
+    </div>
+    {imported ? <Button size="sm" variant="subtle" disabled={disabled} onClick={() => onChange(null)}
+      aria-label={`${label} entfernen`}>Entfernen</Button>
+      : <FileButton resetRef={reset} accept={model === 'dart_sense' ? '.onnx' : '.tflite'} onChange={file => {
+        if (file) onChange(file);
+        reset.current?.();
+      }}>
+        {props => <Button {...props} size="sm" variant="default" loading={pending} disabled={disabled}
+          aria-label={`${label} importieren`}>Datei wählen</Button>}
+      </FileButton>}
+  </Group>;
 }

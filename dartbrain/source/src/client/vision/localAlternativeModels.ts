@@ -1,11 +1,22 @@
 import type { ImageTipDetector } from './onnxRuntime';
 
-export const localAlternativeModelLabels = {
-  dart_sense: 'Dart Sense · ONNX',
-  deepdarts_d2: 'DeepDarts D2 · TFLite',
-  deepdarts_d1: 'DeepDarts D1 · TFLite',
-} as const;
-export type LocalAlternativeModelKey = keyof typeof localAlternativeModelLabels;
+import { localAlternativeModelLabels, type LocalAlternativeModelKey } from '../../shared/vision/detectorSettings';
+export { localAlternativeModelLabels, type LocalAlternativeModelKey };
+
+const changes = new EventTarget();
+
+export function watchLocalModelFiles(listener: (key: LocalAlternativeModelKey, present: boolean) => void) {
+  function receive(event: Event) {
+    const { key, present } = (event as CustomEvent<{ key: LocalAlternativeModelKey; present: boolean }>).detail;
+    listener(key, present);
+  }
+  changes.addEventListener('files-changed', receive);
+  return () => changes.removeEventListener('files-changed', receive);
+}
+
+function reportFileChange(key: LocalAlternativeModelKey, present: boolean) {
+  changes.dispatchEvent(new CustomEvent('files-changed', { detail: { key, present } }));
+}
 const modelKeys = Object.keys(localAlternativeModelLabels) as LocalAlternativeModelKey[];
 const modelHashes = {
   deepdarts_d2: '395cde242447371b5fa8fb37af1117de8425513461db6c3f119bcb5efb279975',
@@ -62,8 +73,10 @@ export async function importLocalAlternativeModel(key: LocalAlternativeModelKey,
     await detector.detect(blank);
   } finally { await detector.release(); }
   await files('readwrite', store => store.put(file, key));
+  reportFileChange(key, true);
 }
 
 export async function removeLocalAlternativeModel(key: LocalAlternativeModelKey) {
   await files('readwrite', store => store.delete(key));
+  reportFileChange(key, false);
 }

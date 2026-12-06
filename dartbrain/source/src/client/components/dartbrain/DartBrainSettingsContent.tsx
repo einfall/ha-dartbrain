@@ -13,6 +13,7 @@ import { loadSettings, saveSettings } from '../../lib/scorerStorage';
 import { advanceSeconds, MAX_ADVANCE_SECONDS, saveAdvanceSeconds, savePlayPreference, usePlayPreference } from '../../lib/playPreferences';
 import { mqttEventTypes, type MqttAutomation, type MqttEventType } from '../../../shared/mqttAutomation';
 import { errorText, jsonOptions, SettingsError, settingsRequest } from './settingsApi';
+import { LocalAlternativeModelFiles } from './LocalAlternativeModelFiles';
 
 const TrainingEditor = deferredComponent(async () => ({ default: (await import('./TrainingEditor')).TrainingEditor }));
 const EffectsEditor = deferredComponent(async () => ({ default: (await import('./EffectsEditor')).EffectsEditor }));
@@ -100,6 +101,9 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
   const cameraButton = ipadCamera && <Button variant="default" disabled={ipadCamera.disabled} onClick={() => { onClose(); ipadCamera.onClick(); }}>
     {ipadCamera.label}
   </Button>;
+  const cameraMenuButton = onOpenCameras
+    ? <Button variant="default" onClick={() => { onClose(); onOpenCameras(); }}>Kameramenü öffnen</Button>
+    : cameraButton;
 
   return <Stack className="app-page dartbrain-settings__page" gap="md" data-testid="dartbrain-settings-page">
     <PageHeader title="Einstellungen" onBack={onClose} backLabel="Zurück" />
@@ -129,14 +133,24 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
       <Tabs.Panel value="camera"><section className="dartbrain-settings__section">
         <Switch label="Letzte Kamera beim Spielstart verbinden" description={loadSettings().camera || 'Wähle die Kamera einmal am Board aus.'}
           checked={autoCamera} onChange={event => savePlayPreference('autoCamera', event.currentTarget.checked)} />
-        {onOpenCameras ? <Button variant="default" onClick={() => { onClose(); onOpenCameras(); }}>Kameramenü öffnen</Button> : cameraButton}
+        {cameraMenuButton}
       </section></Tabs.Panel>
-      <Tabs.Panel value="model"><section className="dartbrain-settings__section">
-        <NativeSelect label="Erkennungsmodell" value={model} data={[{ value: 's_960', label: '960 px' }, { value: 's_1280', label: '1280 px' }]}
-          onChange={event => { const selected = event.currentTarget.value; setModel(saveSettings({ model: selected }).model);
-            window.dispatchEvent(new CustomEvent('dartbrain-camera-model', { detail: selected })); }} />
-        {cameraButton}
-      </section></Tabs.Panel>
+      <Tabs.Panel value="model"><Stack>
+        <section className="dartbrain-settings__section">
+          <NativeSelect label="Erkennungsmodell" description="DartBrain-Modell für Kalibrierung und automatische Erkennung."
+            value={model} data={[{ value: 's_960', label: '960 px' }, { value: 's_1280', label: '1280 px' }]}
+            onChange={event => { const selected = event.currentTarget.value; setModel(saveSettings({ model: selected }).model);
+              window.dispatchEvent(new CustomEvent('dartbrain-camera-model', { detail: selected })); }} />
+        </section>
+        <section className="dartbrain-settings__section">
+          <Stack gap="xs">
+            <Text component="h2" fw={700} m={0}>Spitzendetektoren</Text>
+            <Text size="sm">Wähle im Kameramenü unter „Spitzendetektor dieser Kamera“ dartscribe oder ein hier importiertes Modell. DartBrain wertet die Würfe. Das Zusatzmodell liefert eine zweite Schätzung der Trefferposition.</Text>
+          </Stack>
+          {active === 'model' && <LocalAlternativeModelFiles expanded />}
+          <Group>{cameraMenuButton}</Group>
+        </section>
+      </Stack></Tabs.Panel>
       <Tabs.Panel value="training">{opened.has('training') && <TrainingEditor />}</Tabs.Panel>
       <Tabs.Panel value="effects">{opened.has('effects') && <EffectsEditor active={active === 'effects'} />}</Tabs.Panel>
       <Tabs.Panel value="caller">{opened.has('caller') && <section className="dartbrain-settings__section"><CallerSettings /></section>}</Tabs.Panel>
