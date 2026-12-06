@@ -18,7 +18,7 @@ export function TipDetectorControl({ value, state, model, localModels = [], disa
   const active = state.active === 'dartbrain' ? `DartBrain ${model === 's_1280' ? '1280' : '960'}` : tipDetectorLabels[state.active];
   const options = keys.map(key => {
     const missing = isLocalAlternativeModel(key) && !localModels.includes(key);
-    const suffix = missing ? ' (Datei fehlt auf diesem Gerät)' : key !== 'dartbrain' ? ' (Experiment)' : '';
+    const suffix = missing ? ' (Modell nicht verfügbar)' : key !== 'dartbrain' ? ' (Experiment)' : '';
     return { value: key, label: tipDetectorLabels[key] + suffix, disabled: missing };
   });
   const fallbackMessage = value === 'dartscribe' && state.status === 'fallback'

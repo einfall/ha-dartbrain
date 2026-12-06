@@ -1,10 +1,18 @@
 # Local Dart Sense and DeepDarts models
 
-Import the file on the device running the camera. On the iPad with a USB camera, open **Einstellungen → Modell → Spitzendetektoren**. On a paired phone, open **Settings → Camera and AI → Lokale Modelle hinzufügen** on the phone itself. The browser runs a test inference before storing the file in IndexedDB for the current DartBrain address. The file persists across reloads. Each browser needs its own import.
+Open **Einstellungen → Modell → Spitzendetektoren** to see which models your DartBrain instance provides. Those models are ready to select from the same instance on the iPad and on paired phones.
 
-In **Kameras**, select the camera and choose the imported model under **Spitzendetektor dieser Kamera**. The camera must complete inference with the model and see two fresh images of a clear board before showing it as active. DartBrain still decides the field and the number of tips. An experimental model contributes coordinates only when its prediction is close to a matching DartBrain tip in the same field.
+To supply your own file, use the same section on the iPad, or open **Settings → Camera and AI → Lokale Modelle hinzufügen** on the phone running the camera. The browser runs a test inference before storing the file in IndexedDB for the current DartBrain address. The file persists across reloads and takes precedence in that browser.
 
-For independent measurements, open **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen**. Models imported in this browser are available in the comparison. The importer there uses the same browser storage as the Model tab.
+In **Kameras**, select the camera and choose an available model under **Spitzendetektor dieser Kamera**. The camera must complete inference with the model and see two fresh images of a clear board before showing it as active. DartBrain still decides the field and the number of tips. An experimental model contributes coordinates when its prediction is close to a matching DartBrain tip in the same field.
+
+For independent measurements, open **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen**. The comparison offers models supplied by the instance and files imported in this browser. The importer there uses the same browser storage as the Model tab.
+
+## Private instance setup
+
+The instance owner can place any of the documented model files in `private-models` inside the DartBrain data directory. For the Home Assistant add-on that directory is `/data/private-models` inside the add-on container. Use the filenames `dart-sense.onnx`, `deepdarts_d2.tflite` and `deepdarts_d1.tflite`. Keep the files out of the web root and add-on source tree.
+
+Refresh DartBrain so it checks which files are available to the installation's controller or paired cameras. An available file becomes active on a given camera after inference succeeds there. The devices load the selected file from their DartBrain instance and run the inference locally.
 
 ## Dart Sense
 
@@ -30,7 +38,7 @@ The test confirmed Float32 input `[1,3,800,800]`, output `[1,11,13125]`, normali
 ## DeepDarts D2 and D1
 
 - Original work: [`wmcnally/deep-darts`, commit `d064a823f04476b13b036511bbf21be2d541ec68`](https://github.com/wmcnally/deep-darts/tree/d064a823f04476b13b036511bbf21be2d541ec68).
-- Converted files: [`iambhabha/Dart-Vision`, commit `ec4f4daf264083a8fd4dda404d2bf17a7cfd4fb6`](https://github.com/iambhabha/Dart-Vision/tree/ec4f4daf264083a8fd4dda404d2bf17a7cfd4fb6/deepdarts_models). A redistributable license for the converted weights could not be established. Import local copies of the files. DartBrain does not bundle them.
+- Converted files: [`iambhabha/Dart-Vision`, commit `ec4f4daf264083a8fd4dda404d2bf17a7cfd4fb6`](https://github.com/iambhabha/Dart-Vision/tree/ec4f4daf264083a8fd4dda404d2bf17a7cfd4fb6/deepdarts_models). A redistributable license for the converted weights could not be established. Supply your own files for private use. DartBrain does not bundle them.
 
 | File | SHA-256 | Intended comparison |
 | --- | --- | --- |

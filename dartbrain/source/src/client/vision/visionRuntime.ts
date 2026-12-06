@@ -95,6 +95,7 @@ export interface VisionRuntime {
   setModel: (key: string) => Promise<void>;
   checkEmptyForModelSwitch: () => Promise<boolean>;
   setTipDetector: (key: TipDetectorKey) => void;
+  tipModelFileAvailable: (key: LocalAlternativeModelKey) => void;
   tipModelFileChanged: (key: LocalAlternativeModelKey, present: boolean) => void;
   readonly tipDetector: TipDetectorState;
   setLensCalibration: (value: number) => void;
@@ -923,6 +924,10 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     },
     setTipDetector(key) {
       detector.select(key);
+      if (camera.active) detector.prepare();
+    },
+    tipModelFileAvailable(key) {
+      detector.fileAvailable(key);
       if (camera.active) detector.prepare();
     },
     tipModelFileChanged(key, present) {

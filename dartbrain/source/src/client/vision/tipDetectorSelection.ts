@@ -77,6 +77,10 @@ export class TipDetectorSelection {
     this.changed(this.state);
   }
 
+  fileAvailable(key: LocalAlternativeModelKey) {
+    if (this.active === 'dartbrain' && this.selected === key && this.failed) this.fileChanged(key, true);
+  }
+
   fileChanged(key: LocalAlternativeModelKey, present: boolean) {
     if (this.active === key) {
       this.retryAfterRecovery = present;

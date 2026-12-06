@@ -1,3 +1,7 @@
+## 1.16.2
+
+- Privat bereitgestellte Modelle von Dart Sense und DeepDarts sind auf freigegebenen Spielanzeigen und gekoppelten Kameras ohne eigenen Dateiimport verfügbar.
+
 ## 1.16.1
 
 - Dart Sense und DeepDarts D2/D1 lassen sich im Modell-Tab als lokale Dateien importieren und im Kameramenü als experimentelle Spitzendetektoren einsetzen.

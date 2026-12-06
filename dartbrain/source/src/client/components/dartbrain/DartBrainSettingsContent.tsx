@@ -145,7 +145,7 @@ export function DartBrainSettings({ section = 'play', onClose, ipadCamera, layou
         <section className="dartbrain-settings__section">
           <Stack gap="xs">
             <Text component="h2" fw={700} m={0}>Spitzendetektoren</Text>
-            <Text size="sm">Wähle im Kameramenü unter „Spitzendetektor dieser Kamera“ dartscribe oder ein hier importiertes Modell. DartBrain wertet die Würfe. Das Zusatzmodell liefert eine zweite Schätzung der Trefferposition.</Text>
+            <Text size="sm">Wähle ein verfügbares Zusatzmodell im Kameramenü unter „Spitzendetektor dieser Kamera“. DartBrain wertet die Würfe. Das Zusatzmodell liefert eine zweite Schätzung der Trefferposition.</Text>
           </Stack>
           {active === 'model' && <LocalAlternativeModelFiles expanded />}
           <Group>{cameraMenuButton}</Group>

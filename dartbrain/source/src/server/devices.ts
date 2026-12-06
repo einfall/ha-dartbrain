@@ -380,6 +380,13 @@ export function ownerOf(deviceId: string): string | null {
   return sameSecret(claim.tokenHash, device.tokenHash) ? claim.sessionId : null;
 }
 
+/** Authenticate a camera HTTP request without registering or reconnecting a device. */
+export function verifiedCameraOwner(deviceId: unknown, token: unknown): string | null {
+  if (typeof deviceId !== 'string' || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const device = devices.get(deviceId);
+  return device?.connected && sameSecret(hashToken(token), device.tokenHash) ? ownerOf(deviceId) : null;
+}
+
 export function isIntegratedCamera(deviceId: string): boolean {
   return claims.get(deviceId)?.temporary === true && ownerOf(deviceId) !== null;
 }

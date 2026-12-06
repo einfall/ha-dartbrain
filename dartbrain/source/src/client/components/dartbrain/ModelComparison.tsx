@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Group, NativeSelect, NumberInput, Paper, Simpl
 import type { CollectionImage, CollectionSession } from '../../../shared/collection';
 import { comparisonArchiveImage, comparisonModelName, comparisonModels, comparisonReferences, compareModels, type ComparisonImage, type ComparisonModelKey, type ComparisonModelResult } from '../../vision/modelComparison';
 import { comparisonPercentile } from '../../vision/modelComparisonMetrics';
-import { getLocalAlternativeModels, type LocalAlternativeModelKey } from '../../vision/localAlternativeModels';
+import { getAvailableAlternativeModels, type LocalAlternativeModelKey } from '../../vision/localAlternativeModels';
 import { collectionImageUrl } from './collectionApi';
 import { LocalAlternativeModelFiles } from './LocalAlternativeModelFiles';
 import { errorText, settingsRequest } from './settingsApi';
@@ -44,7 +44,7 @@ export function ModelComparison({ sessions }: { sessions: CollectionSession[] })
   useEffect(() => () => run.current?.abort(), []);
   useEffect(() => {
     let active = true;
-    void getLocalAlternativeModels().then(keys => {
+    void getAvailableAlternativeModels().then(keys => {
       if (active) setLocalModels(keys);
     }).catch(() => { if (active) setLocalModels([]); });
     return () => { active = false; };

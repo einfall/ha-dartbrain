@@ -1,3 +1,4 @@
+import { ACCESS_CHANGED_EVENT } from '../lib/visiblePolling';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScorerStateMessage, ServerMessage } from '../../shared/protocol';
 import type { BoardTip } from '../../shared/vision/types';
@@ -105,6 +106,7 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
       }
       case 'scorer_state': {
         const freshConnection = awaitingFreshState.current;
+        const previousStatus = stateRef.current?.status;
         const previousContextId = freshConnection
           ? reconnectBaseline.current
           : (stateRef.current?.scoringContextId ?? null);
@@ -120,6 +122,9 @@ export function useScorerLink({ standby = false, onServerMessage, integratedIden
         if (freshConnection && cameraReport.current) sendRef.current(cameraReport.current);
         stateRef.current = msg;
         setState(msg);
+        if (!integrated && (freshConnection || previousStatus !== msg.status || previousContextId !== msg.scoringContextId)) {
+          window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));
+        }
         if (kind) {
           setActivation((current) => ({ kind, seq: (current?.seq ?? 0) + 1 }));
         }

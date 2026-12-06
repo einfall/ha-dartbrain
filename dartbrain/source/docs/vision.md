@@ -92,7 +92,7 @@ The live pipeline pairs their tips one-to-one with DartBrain tips and uses the e
 coordinates for nearby matches within the same field. Unmatched predictions leave the DartBrain
 result intact. The offline comparison evaluates each detector independently. See
 [Dartscribe](dartscribe-model.md) and [local Dart Sense and DeepDarts models](local-tip-models.md)
-for setup, model provenance and desktop measurements.
+for private instance setup, browser imports, model provenance and desktop measurements.
 
 Open **Kameras → Bildsammlung & Modelltraining → Erkennungsmodelle vergleichen**.
 Choose the two reference photos or an image collection. Collection samples need independent review

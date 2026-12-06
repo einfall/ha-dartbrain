@@ -1,7 +1,41 @@
 import type { ImageTipDetector } from './onnxRuntime';
 
-import { localAlternativeModelLabels, type LocalAlternativeModelKey } from '../../shared/vision/detectorSettings';
+import { isLocalAlternativeModel, localAlternativeModelLabels, type LocalAlternativeModelKey } from '../../shared/vision/detectorSettings';
+import { loadIdentity } from '../lib/scorerStorage';
 export { localAlternativeModelLabels, type LocalAlternativeModelKey };
+
+const instanceModelsPath = '/api/dartbrain/private-models';
+const maxModelBytes = 32 * 1024 * 1024;
+
+function requestInstanceModel(path = '', timeout = 10_000) {
+  const identity = loadIdentity();
+  const headers = new Headers();
+  if (identity) {
+    headers.set('X-DartBrain-Device', identity.deviceId);
+    headers.set('X-DartBrain-Device-Token', identity.token);
+  }
+  return fetch(instanceModelsPath + path, {
+    headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeout),
+  });
+}
+
+export async function getInstanceAlternativeModels(): Promise<LocalAlternativeModelKey[]> {
+  try {
+    const response = await requestInstanceModel();
+    if (!response.ok) return [];
+    const { models } = await response.json() as { models?: unknown };
+    return Array.isArray(models) ? models.filter(isLocalAlternativeModel) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getAvailableAlternativeModels(): Promise<LocalAlternativeModelKey[]> {
+  const [local, instance] = await Promise.all([
+    getLocalAlternativeModels().catch((): LocalAlternativeModelKey[] => []), getInstanceAlternativeModels(),
+  ]);
+  return modelKeys.filter(key => local.includes(key) || instance.includes(key));
+}
 
 const changes = new EventTarget();
 
@@ -58,13 +92,19 @@ async function loadAlternative(key: LocalAlternativeModelKey, bytes: Uint8Array<
 }
 
 export async function loadLocalAlternativeModel(key: LocalAlternativeModelKey): Promise<ImageTipDetector> {
-  const blob: Blob | undefined = await files('readonly', store => store.get(key));
-  if (!blob) throw new Error('Dieses Modell wurde auf diesem Gerät noch nicht importiert.');
-  return loadAlternative(key, new Uint8Array(await blob.arrayBuffer()));
+  const blob: Blob | undefined = await files('readonly', store => store.get(key)).catch(() => undefined);
+  if (blob) return loadAlternative(key, new Uint8Array(await blob.arrayBuffer()));
+  const response = await requestInstanceModel('/' + key, 60_000);
+  if (!response.ok) throw new Error('Die Modelldatei ist auf diesem Gerät und in der DartBrain-Instanz nicht verfügbar.');
+  const size = Number(response.headers.get('Content-Length'));
+  if (!size || size > maxModelBytes) throw new Error('Die bereitgestellte Modelldatei hat eine ungültige Größe.');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length !== size) throw new Error('Die bereitgestellte Modelldatei wurde nicht vollständig geladen.');
+  return loadAlternative(key, bytes);
 }
 
 export async function importLocalAlternativeModel(key: LocalAlternativeModelKey, file: File) {
-  if (!file.size || file.size > 32 * 1024 * 1024) throw new Error('Die Modelldatei muss zwischen 1 Byte und 32 MiB groß sein.');
+  if (!file.size || file.size > maxModelBytes) throw new Error('Die Modelldatei muss zwischen 1 Byte und 32 MiB groß sein.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const detector = await loadAlternative(key, bytes);
   try {

@@ -1,7 +1,8 @@
 import { Alert, Button, FileButton, Group, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import {
-  getLocalAlternativeModels, importLocalAlternativeModel, localAlternativeModelLabels, removeLocalAlternativeModel,
+  getInstanceAlternativeModels, getLocalAlternativeModels, importLocalAlternativeModel, localAlternativeModelLabels,
+  removeLocalAlternativeModel,
   type LocalAlternativeModelKey,
 } from '../../vision/localAlternativeModels';
 
@@ -14,6 +15,7 @@ const filenames: Record<LocalAlternativeModelKey, string> = {
 
 export function LocalAlternativeModelFiles({ expanded = false, onChange }: { expanded?: boolean; onChange?: () => void }) {
   const [present, setPresent] = useState<LocalAlternativeModelKey[]>();
+  const [instanceModels, setInstanceModels] = useState<LocalAlternativeModelKey[]>();
   const [busy, setBusy] = useState<LocalAlternativeModelKey>();
   const [error, setError] = useState('');
 
@@ -23,6 +25,7 @@ export function LocalAlternativeModelFiles({ expanded = false, onChange }: { exp
   useEffect(() => {
     let active = true;
     void getLocalAlternativeModels().then(keys => { if (active) setPresent(keys); }, reason => { if (active) failure(reason); });
+    void getInstanceAlternativeModels().catch(() => []).then(keys => { if (active) setInstanceModels(keys); });
     return () => { active = false; };
   }, []);
 
@@ -39,9 +42,10 @@ export function LocalAlternativeModelFiles({ expanded = false, onChange }: { exp
   }
 
   const fields = <Stack gap="sm" mt={expanded ? undefined : 'xs'}>
-    <Text size="sm">Die Datei bleibt in diesem Browser. Importiere sie auf dem Gerät, das die Kamera auswertet. Für Dart Sense brauchst du den ONNX-Export aus <code>weights.pt</code>.</Text>
-    {!present && !error && <Text role="status" size="sm">Modellspeicher wird gelesen …</Text>}
+    <Text size="sm">Modelle dieser DartBrain-Instanz sind im Kameramenü direkt auswählbar. Eigene Dateien bleiben in diesem Browser und haben Vorrang. Für Dart Sense brauchst du den ONNX-Export aus <code>weights.pt</code>.</Text>
+    {(!instanceModels || (!present && !error)) && <Text role="status" size="sm">Verfügbare Modelle werden geprüft …</Text>}
     {choices.map(key => <ModelFile key={key} model={key} imported={present?.includes(key)}
+      provided={instanceModels?.includes(key)}
       pending={busy === key} disabled={Boolean(busy) || !present} onChange={file => void change(key, file)} />)}
     {error && <Alert role="alert" color="red">{error}</Alert>}
   </Stack>;
@@ -49,8 +53,9 @@ export function LocalAlternativeModelFiles({ expanded = false, onChange }: { exp
   return expanded ? fields : <details><summary>Lokale Modelle hinzufügen</summary>{fields}</details>;
 }
 
-function ModelFile({ model, imported, pending, disabled, onChange }: {
-  model: LocalAlternativeModelKey; imported?: boolean; pending: boolean; disabled: boolean; onChange: (file: File | null) => void;
+function ModelFile({ model, imported, provided, pending, disabled, onChange }: {
+  model: LocalAlternativeModelKey; imported?: boolean; provided?: boolean; pending: boolean; disabled: boolean;
+  onChange: (file: File | null) => void;
 }) {
   const reset = useRef<() => void>(null);
   const label = localAlternativeModelLabels[model];
@@ -58,7 +63,7 @@ function ModelFile({ model, imported, pending, disabled, onChange }: {
     <div>
       <Text size="sm" fw={600}>{label}</Text>
       <Text c="dimmed" size="xs" role="status">{pending ? (imported ? 'Wird entfernt …' : 'Datei wird geprüft …')
-        : imported ? 'Importiert' : filenames[model]}</Text>
+        : imported ? 'Eigene Datei in diesem Browser' : provided ? 'Von dieser DartBrain-Instanz bereitgestellt' : filenames[model]}</Text>
     </div>
     {imported ? <Button size="sm" variant="subtle" disabled={disabled} onClick={() => onChange(null)}
       aria-label={`${label} entfernen`}>Entfernen</Button>
@@ -67,7 +72,7 @@ function ModelFile({ model, imported, pending, disabled, onChange }: {
         reset.current?.();
       }}>
         {props => <Button {...props} size="sm" variant="default" loading={pending} disabled={disabled}
-          aria-label={`${label} importieren`}>Datei wählen</Button>}
+          aria-label={`${label} importieren`}>{provided ? 'Eigene Datei wählen' : 'Datei wählen'}</Button>}
       </FileButton>}
   </Group>;
 }

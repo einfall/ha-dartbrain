@@ -1,7 +1,8 @@
 import type { TrainingFrames } from '../vision/trainingFrames';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createVisionRuntime, MODELS } from '../vision/visionRuntime';
-import { getLocalAlternativeModels, watchLocalModelFiles, type LocalAlternativeModelKey } from '../vision/localAlternativeModels';
+import { ACCESS_CHANGED_EVENT } from '../lib/visiblePolling';
+import { getAvailableAlternativeModels, watchLocalModelFiles, type LocalAlternativeModelKey } from '../vision/localAlternativeModels';
 import type { CameraInfo, FrameInfo, VisionComputeOptions, VisionRuntime, VisionStatus } from '../vision/visionRuntime';
 import type { MotionReport } from '../vision/motion';
 import type { BoardTip, RecognitionUncertainty } from '../../shared/vision/types';
@@ -157,16 +158,27 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     runtimeRef.current = runtime;
     setReady(true);
     let modelFilesRevision = 0;
+    let knownModelFiles: LocalAlternativeModelKey[] = [];
+    const removedLocalFiles = new Set<LocalAlternativeModelKey>();
     function refreshLocalTipModels() {
       const revision = ++modelFilesRevision;
-      void getLocalAlternativeModels().catch(() => []).then(models => {
-        if (revision === modelFilesRevision) setLocalTipModels(models);
+      void getAvailableAlternativeModels().then(models => {
+        if (revision !== modelFilesRevision) return;
+        for (const key of models) {
+          if (removedLocalFiles.delete(key)) runtime.tipModelFileChanged(key, true);
+          else if (!knownModelFiles.includes(key)) runtime.tipModelFileAvailable(key);
+        }
+        knownModelFiles = models;
+        setLocalTipModels(models);
       });
     }
     const unwatchLocalModels = watchLocalModelFiles((key, present) => {
-      refreshLocalTipModels();
+      if (present) removedLocalFiles.delete(key);
+      else removedLocalFiles.add(key);
       runtime.tipModelFileChanged(key, present);
+      refreshLocalTipModels();
     });
+    window.addEventListener(ACCESS_CHANGED_EVENT, refreshLocalTipModels);
     refreshLocalTipModels();
 
     // The e2e seam. It replaces nothing in the pipeline — the model, the preprocessor, the
@@ -179,6 +191,7 @@ export function useVisionRuntime({ onTips, onCameraActive, trainingFrames, backg
     return () => {
       ++modelFilesRevision;
       unwatchLocalModels();
+      window.removeEventListener(ACCESS_CHANGED_EVENT, refreshLocalTipModels);
       trainingFrames?.setRefresh(undefined);
       ++cameraOperation.current;
       discovery.current?.abort();
