@@ -1,3 +1,5 @@
+import type { RecognitionModels } from './vision/types';
+
 // --- Scoring ---
 
 export interface ScoreResult {
@@ -107,6 +109,7 @@ export interface DartDetection {
   winningScorerId: string;
   /** The model's confidence in that tip, 0–1. */
   winningConfidence: number;
+  recognition?: RecognitionModels;
   /** Physical tip before any manual correction, used to recognise a re-sighting after restart. */
   originalTip?: [number, number];
 }

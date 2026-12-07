@@ -1,4 +1,4 @@
-import type { Point2D } from './vision/types';
+import type { Point2D, RecognitionModels } from './vision/types';
 import type { TrainingFrame } from './trainingFrame';
 import type { TipDetectorKey } from './vision/detectorSettings';
 
@@ -11,6 +11,7 @@ export interface CapturePrediction {
   label: string;
   points: number;
   confidence: number;
+  recognition?: RecognitionModels;
 }
 export interface CaptureLabel {
   id: string;

@@ -1,4 +1,4 @@
-import { formatRecognitionConfidence } from '../components/CameraRecognitionNotifications';
+import { BoardModelStatus } from '../components/BoardModelStatus';
 import type {PrivateCameraPreviewFeed} from '../hooks/usePrivateCameraPreview';
 import {usePrivatePreviewBytes} from '../hooks/usePrivatePreviewBytes';
 import { ProfileAvatar } from '../components/profiles/AvatarPicker';
@@ -95,6 +95,13 @@ interface MatchScreenProps {
 }
 
 const HISTORY_ROWS = 12;
+
+function lastCameraDart(darts: readonly DartThrow[] = []) {
+  for (let index = darts.length - 1; index >= 0; index--) {
+    const dart = darts[index];
+    if (!dart.corrected && dart.detection) return dart;
+  }
+}
 
 export function MatchScreen({
   manualInput,
@@ -194,8 +201,9 @@ export function MatchScreen({
   } : undefined;
   const visitPlayer = reviewed ? match.players.find(player => player.id === reviewed.visit.playerId) : currentPlayer;
   const visibleDarts = reviewed ? reviewed.visit.recordedDarts ?? reviewed.visit.darts : currentDarts;
-  const latestDart = visibleDarts.at(-1);
-  const confidence = latestDart?.corrected ? undefined : latestDart?.detection?.winningConfidence;
+  const previousVisit = match.visits.at(-1) ?? match.legs.at(-1)?.visits.at(-1);
+  const previousDarts = previousVisit?.recordedDarts ?? previousVisit?.darts;
+  const recognitionDart = lastCameraDart(visibleDarts) ?? (reviewed ? undefined : lastCameraDart(previousDarts));
   const turn = turnKeyOf(match);
   const firstSkipped = x01 && onSetDartSlot ? currentDarts.findIndex(dart => dart.unfilled) : -1;
   const canEnterManually = canAddDart || (isMyTurn && firstSkipped >= 0);
@@ -342,45 +350,47 @@ export function MatchScreen({
             try { localStorage.setItem('dartbrain.boardView', next); } catch { /* Optional. */ }
           }} />}>
           <div className={portrait ? 'match-board match-board--portrait' : 'match-board'}>
-            <VirtualBoard
-            darts={visibleDarts}
-            effectHost={effectHost}
-            dartsPerVisit={view.dartsPerVisit}
-            onAddDart={isSpectator ? () => {} : onAddDart}
-            disabled={!canAddDart || Boolean(reviewed)}
-            liveBoard={showCamera ? liveBoard : null}
-            localStream={displayedLocalStream}
-            localZoom={boardCameraControl?.digitalZoom}
-            nativeStream={showCamera?nativeCandidate?.stream:null}
-            nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented}
-            remotePreview={remotePreview}
-            cameraPending={showCamera}
-            cameraLabel={boardCameraControl?.label}
-            metrics={receiveMetrics ?? undefined}
-            calibrationConfirmation={boardCameraControl?.calibrationConfirmation}
-            straightenVideo={straightenVideo}
-            videoOffers={videoOffers}
-            onAcceptVideo={onAcceptVideo}
-            onDeclineVideo={onDeclineVideo}
-            />
+            <div className="match-board__preview">
+              <VirtualBoard
+                darts={visibleDarts}
+                effectHost={effectHost}
+                dartsPerVisit={view.dartsPerVisit}
+                onAddDart={isSpectator ? () => {} : onAddDart}
+                disabled={!canAddDart || Boolean(reviewed)}
+                liveBoard={showCamera ? liveBoard : null}
+                localStream={displayedLocalStream}
+                localZoom={boardCameraControl?.digitalZoom}
+                nativeStream={showCamera?nativeCandidate?.stream:null}
+                nativeReady={nativeCandidate?.status==='live'} onNativeFrame={nativeCandidate?.reportPresentedFrame} onNativePresentation={setNativePresented}
+                remotePreview={remotePreview}
+                cameraPending={showCamera}
+                cameraLabel={boardCameraControl?.label}
+                metrics={receiveMetrics ?? undefined}
+                calibrationConfirmation={boardCameraControl?.calibrationConfirmation}
+                straightenVideo={straightenVideo}
+                videoOffers={videoOffers}
+                onAcceptVideo={onAcceptVideo}
+                onDeclineVideo={onDeclineVideo}
+              />
+              {receiveMetrics && <div className="match-board__metrics"><BoardCameraMetrics metrics={receiveMetrics} /></div>}
+            </div>
             <Modal opened={confirmEmptyOpen} onClose={()=>setConfirmEmptyOpen(false)} title="Leere Scheibe bestätigen" centered>
               <Stack><Text>Alle Darts entfernt? Die Kamerasperre wird für diese Aufnahme manuell aufgehoben. Punkte bleiben unverändert.</Text>
               <Group justify="flex-end"><Button variant="default" onClick={()=>setConfirmEmptyOpen(false)}>Abbrechen</Button>
                 <Button onClick={()=>{onConfirmBoardEmpty?.(turn);setConfirmEmptyOpen(false);}}>Board ist leer bestätigen</Button></Group></Stack>
             </Modal>
             <div className="match-board__footer">
-              {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
-                dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active}
-                clearance={isMyTurn && !reviewed ? boardClearCameras : undefined} />}
-              <Stack className="match-board__readouts" align="flex-end" gap={4}>
+              <Stack className="match-board__readouts" gap={4}>
+                {boardCameraControl && <BoardCameraStatus camera={boardCameraControl} visit={match.currentVisit}
+                  dartsPerVisit={view.dartsPerVisit} awaitingClear={awaitingClear} manual={manualInput?.active}
+                  clearance={isMyTurn && !reviewed ? boardClearCameras : undefined} />}
                 {!reviewed && isMyTurn && awaitingClear && onConfirmBoardEmpty &&
-                  <Button size="compact-xs" variant="default" onClick={() => setConfirmEmptyOpen(true)}>Board ist leer</Button>}
-                {!reviewed && cameraRecognition}
-                {!isSpectator && confidence !== undefined && <Text size="xs" c="dimmed">
-                  Letzter Kameratreffer · {formatRecognitionConfidence(confidence)}
-                </Text>}
-                {receiveMetrics && <Stack align="flex-end" gap={2}><Text size="xs" c="dimmed" data-testid="board-preview-mode">{nativePreview||liveBoard?'Livevideo':boardCameraControl?.stream?'Lokale Vorschau':'Einzelbild-Vorschau'}</Text><BoardCameraMetrics metrics={receiveMetrics} /></Stack>}
+                  <Button size="compact-xs" variant="default" w="fit-content" onClick={() => setConfirmEmptyOpen(true)}>Board ist leer</Button>}
               </Stack>
+              <BoardModelStatus detection={isSpectator ? undefined : recognitionDart?.detection}
+                models={isSpectator ? undefined : boardCameraControl?.recognitionModels}
+                preview={receiveMetrics ? nativePreview || liveBoard ? 'Livevideo' : displayedLocalStream ? 'Lokale Vorschau' : 'Einzelbild-Vorschau' : undefined} />
+              {!reviewed && cameraRecognition && <div className="match-board__warnings">{cameraRecognition}</div>}
             </div>
           </div>
         </GridBox>

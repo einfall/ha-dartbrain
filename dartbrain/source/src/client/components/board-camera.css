@@ -32,19 +32,66 @@
   color: var(--dartbrain-tone-warning-fg);
 }
 
-.match-board__footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: .5rem;
-  block-size: 2.75rem;
+.match-board__preview {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
 }
-.match-board__footer > * { min-height: 0; overflow-y: auto; }
+
+.match-board__metrics {
+  position: absolute;
+  inset-block-start: .25rem;
+  inset-inline-end: .25rem;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.match-board__footer {
+  --board-readout-line-height: calc(var(--mantine-font-size-xs) * 1.4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: .5rem;
+  grid-template-rows: calc(var(--board-readout-line-height) * 3 + .375rem);
+}
+
+.match-board__model-status {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: repeat(3, var(--board-readout-line-height));
+  align-content: center;
+  font-size: var(--mantine-font-size-xs);
+  line-height: var(--board-readout-line-height);
+  color: var(--dartbrain-tone-muted-fg);
+}
+
+.match-board__model-line {
+  display: flex;
+  justify-content: flex-end;
+  gap: .35rem;
+  min-width: 0;
+}
+
+.match-board__model-line strong {
+  flex: none;
+  min-width: 2.2em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-board__model-name,
+.match-board__model-detail {
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .match-board__footer .match-board__camera { align-items: flex-start; }
 .match-board__clear-cameras { min-width: 0; max-width: 100%; text-align: start; }
 .match-board__clear-cameras > :first-child { text-decoration: underline; text-underline-offset: .15em; }
 .match-board__clear-popover { min-width: min(16rem, 80vw); overflow-wrap: anywhere; }
-.match-board__readouts { min-width: 0; text-align: right; }
-.match-board__recognition-warning { padding-inline-end: .5rem; border-inline-end: 2px solid currentColor; color: var(--dartbrain-tone-warning-fg); }
+.match-board__readouts { min-width: 0; min-height: 0; overflow-y: auto; }
+.match-board__warnings { grid-column: 1 / -1; min-width: 0; }
+.match-board__recognition-warning { padding-inline-start: .5rem; border-inline-start: 2px solid currentColor; color: var(--dartbrain-tone-warning-fg); }
 .board-camera-metrics {
   display: flex;
   justify-content: flex-end;

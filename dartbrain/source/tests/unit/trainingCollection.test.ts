@@ -76,6 +76,20 @@ it('archives one diagnostic frame per camera without switching the selected reco
   ]));
 });
 
+it('records each camera’s own model confidence on the saved hit image', async () => {
+  saveTrainingSettings({ enabled: true }, board);
+  const sessionId = collectionStatus(board).activeSessionId!;
+  const capture = reserve('model-hit')!;
+  expect(reserveTrainingUpload(capture.token)).toBe(true);
+  const input = frame('model-hit-camera-a');
+  const recognition = { model: 's_960', confidence: 0.9, tipDetector: 'deepdarts_d2', tipDetectorQueried: true, tipConfidence: 0.73 };
+  await finishTrainingUpload(capture.token, { ...input, tipDetector: recognition.tipDetector,
+    predictions: input.predictions.map(prediction => ({ ...prediction, recognition: { ...recognition, token: 'private' } })) }, png(1));
+  const image = collectionImages(board, sessionId).images[0];
+  expect(image.geometry.tipDetector).toBe('deepdarts_d2');
+  expect(image.predictions[0].recognition).toEqual(recognition);
+});
+
 it('retains the same 100-image session through pauses, games and restart, then appends twenty images',async()=>{
   saveTrainingSettings({enabled:true},board);
   const id=collectionStatus(board).activeSessionId!;

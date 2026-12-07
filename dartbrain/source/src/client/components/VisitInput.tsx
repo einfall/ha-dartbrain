@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { DartThrow, ViewText } from '../../shared/types';
 import { textOf, toneOf } from '../../shared/types';
 import { distanceToWireMm, WIRE_REVIEW_MM } from '../../shared/wireDistance';
-import { DartReview } from './DartReview';
+import { DartRecognitionDetails, DartReview } from './DartReview';
 import { useTrainingEvidence } from '../hooks/useTrainingEvidence';
 import { useCollectionStatus } from './dartbrain/collectionApi';
 import { DartScorePicker, dartScoreDialogClassNames } from './DartScorePicker';
@@ -363,12 +363,14 @@ export function VisitInput({
         ))}
       </Modal>
       <Modal opened={open !== null} onClose={() => setOpen(null)} title="Dart evidence" centered size="auto">
-        {open && <img src={open.image} alt="" style={{ display: 'block', maxWidth: '90vw', maxHeight: '80dvh', objectFit: 'contain' }} />}
-        {open?.dart && (
-          <Text ta="center" size="sm" c="dimmed" mt="xs" data-testid="dart-origin">
-            {dartOrigin(open.dart)}
-          </Text>
-        )}
+        {open && <Stack gap="xs">
+          <img src={open.image} alt="Kameraausschnitt des Treffers" style={{
+            display: 'block', maxWidth: '90vw', maxHeight: open.dart?.detection ? '65dvh' : '80dvh', objectFit: 'contain',
+          }} />
+          {open.dart?.detection && <DartRecognitionDetails recognition={open.dart.detection.recognition}
+            confidence={open.dart.detection.winningConfidence} />}
+          {open.dart && <Text ta="center" size="sm" c="dimmed" data-testid="dart-origin">{dartOrigin(open.dart)}</Text>}
+        </Stack>}
       </Modal>
     </Stack>
   );

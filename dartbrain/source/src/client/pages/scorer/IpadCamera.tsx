@@ -99,8 +99,10 @@ export function IpadCamera({ remoteCamera,link, trainingFrames, stillSource, onC
 
   useEffect(() => {
     onBoardCameraChange?.({ status: cameraState, label: cameraLabel, cameraName:vision.cameraLabel,scoring, stream, digitalZoom, calibrationCanvas,calibrationConfirmation,
-      message: vision.error ? cameraMessage(vision.error) : notice || undefined });
-  }, [cameraState, cameraLabel, vision.cameraLabel,scoring, stream, digitalZoom, calibrationCanvas,calibrationConfirmation, notice, vision.error, onBoardCameraChange]);
+      message: vision.error ? cameraMessage(vision.error) : notice || undefined,
+      recognitionModels: cameraActive ? { model: vision.settings.model, tipDetector: vision.tipDetector } : undefined });
+  }, [cameraState, cameraLabel, cameraActive, vision.cameraLabel, vision.settings.model, vision.tipDetector,
+    scoring, stream, digitalZoom, calibrationCanvas, calibrationConfirmation, notice, vision.error, onBoardCameraChange]);
 
   useEffect(() => {
     if (frame?.confirmedLens === undefined || !frame.result) return;

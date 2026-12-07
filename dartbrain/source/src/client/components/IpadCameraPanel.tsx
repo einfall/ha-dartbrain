@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode, type RefObje
 import { Alert, Button, Group, Loader, Modal, Paper, Stack, Text } from '@mantine/core';
 import type { ScorerIdentity } from '../lib/scorerStorage';
 import type { StillSource } from '../hooks/useStillResponder';
+import type { TipDetectorState } from '../../shared/vision/detectorSettings';
 import type { BoardCalibrationConfirmation } from './BoardCalibrationOverlay';
 import { cameraDiagnostic, cameraDiagnosticsStatus, subscribeCameraDiagnostics, traceCameraStep } from '../lib/cameraDiagnostics';
 
@@ -18,6 +19,7 @@ export interface BoardCameraState {
   cameraName?:string;
   scoring?: boolean;
   digitalZoom?: number;
+  recognitionModels?: { model: string; tipDetector?: TipDetectorState };
   calibrationConfirmation?: BoardCalibrationConfirmation;
   calibrationCanvas?:HTMLCanvasElement|null;
   message?: string;

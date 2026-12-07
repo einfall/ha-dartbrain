@@ -506,9 +506,11 @@ export function App() {
     cameraCount={connectedCameraCount} onSelect={selectCamera} onManage={openCameras}/>:undefined;
   const remoteActive=selectedCameraKey&&selectedCameraKey!=='local'?(cameraControl.values[selectedCameraKey]?.state?.cameraActive??selectedDevice?.cameraActive??false):false;
   const remotePreview=remoteActive&&selectedCameraKey?cameraControl.values[selectedCameraKey]?.state?.previewFrame:undefined;
+  const selectedCameraSettings = remoteActive && selectedCameraKey ? cameraControl.values[selectedCameraKey]?.state?.settings : undefined;
   const matchCamera=selectedCameraKey&&selectedCameraKey!=='local'?{
     status:(!remoteActive?'off':selectedDevice?.cameraError?'error':selectedPrivatePreview?.status==='live'||remotePreview&&Date.now()-remotePreview.capturedAt<5000?'ready':selectedDevice?.online?'searching':'off') as BoardCameraState['status'],
     stream:null,label:selectedCameraName,scoring:Boolean(selectedDevice?.active&&selectedDevice.online&&remoteActive),message:selectedDevice?.cameraError,onSettings:openCameras,
+    recognitionModels: selectedCameraSettings ? { model: selectedCameraSettings.model, tipDetector: selectedCameraSettings.detectorState } : undefined,
   }:selectedCameraKey==='local'&&defaultMatchCamera?{...defaultMatchCamera,label:localCameraName,onSettings:openCameras}:defaultMatchCamera;
   const cameraOptions = <CameraDeviceOptions connected={connected} pairing={devices.pairing} devices={devices.devices}
     media={media.config?.enabled ? wantsMedia : null} onMediaChange={next => setWantsMedia(saveMediaEnabled(next))}
@@ -651,7 +653,7 @@ export function App() {
             remotePreview={remotePreview}
             boardCameraControl={matchCamera}
             boardClearCameras={boardClearTurn && boardClear?.turn === boardClearTurn ? boardClear.cameras : undefined}
-            cameraRecognition={cameraInBoard && connected && devices.claimsReady && !manualScoring
+            cameraRecognition={cameraInBoard && connected && devices.claimsReady && !manualScoring && devices.recognitionWarnings.length > 0
               ? <BoardRecognitionNotices warnings={devices.recognitionWarnings} /> : undefined}
             effectHost={mountBoardEffectHost}
             connected={connected}

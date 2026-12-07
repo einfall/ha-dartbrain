@@ -24,7 +24,10 @@ export function refineLiveTips(native: ProjectedTips, external: ProjectedTips): 
     const proposed = external.tips[candidate];
     if (Math.hypot(original.x - proposed.x, original.y - proposed.y) > REPEAT_FILTER_RADIUS / 3) continue;
     if (scoreFromBoardCoords(original.x, original.y).label !== scoreFromBoardCoords(proposed.x, proposed.y).label) continue;
-    tips[index] = { ...original, x: proposed.x, y: proposed.y };
+    tips[index] = {
+      ...original, x: proposed.x, y: proposed.y,
+      ...(original.recognition && { recognition: { ...original.recognition, tipConfidence: proposed.confidence } }),
+    };
     imageTips[index] = external.imageTips[candidate];
   }
   return { tips, imageTips };
@@ -50,6 +53,8 @@ export class TipDetectorSelection {
 
   constructor(private readonly changed: (state: TipDetectorState) => void,
     private readonly load: (key: ExternalTipDetectorKey) => Promise<ExternalTipDetector> = loadDetector) {}
+
+  get requested(): TipDetectorKey { return this.selected; }
 
   get state(): TipDetectorState {
     return { active: this.active, status: this.failed ? (this.active === 'dartbrain' ? 'fallback' : 'recovering')

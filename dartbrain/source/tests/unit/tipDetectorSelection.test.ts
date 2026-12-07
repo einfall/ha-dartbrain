@@ -16,6 +16,23 @@ it('refines distinct close tips and keeps native positions on disagreement or mi
   expect(refineLiveTips(native, { tips: [], imageTips: [] })).toEqual(native);
 });
 
+it('records only a spatially corroborated supplemental confidence without changing the score confidence', () => {
+  const recognition = { model: 's_960', confidence: 0.93, tipDetector: 'deepdarts_d2', tipDetectorQueried: true } as const;
+  const native = {
+    tips: [{ x: 500_000, y: 726_000, confidence: 0.93, recognition }],
+    imageTips: [[.5, .72]] as [number, number][],
+  };
+  const supplemental = {
+    tips: [{ x: 500_900, y: 726_000, confidence: 0.61 }],
+    imageTips: [[.501, .72]] as [number, number][],
+  };
+  expect(refineLiveTips(native, supplemental).tips[0]).toMatchObject({
+    confidence: 0.93, recognition: { ...recognition, tipConfidence: 0.61 },
+  });
+  const unrelated = { ...supplemental, tips: [{ ...supplemental.tips[0], x: 505_000 }] };
+  expect(refineLiveTips(native, unrelated).tips[0].recognition).toEqual(recognition);
+});
+
 describe('camera tip detector selection', () => {
   it('switches only on two distinct, consecutive clear observations', async () => {
     const load = vi.fn(async () => ({ detect: vi.fn(), release: vi.fn() }));

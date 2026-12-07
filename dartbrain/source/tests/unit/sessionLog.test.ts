@@ -19,6 +19,22 @@ afterEach(() => {
 });
 
 describe('durable game-session diagnostics', () => {
+  it('stores the active, selected and evaluated recognition models without arbitrary log input', () => {
+    const recognition = { model: 's_960', confidence: 0.96, tipDetector: 'dart_sense', tipDetectorQueried: true, tipConfidence: 0.87 };
+    const telemetry = sanitizeSessionDiagnostic({ event: 'vision.scan-result', details: {
+      selectedTipDetector: 'deepdarts_d1', tipDetector: 'dart_sense', tipDetectorQueried: true,
+      projectedTips: [{ x: 123, y: 456, confidence: 0.96, recognition: { ...recognition, token: 'secret' } }],
+      recognition: [{ ...recognition, token: 'secret' }, { ...recognition, confidence: 7 }],
+      tipConfidence: -1,
+    } })!;
+    logSessionEvent('model-game', telemetry.event, 'camera', telemetry.details);
+    expect([...exportSessionLog('model-game')][0].details).toEqual({
+      selectedTipDetector: 'deepdarts_d1', tipDetector: 'dart_sense', tipDetectorQueried: true,
+      projectedTips: [{ x: 123, y: 456, confidence: 0.96, recognition }], projectedTipsCount: 1, projectedTipsOmitted: 0,
+      recognition: [recognition],
+    });
+  });
+
   it('preserves bounded audio phase, state and clock through sanitization, disk and export', () => {
     const event = sanitizeSessionDiagnostic({ event: 'effects.audio', details: {
       phase: 'recovery', audioState: 'running', audioClockMs: 12345, volume: 100,

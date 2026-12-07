@@ -1,3 +1,5 @@
+import { isRecognitionConfidence, sanitizeRecognitionDetails, sanitizeRecognitionModels, validTipDetector } from './vision/detectorSettings';
+
 /** Safe camera telemetry for session logs; never accepts credentials, URLs or image data. */
 export interface SessionDiagnosticEvent {
   event: string;
@@ -13,7 +15,7 @@ const events = new Set([
   'capture.telemetry-dropped', 'video.resume-requested', 'effects.audio',
 ]);
 const fields = new Set([
-  'scanId', 'reason', 'decision', 'model', 'from', 'to', 'calibrating', 'waitingForClear',
+  'scanId', 'reason', 'decision', 'model', 'tipDetector', 'selectedTipDetector', 'activeTipDetector', 'tipDetectorQueried', 'tipConfidence', 'from', 'to', 'calibrating', 'waitingForClear',
   'hasFreshBoardFit', 'width', 'height', 'phase', 'audioState', 'audioClockMs', 'volume', 'readyState', 'paused', 'videoTime', 'cameraSession',
   'boardThreshold', 'tipThreshold', 'confirmationFrames', 'lensCalibration', 'digitalZoom', 'located',
   'geometrySource', 'geometryConfirmed', 'failure', 'ms', 'accelerator', 'preprocessMode',
@@ -41,7 +43,13 @@ export function sanitizeSessionDiagnostic(input: unknown): SessionDiagnosticEven
       if (key === 'audioState' && !['running','suspended','closed','interrupted'].includes(String(value))) continue;
       if (key === 'audioClockMs' && (!finite(value) || value < 0)) continue;
       if (key === 'volume' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100)) continue;
-      if (key === 'message' && typeof value === 'string') {
+      if ((key === 'tipDetector' || key === 'selectedTipDetector' || key === 'activeTipDetector') && !validTipDetector(value)) continue;
+      if (key === 'tipDetectorQueried' && typeof value !== 'boolean') continue;
+      if (key === 'tipConfidence' && !isRecognitionConfidence(value)) continue;
+      if (key === 'recognition') {
+        const models = sanitizeRecognitionDetails(value);
+        if (models) details[key] = models;
+      } else if (key === 'message' && typeof value === 'string') {
         details.message = value.slice(0, 400)
           .replace(/https?:\/\/[^\s]+|data:[^\s]+|(?:Bearer\s+|(?:token|password|api[_-]?key)\s*[=:]\s*)[^\s,;]+/gi, '[redacted]')
           .replace(/[a-z0-9+\/_-]{48,}/gi, '[redacted]').slice(0, 240);
@@ -60,8 +68,11 @@ export function sanitizeSessionDiagnostic(input: unknown): SessionDiagnosticEven
         details.projectedTipsCount = value.length;
         const points = value.slice(0, 6).flatMap(point => {
           if (!point || typeof point !== 'object') return [];
-          const { x, y, confidence } = point as Record<string, unknown>;
-          return finite(x) && finite(y) && finite(confidence) ? [{ x, y, confidence }] : [];
+          const { x, y, confidence, recognition } = point as Record<string, unknown>;
+          const models = sanitizeRecognitionModels(recognition);
+          return finite(x) && finite(y) && finite(confidence)
+            ? [{ x, y, confidence, ...(models && { recognition: models }) }]
+            : [];
         });
         details[key] = points;
         details.projectedTipsOmitted = value.length - points.length;

@@ -146,6 +146,24 @@ afterEach(() => {
 // ============================================================
 
 describe('camera darts', () => {
+  it('preserves verified recognition metadata only from the winning camera', () => {
+    const { frontend, scorer, match } = setup();
+    const other = pairTo(frontend).scorer;
+    other.send({ type: 'scorer_camera', active: true });
+    const [x, y] = T20;
+    const recognition = { model: 's_1280', confidence: 0.94, tipDetector: 'deepdarts_d2', tipDetectorQueried: true, tipConfidence: 0.81 };
+    scorer.send({ type: 'scorer_tips', tips: [{ x, y, confidence: 0.9,
+      recognition: { model: 's_960', confidence: 0.9 } }] });
+    other.send({ type: 'scorer_tips', tips: [{ x, y, confidence: 0.94, recognition: { ...recognition, token: 'private' } }] });
+    expect(visitLabels(match())).toEqual(['T20']);
+    expect(match().currentVisit!.darts[0].detection).toMatchObject({ winningConfidence: 0.94, recognition });
+    expect(match().currentVisit!.darts[0].detection?.recognition).toEqual(recognition);
+    expect(validateTips([{ x, y, confidence: 0.9, recognition: { model: '<bad>', confidence: 20 } }]))
+      .toEqual([{ x, y, confidence: 0.9 }]);
+    expect(validateTips([{ x, y, confidence: 0.9, recognition: { ...recognition, tipConfidence: 2 } }])?.[0].recognition)
+      .toEqual({ model: 's_1280', confidence: 0.94, tipDetector: 'deepdarts_d2', tipDetectorQueried: true });
+  });
+
   it('only asks the active cameras of this board to recheck a disputed extra tip', () => {
     const { frontend, scorer, match } = setup();
     const other = pairTo(frontend).scorer;

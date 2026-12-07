@@ -2,17 +2,21 @@ import { Button, Group, Select, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BOARD_MAX, scoreFromBoardCoords } from '../../shared/scoring';
 import { trainingImageToBoard, type TrainingFrame } from '../../shared/trainingFrame';
-import type { DartThrow } from '../../shared/types';
+import type { DartDetection, DartThrow } from '../../shared/types';
 import type { CaptureLabel,CapturePrediction } from '../../shared/collection';
 import type { Point2D } from '../../shared/vision/types';
+import { isRecognitionConfidence, tipDetectorLabels, type TipDetectorKey } from '../../shared/vision/detectorSettings';
 import { DartIcon } from './AppIcons';
+import { formatRecognitionConfidence } from './CameraRecognitionNotifications';
 import './dartReview.css';
+
+type ReviewMetadata = TrainingFrame & { tipDetector?: TipDetectorKey };
 
 interface Sample {
   dartId?:string;
   imageId?:string;
-  views?:Array<{id:string;cameraName:string;metadata:TrainingFrame;predictions:CapturePrediction[];labels:CaptureLabel[]}>;
-  metadata: TrainingFrame;
+  views?:Array<{id:string;cameraName:string;metadata:ReviewMetadata;predictions:CapturePrediction[];labels:CaptureLabel[]}>;
+  metadata: ReviewMetadata;
   annotatedTip: Point2D | null;
 }
 
@@ -57,6 +61,35 @@ function asDart(point: Point2D, frame: TrainingFrame): DartThrow | undefined {
   const x = Math.round(board[0]);
   const y = Math.round(board[1]);
   return { x, y, score: scoreFromBoardCoords(x, y) };
+}
+
+const displayConfidence = (confidence: number | undefined) =>
+  isRecognitionConfidence(confidence) ? formatRecognitionConfidence(confidence) : undefined;
+
+export function DartRecognitionDetails({ recognition, metadata, confidence }: {
+  recognition?: DartDetection['recognition']; metadata?: ReviewMetadata; confidence?: number;
+}) {
+  const model = recognition?.model ?? metadata?.modelKey;
+  const mainLabel = model === 's_960' ? 'DartBrain 960' : model === 's_1280' ? 'DartBrain 1280' : undefined;
+  const mainConfidence = displayConfidence(recognition?.confidence ?? confidence);
+  const tipDetector = recognition ? recognition.tipDetector : metadata?.tipDetector;
+  const additionalLabel = tipDetector && tipDetector !== 'dartbrain' && Object.hasOwn(tipDetectorLabels, tipDetector)
+    ? tipDetectorLabels[tipDetector] : undefined;
+  const tipConfidence = displayConfidence(recognition?.tipConfidence);
+  const additionalStatus = recognition?.tipDetectorQueried === false ? 'nicht ausgewertet'
+    : recognition?.tipDetectorQueried === true ? 'kein passender Treffer' : 'Konfidenz nicht protokolliert';
+  return <dl className="dart-review__models">
+    <div>
+      <dt>Hauptmodell</dt>
+      <dd>{mainLabel ?? 'Modellname nicht protokolliert'}{mainConfidence && <> · <strong>{mainConfidence}</strong></>}</dd>
+    </div>
+    <div>
+      <dt>Zusatzmodell</dt>
+      <dd>{additionalLabel ? <>{additionalLabel} · {tipConfidence
+        ? <strong>{tipConfidence}</strong> : additionalStatus}</>
+        : recognition || tipDetector === 'dartbrain' ? 'Keines aktiv' : 'Nicht protokolliert'}</dd>
+    </div>
+  </dl>;
 }
 
 function ExactReview({ sample, imageUrl, onError, onAccept, preview }: {
@@ -156,11 +189,14 @@ export function DartReview({ dartId, dart, evidence, evidenceTip, onAccept, onBo
   const view=sample?.views?.find(v=>v.id===viewId);
   const target=view?.labels.find(l=>l.dartId===dartId);
   const prediction=view?.predictions.find(p=>p.id===target?.id);
+  const alternateView = Boolean(view && view.id !== sample?.imageId);
   const displayed:Sample|undefined=view?{...sample,metadata:{...view.metadata,tip:prediction?.image??target?.image??[0.5,0.5]},
     annotatedTip:target?.origin==='manual'?target.image:null}:sample??undefined;
   return <Stack gap="sm">
     <Text size={preview ? 'lg' : 'sm'}>{preview && !dart.corrected ? 'Erkannt als' : 'Gewertet als'} <strong>{dart.score.label}</strong>
       {preview && <> · {dart.score.points} Punkte</>}</Text>
+    {(dart.detection || displayed) && <DartRecognitionDetails recognition={alternateView ? prediction?.recognition : dart.detection?.recognition}
+      metadata={displayed?.metadata} confidence={alternateView ? prediction?.confidence : dart.detection?.winningConfidence} />}
     {sample?.views&&sample.views.length>1&&<Select label="Kameraperspektive" value={viewId??sample.imageId}
       data={sample.views.map(v=>({value:v.id,label:v.cameraName}))} allowDeselect={false}
       onChange={value=>{setViewId(value??undefined);setFailed(false);}}/>}

@@ -459,13 +459,19 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
     const startedAt = performance.now();
     const waitingForClear = awaitingBoardClear;
     const elapsed = () => Math.round(performance.now() - startedAt);
+    let tipDetectorQueried = false;
     function decision(value: string, tips: BoardTip[] = []) {
-      if (scanId) cameraDiagnostic('vision.scan-decision', { scanId, decision: value, tips: tips.length, ms: elapsed() });
+      if (scanId) cameraDiagnostic('vision.scan-decision', {
+        scanId, decision: value, tips: tips.length, ms: elapsed(), model: modelKey,
+        selectedTipDetector: detector.requested, tipDetector: detector.state.active, tipDetectorQueried,
+        ...(value === 'publish' && { recognition: tips.slice(0, 3).flatMap(tip => tip.recognition ? [tip.recognition] : []) }),
+      });
       return tips;
     }
     if (scanId) cameraDiagnostic('vision.scan-start', {
       scanId, reason, cameraSession: session, calibrating, waitingForClear, hasFreshBoardFit, model: modelKey,
       boardThreshold, tipThreshold, confirmationFrames, lensCalibration, digitalZoom, width: video.videoWidth, height: video.videoHeight,
+      selectedTipDetector: detector.requested, tipDetector: detector.state.active,
       readyState: video.readyState, paused: video.paused, videoTime: video.currentTime,
     });
     try {
@@ -478,7 +484,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       const prepareExternalInput = !calibrating && !keepInputFrame && detector.useExternal
         && reason !== 'detector-switch-check' && reason !== 'model-switch-check' && reason !== 'training';
       const validateExternal = !calibrating && !keepInputFrame && reason !== 'training' && detector.needsValidation;
-      const selectedModel = modelKey;
+      const selectedModel = modelKey === 's_1280' ? 's_1280' : 's_960';
       const calibratedLens = lensCalibration;
       const zoom = digitalZoom;
       const time = video.currentTime;
@@ -576,7 +582,7 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (calibrating || keepInputFrame) return decision('calibration');
       if (result.geometrySource !== 'verified-cache') lastBoardFit = { homography: result.homography, width, height };
       if (validateExternal && result.emptyBoardVerified && result.geometrySource !== 'verified-cache') {
-        try { await detector.validate(source); }
+        try { tipDetectorQueried = true; await detector.validate(source); }
         catch {
           if (session === cameraSession) detector.fail();
           return decision('tip-detector-validation-failed');
@@ -645,15 +651,26 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       periodicReports.recordReport(stableTips);
       // Confirmation and clear-board detection run at the native model's speed. An experimental
       // model only refines an already confirmed, visible report using this same camera frame.
-      let published = stableTips;
+      const additional = detector.requested !== 'dartbrain' ? detector.requested : undefined;
+      let published: BoardTip[] = stableTips.map(tip => ({
+        ...tip,
+        recognition: { model: selectedModel, confidence: tip.confidence,
+          ...(additional && { tipDetector: additional, tipDetectorQueried: false }) },
+      }));
       let images = observation.imageIndexes?.map(index => result.imageTips[tipIndexes[index]]);
       if (prepareExternalInput && detector.useExternal && images?.length) {
         const key = detector.state.active;
         try {
+          tipDetectorQueried = true;
           const points = await detector.detect(source, tipThreshold);
           if (session === cameraSession && detector.useExternal) {
             const projected = projectTipKeypoints(points, tipThreshold, calibratedLens, result.homography);
-            const refined = refineLiveTips({ tips: stableTips, imageTips: images }, projected);
+            published = stableTips.map(tip => ({
+              ...tip,
+              recognition: { model: selectedModel, confidence: tip.confidence,
+                ...(key !== 'dartbrain' && { tipDetector: key, tipDetectorQueried: true }) },
+            }));
+            const refined = refineLiveTips({ tips: published, imageTips: images }, projected);
             published = refined.tips;
             images = refined.imageTips;
             frameDetector = key;

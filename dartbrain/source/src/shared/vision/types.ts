@@ -1,3 +1,5 @@
+import type { ExternalTipDetectorKey } from './detectorSettings';
+
 // Vision pipeline value types: what a keypoint, a homography and a board tip are.
 
 export type Point2D = [number, number];
@@ -18,6 +20,14 @@ export type Keypoint = [number, number, number, number];
  * has already seen a tracked dart is a re-sighting, a tip from one that has not is that camera
  * seeing the dart for the first time.
  */
+export interface RecognitionModels {
+  model: 's_960' | 's_1280';
+  confidence: number;
+  tipDetector?: ExternalTipDetectorKey;
+  tipDetectorQueried?: boolean;
+  tipConfidence?: number;
+}
+
 export interface DartPoint {
   x: number;
   y: number;
@@ -25,6 +35,7 @@ export interface DartPoint {
   deviceId: string;
   /** Private correlation for the winning camera, never included in public match state. */
   frame?: TipFrameRef;
+  recognition?: RecognitionModels;
 }
 
 export interface TipFrameRef { id: string; tipIndex: number }
@@ -34,6 +45,7 @@ export interface BoardTip {
   x: number;
   y: number;
   confidence: number;
+  recognition?: RecognitionModels;
 }
 
 export interface RecognitionUncertainty { confidence: number; threshold: number; reason: 'low-confidence' | 'ambiguous' | 'field-conflict' }

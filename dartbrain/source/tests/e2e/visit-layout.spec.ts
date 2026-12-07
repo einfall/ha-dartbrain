@@ -179,6 +179,8 @@ test('quick review keeps the recorded value and offers correction or deletion fo
   await action.click();
   const review = page.getByRole('dialog', { name: 'Wurf 1 prüfen', exact: true });
   await expect(review.getByText('Erkannt als T20 · 60 Punkte')).toBeVisible();
+  await expect(review.getByText(/Modellname nicht protokolliert · 91\s*%/)).toBeVisible();
+  await expect(review.getByText('Nicht protokolliert', { exact: true })).toBeVisible();
   await expect(review.getByRole('img', { name: 'Kameraausschnitt des Treffers' })).toBeVisible();
   await review.getByRole('button', { name: 'Bestätigen', exact: true }).click();
   await expect(review).toBeHidden();
@@ -220,6 +222,40 @@ test('reviews a wire hit on its cropped original and confirms only an explicitly
   // The scoring acknowledgement can retain the original score when the owner confirms it.
   await render(page, { thrown: 1, detections: [cameraHit], reviewable: true, confirmed: true });
   await expect(page.getByText('Treffer prüfen', { exact: true })).toHaveCount(0);
+});
+
+test('shows model confidence for the selected camera when opening a hit image', async ({ page }) => {
+  const metadata = { homography: [1e6, 0, 0, 0, -1e6, 1e6, 0, 0, 1], lensCalibration: 0,
+    tip: [0.5, 0.264], modelKey: 's_960', modelSize: 960 };
+  await page.route('**/training/samples/dart-0', route => route.fulfill({ json: {
+    metadata, annotatedTip: null, imageId: 'original',
+    views: [
+      { id: 'original', cameraName: 'Kamera', metadata },
+      { id: 'alternate', cameraName: 'Zweite Kamera', metadata,
+        labels: [{ id: 'point', dartId: 'dart-0', visibility: 'visible' }],
+        predictions: [{ id: 'point', image: [0.5, 0.264], confidence: 0.85,
+          recognition: { model: 's_960', confidence: 0.85, tipDetector: 'deepdarts_d2', tipDetectorQueried: true } }],
+      },
+    ],
+  } }));
+  await page.route('**/training/**/image', route => route.fulfill({ contentType: 'image/svg+xml', body: reviewImage }));
+  await render(page, { thrown: 1, detections: [{ ...cameraHit,
+    recognition: { model: 's_1280', confidence: 0.91, tipDetector: 'dart_sense', tipDetectorQueried: true, tipConfidence: 0.72 } }],
+    reviewable: true, evidence: ['data:image/svg+xml,' + encodeURIComponent(reviewImage)] });
+  await page.getByRole('button', { name: 'Dart 1 evidence', exact: true }).click();
+  const photo = page.getByRole('dialog', { name: 'Dart evidence', exact: true });
+  await expect(photo.getByText(/DartBrain 1280 · 91\s*%/)).toBeVisible();
+  await expect(photo.getByText(/Dart Sense · ONNX · 72\s*%/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(photo).toBeHidden();
+  await page.getByRole('button', { name: 'Wurf 1 prüfen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Wurf 1 prüfen', exact: true });
+  await expect(dialog.getByText(/DartBrain 1280 · 91\s*%/)).toBeVisible();
+  await expect(dialog.getByText(/Dart Sense · ONNX · 72\s*%/)).toBeVisible();
+  await dialog.getByLabel('Kameraperspektive').click();
+  await page.getByRole('option', { name: 'Zweite Kamera' }).click();
+  await expect(dialog.getByText(/DartBrain 960 · 85\s*%/)).toBeVisible();
+  await expect(dialog.getByText('DeepDarts D2 · TFLite · kein passender Treffer')).toBeVisible();
 });
 
 test('shows the projected still marker when exact samples are disabled and keeps board correction available', async ({ page }) => {

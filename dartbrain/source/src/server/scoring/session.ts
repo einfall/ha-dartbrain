@@ -239,7 +239,7 @@ export class ScoringSession {
       log('score.first-dart-views-reconciled', { elapsedMs: result.elapsedMs });
     }
     if (diagnostics) log('score.candidates', { darts: darts.map(dart => ({ x: dart.x, y: dart.y,
-      camera: dart.deviceId.slice(0, 8), confidence: dart.confidence, cameras: dart.cameraCount, score: dart.score.label })) });
+      camera: dart.deviceId.slice(0, 8), confidence: dart.confidence, recognition: dart.recognition, cameras: dart.cameraCount, score: dart.score.label })) });
     let current = match;
     // If the same dart reappears, the empty sighting was unreliable. Keep the physical track.
     if (match.currentVisit?.confirmCameraMisses && this.scoringPlayerId(match)) {
@@ -275,6 +275,7 @@ export class ScoringSession {
           winningScorer: this.opts.scorerLabel(dart.deviceId),
           winningScorerId: this.opts.scorerId(dart.deviceId),
           winningConfidence: dart.confidence,
+          ...(dart.recognition && { recognition: dart.recognition }),
         },
       });
       if (!outcome.success) {
@@ -288,7 +289,7 @@ export class ScoringSession {
       }
       current = outcome.match;
       const counted = current.currentVisit!.darts[after - 1];
-      log('score.dart-counted', { dart: after, dartId: counted.id, score: dart.score.label, points: dart.score.points, locked: outcome.locked });
+      log('score.dart-counted', { dart: after, dartId: counted.id, score: dart.score.label, points: dart.score.points, recognition: dart.recognition, locked: outcome.locked });
       accepted.push({ dart: counted, deviceId: dart.deviceId, frame: dart.frame, reports:result.reports.map(report=>({
         ...report,matchedTipIndex:dart.views?.find(view=>view.deviceId===report.deviceId)?.frame?.tipIndex,
       })) });

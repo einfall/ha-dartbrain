@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { dartbrainDataDir, dartbrainEnv } from './dartbrainPaths';
 import type { DartThrow, MatchState } from '../shared/types';
 import { textOf } from '../shared/types';
+import { isRecognitionConfidence, sanitizeRecognitionDetails, validTipDetector } from '../shared/vision/detectorSettings';
 import { viewOf } from './match';
 import { addedDartHits, finalizedVisitEvent } from '../shared/dartEvents';
 import type { SessionLogEvent, SessionLogEvents, SessionLogSession, SessionLogSessions, SessionLogSource, SessionLogStatus } from '../shared/sessionLog';
@@ -14,7 +15,7 @@ const MAX_EVENT_BYTES = 12 * 1024;
 const MAX_QUEUE = 2000;
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 const TYPE = /^[a-z][a-z0-9.-]{0,79}$/;
-const ALLOWED = new Set(`reason error message state status active available changed enabled source matchId playerId playerName players name mode createdAt finishedAt winnerId currentPlayerId currentPlayerIndex leg legs visit visits visitId visitNumber dart dartId dartNumber throwId camera cameraId cameraName cameraState cameraCount cameras expected reporting contributing confidence winningConfidence winningScorer winningScorerId expectedScorers reportingScorers contributingScorers detection originalTip x y image board point score label points number ring base mult corrected tipConfirmed unfilled enteredSlot before after darts scores value totalPoints total_points credited_points voided voidReason void_reason legFinished matchFinished leg_finished match_finished frameId captureId imageId imageIds collectionSessionId role capturedAt bytes model modelKey modelSize modelVersion homography lensCalibration predictions tipIndex selectedForScore count tips scanId scanIds sequence elapsedMs ms closeReason reports emptyCameras activeCameras trackedDarts waitingForClear playerPosition locked requiredDarts pending success step decision rejected accepted duplicate online width height size outcome timestamp queued dropped from to calibrating hasFreshBoardFit readyState videoTime cameraSession boardThreshold tipThreshold confirmationFrames digitalZoom located geometrySource geometryConfirmed failure accelerator preprocessMode confidentBoardPoints emptyBoardVerified constraint rings lens scoring quietMs quietFrames keypoints tipKeypointsAfterDedup projectedTips previousScanId omitted omittedKeypoints omittedTips keypointsOmitted tipsOmitted keypointsCount tipKeypointsAfterDedupCount projectedTipsCount keypointsOmitted tipKeypointsAfterDedupOmitted projectedTipsOmitted tipKeypointsCount tipKeypointsOmitted`.split(' '));
+const ALLOWED = new Set(`reason error message state status active available changed enabled source matchId playerId playerName players name mode createdAt finishedAt winnerId currentPlayerId currentPlayerIndex leg legs visit visits visitId visitNumber dart dartId dartNumber throwId camera cameraId cameraName cameraState cameraCount cameras expected reporting contributing confidence winningConfidence winningScorer winningScorerId expectedScorers reportingScorers contributingScorers detection originalTip x y image board point score label points number ring base mult corrected tipConfirmed unfilled enteredSlot before after darts scores value totalPoints total_points credited_points voided voidReason void_reason legFinished matchFinished leg_finished match_finished frameId captureId imageId imageIds collectionSessionId role capturedAt bytes model modelKey modelSize modelVersion recognition tipDetector selectedTipDetector activeTipDetector tipDetectorQueried tipConfidence homography lensCalibration predictions tipIndex selectedForScore count tips scanId scanIds sequence elapsedMs ms closeReason reports emptyCameras activeCameras trackedDarts waitingForClear playerPosition locked requiredDarts pending success step decision rejected accepted duplicate online width height size outcome timestamp queued dropped from to calibrating hasFreshBoardFit readyState videoTime cameraSession boardThreshold tipThreshold confirmationFrames digitalZoom located geometrySource geometryConfirmed failure accelerator preprocessMode confidentBoardPoints emptyBoardVerified constraint rings lens scoring quietMs quietFrames keypoints tipKeypointsAfterDedup projectedTips previousScanId omitted omittedKeypoints omittedTips keypointsOmitted tipsOmitted keypointsCount tipKeypointsAfterDedupCount projectedTipsCount keypointsOmitted tipKeypointsAfterDedupOmitted projectedTipsOmitted tipKeypointsCount tipKeypointsOmitted`.split(' '));
 
 /** A second boundary even for internal call sites: only these fields can ever reach disk/export. */
 export function safeSessionLogDetails(input: unknown, depth = 0): Record<string, unknown> {
@@ -26,6 +27,14 @@ export function safeSessionLogDetails(input: unknown, depth = 0): Record<string,
     if (key === 'audioState' && !['running', 'suspended', 'closed', 'interrupted'].includes(String(value))) continue;
     if (key === 'audioClockMs' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1e12)) continue;
     if (key === 'volume' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100)) continue;
+    if (key === 'recognition') {
+      const models = sanitizeRecognitionDetails(value);
+      if (models) result[key] = models;
+      continue;
+    }
+    if ((key === 'tipDetector' || key === 'selectedTipDetector' || key === 'activeTipDetector') && !validTipDetector(value)) continue;
+    if (key === 'tipDetectorQueried' && typeof value !== 'boolean') continue;
+    if (key === 'tipConfidence' && !isRecognitionConfidence(value)) continue;
     const safe = cleanValue(value, depth + 1);
     if (safe !== undefined) result[key] = safe;
   }
@@ -233,7 +242,7 @@ function safeDart(dart: DartThrow) {
   return { dartId: dart.id, x: dart.x, y: dart.y, score: { label: dart.score.label, points: dart.score.points, base: dart.score.base, mult: dart.score.mult },
     corrected: dart.corrected === true, tipConfirmed: dart.tipConfirmed === true, unfilled: dart.unfilled === true,
     ...(d && { detection: { expectedScorers: d.expectedScorers, reportingScorers: d.reportingScorers, contributingScorers: d.contributingScorers,
-      winningScorer: d.winningScorer, winningScorerId: d.winningScorerId, confidence: d.winningConfidence, originalTip: d.originalTip } }) };
+      winningScorer: d.winningScorer, winningScorerId: d.winningScorerId, confidence: d.winningConfidence, recognition: d.recognition, originalTip: d.originalTip } }) };
 }
 export function gameSnapshot(match: MatchState): Record<string, unknown> {
   let scores: { playerId: string; value: string }[] = [];

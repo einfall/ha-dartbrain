@@ -51,3 +51,17 @@
 }
 
 .dart-review__aim svg { width: 25px; }
+
+.dart-review__models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .35rem .75rem;
+  margin: 0;
+  padding: .5rem .75rem;
+  border: 1px solid var(--dartbrain-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--dartbrain-surface-raised);
+  font-size: var(--mantine-font-size-sm);
+}
+.dart-review__models dt { font-weight: 600; }
+.dart-review__models dd { margin: 0; }

@@ -10,7 +10,7 @@ import { trainingImageToBoard, type TrainingFrame } from '../shared/trainingFram
 import { boardCount, type DartThrow, type MatchState } from '../shared/types';
 import type { Point2D } from '../shared/vision/types';
 import type { CaptureGeometry, CollectionImage, DiagnosticCaptureStatus } from '../shared/collection';
-import { validTipDetector } from '../shared/vision/detectorSettings';
+import { sanitizeRecognitionModels, validTipDetector } from '../shared/vision/detectorSettings';
 import { dartbrainDataDir, writePrivateJson } from './dartbrainStorage';
 import { InputError } from './effectAssets';
 import {
@@ -229,7 +229,9 @@ function readFrame(raw:unknown,png:Buffer,item:Pending):CaptureGeometry {
     geometry.predictions=f.predictions.map((p,index)=>{
       if(!p||!normalizedTip(p.image)||!Number.isFinite(p.confidence)||p.confidence<0||p.confidence>1)throw new InputError('Ungültige erkannte Spitze.');
       const point=projectedTip(p.image,geometry);const score=scoreFromBoardCoords(point[0],point[1]);
-      return {id:'tip-'+index,image:p.image,board:point,label:score.label,points:score.points,confidence:p.confidence};
+      const recognition = sanitizeRecognitionModels(p.recognition);
+      return {id:'tip-'+index,image:p.image,board:point,label:score.label,points:score.points,confidence:p.confidence,
+        ...(recognition?.model === geometry.modelKey && { recognition })};
     });
   } else if(normalizedTip(f.tip)) {
     const point=projectedTip(f.tip,geometry),score=scoreFromBoardCoords(point[0],point[1]);
@@ -249,7 +251,7 @@ export async function finishTrainingUpload(token:string,raw:unknown,png:Buffer):
     const geometry=readFrame(raw,png,item);
     await saveCapture({...item.capture,frameId:geometry.frameId,geometry},png);
     completed.set(token,Date.now()+UPLOAD_TTL);
-    logCapture(item, 'image.saved', { imageId: item.capture.imageId, bytes: png.length, modelKey: geometry.modelKey, modelSize: geometry.modelSize, modelVersion: geometry.modelVersion, capturedAt: geometry.capturedAt, homography: geometry.homography, lensCalibration: geometry.lensCalibration, predictions: geometry.predictions.map((prediction, tipIndex) => ({ tipIndex, image: prediction.image, board: prediction.board, label: prediction.label, points: prediction.points, confidence: prediction.confidence })) });
+    logCapture(item, 'image.saved', { imageId: item.capture.imageId, bytes: png.length, modelKey: geometry.modelKey, modelSize: geometry.modelSize, modelVersion: geometry.modelVersion, tipDetector: geometry.tipDetector, capturedAt: geometry.capturedAt, homography: geometry.homography, lensCalibration: geometry.lensCalibration, predictions: geometry.predictions.map((prediction, tipIndex) => ({ tipIndex, image: prediction.image, board: prediction.board, label: prediction.label, points: prediction.points, confidence: prediction.confidence, recognition: prediction.recognition })) });
   }catch(error){
     logCapture(item, 'image.failed', { reason: error instanceof InputError ? error.message : 'Originalbild konnte nicht dauerhaft gespeichert werden.' });
     if((error as {status?:number}).status!==400&&(error as {status?:number}).status!==404&&(error as {status?:number}).status!==409){

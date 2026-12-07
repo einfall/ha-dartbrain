@@ -4,6 +4,7 @@ import { getMode } from './modes/types';
 import { MATCH_FIELDS } from '../shared/matchFormat';
 import type { SettingsField } from '../shared/settings';
 import type { BoardTip } from '../shared/vision/types';
+import { sanitizeRecognitionModels } from '../shared/vision/detectorSettings';
 import type { SignalDescription } from '../shared/media';
 import { MAX_SDP_BYTES } from '../shared/media';
 import { DEVICES_PER_USER } from './capacity';
@@ -178,7 +179,8 @@ export function validateTips(raw: unknown): BoardTip[] | null {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(confidence)) return null;
     if (x < BOARD_MIN || x > BOARD_MAX || y < BOARD_MIN || y > BOARD_MAX) return null;
     if (confidence < 0 || confidence > 1) return null;
-    tips.push({ x, y, confidence });
+    const recognition = sanitizeRecognitionModels(t.recognition);
+    tips.push({ x, y, confidence, ...(recognition && { recognition }) });
   }
   return tips;
 }

@@ -1,3 +1,8 @@
+## 1.16.4
+
+- Spielprotokoll und Trefferbilder zeigen Hauptmodell, Zusatzmodell und die gespeicherten Konfidenzen.
+- Board und Live-Ansicht zeigen FPS und Datenrate oben rechts und reservieren drei Zeilen für den Erkennungsstatus.
+
 ## 1.16.3
 
 - Das authentifizierte Home-Assistant-Panel kann die privaten Spitzendetektoren über den eingerichteten Ingress-Proxy laden.

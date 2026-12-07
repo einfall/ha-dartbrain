@@ -15,10 +15,6 @@
   font-size: var(--mantine-font-size-xs);
 }
 
-[data-desktop-match] .match-board__footer {
-  block-size: clamp(3.25rem, 4vw, 4.5rem);
-}
-
 [data-desktop-match] .board-camera-metrics__pill {
   font-size: var(--mantine-font-size-xs);
 }

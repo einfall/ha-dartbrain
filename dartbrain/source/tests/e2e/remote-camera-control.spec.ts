@@ -653,6 +653,8 @@ test('board pills measure the selected displayed preview, reset on switches and 
  const local=await fps.innerText();
  await selectCamera(page,'Grafik');
  await expect(page.getByTestId('board-camera-metrics')).toHaveCount(0);
+ await expect(page.getByTestId('board-model-status').locator(':scope > div')).toHaveCount(3);
+ await page.screenshot({path:info.outputPath('board-graphics-model-status-tablet.png')});
  const phone=await addPhone(browser,page,baseURL!,'iPhone Empfang',true);
  try{
   await phone.page.evaluate(()=>{const original=Date.now.bind(Date);Date.now=()=>original()+3_600_000;});
@@ -669,12 +671,18 @@ test('board pills measure the selected displayed preview, reset on switches and 
   const received=await fps.innerText();
   await page.setViewportSize({width:390,height:844});
   await page.getByTestId('board-camera-metrics').scrollIntoViewIfNeeded();
-  const boxes=await page.locator('.match-board__footer').evaluate(element=>{
-   const footer=element.getBoundingClientRect(),status=element.querySelector('.match-board__camera')!.getBoundingClientRect(),pills=element.querySelector('.board-camera-metrics')!.getBoundingClientRect();
-   return {footer:{left:footer.left,right:footer.right},status:{right:status.right},pills:{left:pills.left,right:pills.right}};
+  const boxes = await page.locator('.match-board').evaluate(element => {
+   const rect = (selector: string) => element.querySelector<HTMLElement>(selector)!.getBoundingClientRect().toJSON();
+   return {
+    preview: rect('.match-board__preview'), pills: rect('.board-camera-metrics'),
+    status: rect('.match-board__model-status'),
+   };
   });
-  expect(boxes.pills.left).toBeGreaterThanOrEqual(boxes.status.right);
-  expect(boxes.pills.right).toBeLessThanOrEqual(boxes.footer.right+1);
+  expect(boxes.pills.left).toBeGreaterThanOrEqual(boxes.preview.left + boxes.preview.width / 2);
+  expect(boxes.pills.right).toBeLessThanOrEqual(boxes.preview.right);
+  expect(boxes.pills.top - boxes.preview.top).toBeLessThan(8);
+  expect(boxes.status.top).toBeGreaterThanOrEqual(boxes.preview.bottom);
+  await expect(page.getByTestId('board-model-status').locator(':scope > div')).toHaveCount(3);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:info.outputPath('board-received-jpeg-pills-phone.png')});
   await page.setViewportSize({width:1024,height:768});

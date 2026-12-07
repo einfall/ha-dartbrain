@@ -86,7 +86,7 @@ export class TrainingFrames {
     return {...frame.metadata,frameId:frame.id,capturedAt:frame.capturedAt,
       ...(frame.tips[tipIndex]&&{tip:frame.tips[tipIndex]}),predictions:frame.tips.map((point,index)=>{
         const p=frame.projections[index];const score=scoreFromBoardCoords(p.x,p.y);
-        return {id:'tip-'+index,image:point,board:[p.x,p.y],confidence:p.confidence,label:score.label,points:score.points};
+        return {id:'tip-'+index,image:point,board:[p.x,p.y],confidence:p.confidence,label:score.label,points:score.points,...(p.recognition&&{recognition:p.recognition})};
       })};
   }
   private async send(frame:RetainedFrame,tipIndex:number,token:string,controller:AbortController):Promise<void> {

@@ -1,3 +1,4 @@
+import { tipDetectorLabels, validTipDetector } from '../../../shared/vision/detectorSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Group, NativeSelect, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import type { SessionLogEvent, SessionLogSession, SessionLogStatus } from '../../../shared/sessionLog';
@@ -75,6 +76,24 @@ function summaryOf(details: Record<string, unknown>) {
   return lines.slice(0, 4).join(' · ');
 }
 
+function recognitionOf(details: Record<string, unknown>) {
+  const detection = details.detection as { recognition?: Record<string, unknown> } | undefined;
+  const reported = details.recognition;
+  const hit = detection?.recognition ?? (Array.isArray(reported) ? reported.length === 1 ? reported[0] : undefined : reported as Record<string, unknown> | undefined);
+  const model = hit?.model ?? details.model;
+  const active = hit?.tipDetector ?? details.tipDetector;
+  const selected = details.selectedTipDetector;
+  const queried = hit?.tipDetectorQueried ?? details.tipDetectorQueried;
+  const percent = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+    ? ' · ' + new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 1 }).format(value) : '';
+  const main = model === 's_960' || model === 's_1280' ? 'Hauptmodell DartBrain ' + model.slice(2) + percent(hit?.confidence) : '';
+  const supplemental = validTipDetector(active) && active !== 'dartbrain' ? active
+    : validTipDetector(selected) && selected !== 'dartbrain' ? selected : undefined;
+  const secondary = supplemental ? 'Zusatzmodell ' + tipDetectorLabels[supplemental]
+    + (percent(hit?.tipConfidence) || (queried === false ? ' · nicht ausgewertet' : '')) : '';
+  return [main, secondary].filter(Boolean).join(' / ');
+}
+
 function imageRefs(details: Record<string, unknown>) {
   return [...new Set([details.imageId, ...(Array.isArray(details.imageIds) ? details.imageIds : [])]
     .filter((id): id is string => typeof id === 'string' && /^[a-z0-9_-]{1,120}$/i.test(id)))].slice(0, 8);
@@ -86,6 +105,7 @@ function mergedEvents(current: SessionLogEvent[], incoming: SessionLogEvent[]) {
 
 function LogEvent({ event, onImage }: { event: SessionLogEvent; onImage: (id: string) => void }) {
   const summary = summaryOf(event.details);
+  const recognition = recognitionOf(event.details);
   return <Paper component="li" className="session-log__event" withBorder p="sm" radius="md" data-event-type={event.type}>
     <details>
       <summary>
@@ -95,6 +115,7 @@ function LogEvent({ event, onImage }: { event: SessionLogEvent; onImage: (id: st
         </Group>
         <Text fw={650} size="sm">{eventLabels[event.type] ?? event.type.replace(/[._-]/g, ' ')}</Text>
         {summary && <Text size="xs" className="session-log__summary">{summary}</Text>}
+        {recognition && <Text size="xs" className="session-log__summary">{recognition}</Text>}
       </summary>
       <Stack gap="xs" mt="sm">
         <Text size="xs" c="dimmed">Ereignis #{event.id} · {event.type}{event.matchId ? ' · Spiel ' + event.matchId : ''}</Text>

@@ -79,6 +79,9 @@ beforeEach(() => {
   }));
 });
 
+const recognized = (...tips: Array<{ x: number; y: number; confidence: number }>) =>
+  tips.map(tip => ({ ...tip, recognition: { model: 's_960', confidence: tip.confidence } }));
+
 describe('camera still warm-up', () => {
   it('disposes the motion detector only on final runtime unload', async () => {
     const { runtime } = harness();
@@ -96,7 +99,7 @@ describe('camera still warm-up', () => {
     await runtime.start('camera');
     mocks.processPredictions.mockReturnValueOnce({ ...boardFit, geometrySource: 'verified-cache', tips: [tip] });
     await freshFrame(runtime, video);
-    expect(onTips).toHaveBeenLastCalledWith([tip], undefined, undefined);
+    expect(onTips).toHaveBeenLastCalledWith(recognized(tip), undefined, undefined);
 
     onTips.mockClear();
     mocks.processPredictions.mockReturnValueOnce({ ...boardFit, geometrySource: 'verified-cache' });
@@ -144,7 +147,7 @@ describe('camera still warm-up', () => {
     expect(onTips).not.toHaveBeenCalled(); // First usable tip observation, not two yet.
     video.currentTime = 3;
     await runtime.infer();
-    expect(onTips).toHaveBeenCalledExactlyOnceWith([tip], undefined, undefined);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith(recognized(tip), undefined, undefined);
     await runtime.stop();
   });
   it('revokes an earlier empty report as soon as fresh tips reappear while waiting for the other camera', async () => {
@@ -175,7 +178,7 @@ describe('camera still warm-up', () => {
     const withTips = (...tips: typeof previous[]) => ({ ...boardFit, emptyBoardVerified: false, tips, tipKeypoints: tips.length });
     mocks.processPredictions.mockReturnValueOnce(withTips(previous, phantom));
     await freshFrame(runtime, video);
-    expect(onTips).toHaveBeenLastCalledWith([previous, phantom], undefined, undefined);
+    expect(onTips).toHaveBeenLastCalledWith(recognized(previous, phantom), undefined, undefined);
 
     runtime.setAwaitingBoardClear(true);
     onTips.mockClear();
@@ -195,7 +198,7 @@ describe('camera still warm-up', () => {
     const realMiss = { ...phantom, x: 900_000, y: 640_000 };
     mocks.processPredictions.mockReturnValueOnce(withTips(phantom, realMiss));
     await freshFrame(runtime, video);
-    expect(onTips).toHaveBeenCalledExactlyOnceWith([realMiss], undefined, undefined);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith(recognized(realMiss), undefined, undefined);
     await runtime.stop();
   });
   it('does not clear from unprojected tips or when a strong surround dart remains', async () => {
@@ -230,7 +233,7 @@ describe('camera still warm-up', () => {
       await freshFrame(runtime,video);
       expect(onTips).not.toHaveBeenCalled();
       await freshFrame(runtime,video);
-      expect(onTips).toHaveBeenCalledExactlyOnceWith([first,second],undefined,undefined);
+      expect(onTips).toHaveBeenCalledExactlyOnceWith(recognized(first, second),undefined,undefined);
     } finally { await runtime.stop(); clock.mockRestore(); }
   });
   it('does not confirm using a late result that outlives the bounded request window', async () => {
@@ -257,7 +260,7 @@ describe('camera still warm-up', () => {
       await freshFrame(runtime,video);
       expect(onTips).not.toHaveBeenCalled();
       await freshFrame(runtime,video);
-      expect(onTips).toHaveBeenCalledExactlyOnceWith([tip],undefined,undefined);
+      expect(onTips).toHaveBeenCalledExactlyOnceWith(recognized(tip),undefined,undefined);
     } finally { waiting.resolve(result); await runtime.stop(); clock.mockRestore(); }
   });
   it('does not reuse a candidate across distinct motion triggers', async () => {
@@ -269,7 +272,7 @@ describe('camera still warm-up', () => {
     video.currentTime++;await runtime.infer('motion');
     expect(onTips).not.toHaveBeenCalled();
     await freshFrame(runtime,video);
-    expect(onTips).toHaveBeenCalledExactlyOnceWith([tip],undefined,undefined);
+    expect(onTips).toHaveBeenCalledExactlyOnceWith(recognized(tip),undefined,undefined);
     await runtime.stop();
   });
   it('automatically confirms a requested fresh scene while the motion detector is paused', async () => {
@@ -280,7 +283,7 @@ describe('camera still warm-up', () => {
     await freshFrame(runtime,video);
     expect(onTips).not.toHaveBeenCalled();
     video.currentTime++;
-    await vi.waitFor(()=>expect(onTips).toHaveBeenCalledExactlyOnceWith([tip],undefined,undefined),{timeout:1500});
+    await vi.waitFor(()=>expect(onTips).toHaveBeenCalledExactlyOnceWith(recognized(tip),undefined,undefined),{timeout:1500});
     await runtime.stop();
   });
   it('starts the preview before the background model and cancels a pending load on exit', async () => {

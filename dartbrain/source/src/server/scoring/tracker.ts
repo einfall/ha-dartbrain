@@ -12,7 +12,7 @@
 
 import { scoreFromBoardCoords } from '../../shared/scoring';
 import type { ScoreResult } from '../../shared/types';
-import type { DartPoint, TipFrameRef } from '../../shared/vision/types';
+import type { DartPoint, RecognitionModels, TipFrameRef } from '../../shared/vision/types';
 import { clusterNewTips, filterKnownTips, rankCandidates, type TrackedDart } from './cluster';
 import type { TipReport } from './throwWindow';
 
@@ -22,6 +22,7 @@ export interface ScoredDart {
   /** The camera whose tip is the dart's position, and that tip's confidence. */
   deviceId: string;
   confidence: number;
+  recognition?: RecognitionModels;
   /** Number of cameras agreeing within the normal tip tolerance. */
   cameraCount: number;
   frame?: TipFrameRef;
@@ -55,6 +56,7 @@ export class DartTracker {
         x: tip.x,
         y: tip.y,
         confidence: tip.confidence,
+        ...(tip.recognition && { recognition: tip.recognition }),
         deviceId: report.deviceId,
       })),
     );
@@ -63,16 +65,20 @@ export class DartTracker {
     this.tracked = tracked;
 
     const candidates = clusterNewTips(survivors, firstDartFromEmptyBoard && !this.tracked.length).sort(rankCandidates)
-      .map((candidate): ScoredDart => ({
-        x: candidate.x,
-        y: candidate.y,
-        deviceId: candidate.deviceId,
-        ...(candidate.observations[0].frame && { frame: candidate.observations[0].frame }),
-        confidence: candidate.confidence,
-        views: candidate.observations,
-        cameraCount: candidate.cameraCount,
-        score: scoreFromBoardCoords(candidate.x, candidate.y),
-      }));
+      .map((candidate): ScoredDart => {
+        const winner = candidate.observations[0];
+        return {
+          x: candidate.x,
+          y: candidate.y,
+          deviceId: candidate.deviceId,
+          ...(winner.frame && { frame: winner.frame }),
+          ...(winner.recognition && { recognition: winner.recognition }),
+          confidence: candidate.confidence,
+          views: candidate.observations,
+          cameraCount: candidate.cameraCount,
+          score: scoreFromBoardCoords(candidate.x, candidate.y),
+        };
+      });
     const fresh = shouldTrack ? shouldTrack(candidates) : candidates;
     for (const dart of fresh) this.tracked.push({ x: dart.x, y: dart.y, confidence: dart.confidence, observations: dart.views ?? [] });
     return fresh;
