@@ -13,6 +13,8 @@ export const SESSION_LOG_RETENTION_DAYS = 30;
 export const SESSION_LOG_MAX_BYTES = 100 * 1024 * 1024;
 const MAX_EVENT_BYTES = 12 * 1024;
 const MAX_QUEUE = 2000;
+const INITIAL_RETRY_MS = 250;
+const MAX_RETRY_MS = 5000;
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 const TYPE = /^[a-z][a-z0-9.-]{0,79}$/;
 const ALLOWED = new Set(`reason error message state status active available changed enabled source matchId playerId playerName players name mode createdAt finishedAt winnerId currentPlayerId currentPlayerIndex leg legs visit visits visitId visitNumber dart dartId dartNumber throwId camera cameraId cameraName cameraState cameraCount cameras expected reporting contributing confidence winningConfidence winningScorer winningScorerId expectedScorers reportingScorers contributingScorers detection originalTip x y image board point score label points number ring base mult corrected tipConfirmed unfilled enteredSlot before after darts scores value totalPoints total_points credited_points voided voidReason void_reason legFinished matchFinished leg_finished match_finished frameId captureId imageId imageIds collectionSessionId role capturedAt bytes model modelKey modelSize modelVersion recognition tipDetector selectedTipDetector activeTipDetector tipDetectorQueried tipConfidence homography lensCalibration predictions tipIndex selectedForScore count tips scanId scanIds sequence elapsedMs ms closeReason reports emptyCameras activeCameras trackedDarts waitingForClear playerPosition locked requiredDarts pending success step decision rejected accepted duplicate online width height size outcome timestamp queued dropped from to calibrating hasFreshBoardFit readyState videoTime cameraSession boardThreshold tipThreshold confirmationFrames digitalZoom located geometrySource geometryConfirmed failure accelerator preprocessMode confidentBoardPoints emptyBoardVerified constraint rings lens scoring quietMs quietFrames keypoints tipKeypointsAfterDedup projectedTips previousScanId omitted omittedKeypoints omittedTips keypointsOmitted tipsOmitted keypointsCount tipKeypointsAfterDedupCount projectedTipsCount keypointsOmitted tipKeypointsAfterDedupOmitted projectedTipsOmitted tipKeypointsCount tipKeypointsOmitted`.split(' '));
@@ -60,24 +62,38 @@ let connection: { path: string; db: DatabaseSync } | undefined;
 let enabled: boolean | undefined;
 let failure: string | undefined;
 let dropped = 0;
+let unreportedDrops = 0;
 let queue: Queued[] = [];
 let pendingSessions = new Map<string, { startedAt: number; players: string[]; mode: string; status: string }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
+let nextWriteAt = 0;
+let retryDelay = INITIAL_RETRY_MS;
 let sweepAt = 0;
 
-export function closeSessionLog(): void {
+function clearFlushTimer(): void {
   if (timer) clearTimeout(timer);
   timer = undefined;
-  flushSessionLog();
-  connection?.db.close(); connection = undefined; enabled = undefined; failure = undefined; queue = []; pendingSessions.clear(); sweepAt = 0; dropped = 0;
+}
+
+function resetLogStorage(): void {
+  clearFlushTimer();
+  connection?.db.close();
+  connection = undefined;
+  enabled = failure = undefined;
+  queue = [];
+  pendingSessions.clear();
+  sweepAt = dropped = unreportedDrops = nextWriteAt = 0;
+  retryDelay = INITIAL_RETRY_MS;
+}
+
+export function closeSessionLog(): void {
+  flushPending(true);
+  resetLogStorage();
 }
 function database(): DatabaseSync {
   const path = join(dartbrainDataDir(), 'session-logs.sqlite');
   if (connection?.path === path) return connection.db;
-  if (connection) {
-    if (timer) clearTimeout(timer); timer = undefined; queue = []; pendingSessions.clear();
-    connection.db.close(); connection = undefined; enabled = undefined; failure = undefined; sweepAt = 0; dropped = 0;
-  }
+  if (connection) resetLogStorage();
   mkdirSync(dartbrainDataDir(), { recursive: true, mode: 0o700 });
   closeSync(openSync(path, 'a', 0o600));
   const db = new DatabaseSync(path);
@@ -90,27 +106,40 @@ function database(): DatabaseSync {
       CREATE INDEX IF NOT EXISTS log_match_events ON log_events(matchId,id);
       CREATE INDEX IF NOT EXISTS log_event_time ON log_events(at);`);
     enabled = Boolean((db.prepare('SELECT enabled FROM log_settings WHERE id=1').get() as { enabled: number }).enabled);
-    connection = { path, db }; failure = undefined;
+    connection = { path, db };
+    if (!queue.length && !unreportedDrops) resetWriteRetry();
     return db;
   } catch (error) { db.close(); throw error; }
 }
 function unavailable(): void { failure = 'Protokoll konnte nicht dauerhaft gespeichert werden. Speicherplatz und Datenverzeichnis prüfen.'; }
+function deferWrite(): void {
+  unavailable();
+  nextWriteAt = Date.now() + retryDelay;
+  retryDelay = Math.min(MAX_RETRY_MS, retryDelay * 2);
+}
+function resetWriteRetry(): void {
+  failure = undefined;
+  nextWriteAt = 0;
+  retryDelay = INITIAL_RETRY_MS;
+}
+
 export function sessionLoggingEnabled(): boolean {
   // Unit helpers that never configured storage must not write diagnostic data into the checkout.
   if (process.env.NODE_ENV === 'test' && !dartbrainEnv('DATA_DIR')) return false;
-  try { database(); return enabled === true && !failure; }
-  catch { unavailable(); return false; }
+  try { if (connection || nextWriteAt <= Date.now()) database(); }
+  catch { deferWrite(); }
+  return enabled === true;
 }
 let stopHooksInstalled = false;
 export function initializeSessionLog(): void {
-  sessionLoggingEnabled();
-  logSessionEvent(null, 'logging.started', 'system', { enabled: enabled === true });
+  const logging = sessionLoggingEnabled();
+  logSessionEvent(null, 'logging.started', 'system', { enabled: logging });
   if (stopHooksInstalled) return;
   stopHooksInstalled = true;
-  process.once('exit', flushSessionLog);
+  process.once('exit', () => flushPending(true));
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     const onSignal = () => {
-      flushSessionLog();
+      flushPending(true);
       process.removeListener(signal, onSignal);
       if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
     };
@@ -118,40 +147,69 @@ export function initializeSessionLog(): void {
   }
 }
 
-export function logSessionEvent(matchId: string | null | undefined, type: string, source: SessionLogSource, details: unknown = {}): void {
+function scheduleFlush(): void {
+  if (!queue.length && !unreportedDrops) return;
+  timer ??= setTimeout(() => { timer = undefined; flushSessionLog(); }, Math.max(25, nextWriteAt - Date.now())).unref();
+}
+
+export function logSessionEvent(matchId: string | null | undefined, type: string, source: SessionLogSource, details: unknown = {}): boolean {
   try {
-    if (!sessionLoggingEnabled() || !TYPE.test(type) || (matchId != null && !ID.test(matchId))) return;
-    if (queue.length >= MAX_QUEUE) { dropped++; return; }
+    if (!sessionLoggingEnabled() || !TYPE.test(type) || (matchId != null && !ID.test(matchId))) return false;
+    if (queue.length >= MAX_QUEUE) {
+      dropped++;
+      unreportedDrops++;
+      return false;
+    }
     let safe = safeSessionLogDetails(details);
     if (Buffer.byteLength(JSON.stringify(safe)) > MAX_EVENT_BYTES) safe = { reason: 'Ereignisdetails überschreiten die Protokollgrenze', count: Object.keys(safe).length };
     queue.push({ at: Date.now(), matchId: matchId ?? null, type, source, details: safe });
-    timer ??= setTimeout(() => { timer = undefined; flushSessionLog(); }, 25).unref();
-  } catch { unavailable(); }
+    scheduleFlush();
+    return true;
+  } catch { unavailable(); return false; }
 }
 
 /** Runs in a later task, separately from camera acceptance. Reads explicitly flush for a fresh UI. */
 export function flushSessionLog(): void {
-  if (!queue.length) return;
-  const batch = queue; queue = [];
-  const summaries = pendingSessions; pendingSessions = new Map();
+  flushPending();
+}
+
+function flushPending(force = false): void {
+  if (!queue.length && !unreportedDrops) return;
+  if (!force && Date.now() < nextWriteAt) {
+    scheduleFlush();
+    return;
+  }
+  clearFlushTimer();
   try {
     const db = database();
     db.exec('BEGIN IMMEDIATE');
     try {
       const summary = db.prepare(`INSERT INTO log_sessions VALUES(?,?,?,?,?,?) ON CONFLICT(matchId) DO UPDATE SET lastEventAt=excluded.lastEventAt,players=excluded.players,mode=excluded.mode,status=excluded.status`);
-      for (const [id, row] of summaries) summary.run(id, row.startedAt, Date.now(), JSON.stringify(row.players), row.mode, row.status);
+      for (const [id, row] of pendingSessions) summary.run(id, row.startedAt, Date.now(), JSON.stringify(row.players), row.mode, row.status);
       const insert = db.prepare('INSERT INTO log_events(at,matchId,type,source,details,bytes) VALUES(?,?,?,?,?,?)');
       const update = db.prepare('UPDATE log_sessions SET lastEventAt=? WHERE matchId=?');
-      for (const item of batch) {
+      for (const item of queue) {
         const body = JSON.stringify(item.details);
         insert.run(item.at, item.matchId, item.type, item.source, body, Buffer.byteLength(body) + 160);
         if (item.matchId) update.run(item.at, item.matchId);
       }
+      if (unreportedDrops) {
+        const body = JSON.stringify({ dropped: unreportedDrops, reason: 'Warteschlange voll' });
+        insert.run(Date.now(), null, 'logging.events-dropped', 'system', body, Buffer.byteLength(body) + 160);
+      }
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
-    if (Date.now() - sweepAt > 60_000) pruneSessionLog();
-    failure = undefined;
-  } catch { dropped += batch.length; unavailable(); }
+    queue = [];
+    pendingSessions.clear();
+    unreportedDrops = 0;
+    resetWriteRetry();
+  } catch {
+    deferWrite();
+    scheduleFlush();
+    return;
+  }
+  try { if (Date.now() - sweepAt > 60_000) pruneSessionLog(); }
+  catch { unavailable(); }
 }
 
 /** Age and size are independent upper limits. Original images live in their own existing archive. */
@@ -172,7 +230,7 @@ export function pruneSessionLog(now = Date.now(), maxBytes = SESSION_LOG_MAX_BYT
 }
 
 export function setSessionLogging(value: boolean): SessionLogStatus {
-  flushSessionLog();
+  flushPending(true);
   const db = database();
   db.prepare('UPDATE log_settings SET enabled=? WHERE id=1').run(value ? 1 : 0); enabled = value; failure = undefined;
   // The control transition is auditable even though subsequent gameplay is intentionally off.
@@ -233,8 +291,9 @@ export function* exportSessionLog(matchId?: string): Generator<SessionLogEvent> 
 export function logMatchSession(match: MatchState, type = 'match.started'): void {
   try {
     if (!sessionLoggingEnabled()) return;
-    pendingSessions.set(match.id, { startedAt: match.createdAt, players: match.players.map(player => String(player.name).slice(0, 80)), mode: match.settings.mode, status: match.status });
-    logSessionEvent(match.id, type, 'game', { after: gameSnapshot(match) });
+    if (logSessionEvent(match.id, type, 'game', { after: gameSnapshot(match) })) {
+      pendingSessions.set(match.id, { startedAt: match.createdAt, players: match.players.map(player => String(player.name).slice(0, 80)), mode: match.settings.mode, status: match.status });
+    }
   } catch { unavailable(); }
 }
 function safeDart(dart: DartThrow) {

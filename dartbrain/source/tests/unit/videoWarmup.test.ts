@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVisionRuntime, type VisionRuntime } from '../../src/client/vision/visionRuntime';
 import { captureCrop, type Capture } from '../../src/client/vision/stillCapture';
 import { stillSize } from '../../src/client/lib/appConfig';
+import type { Keypoint } from '../../src/shared/vision/types';
 import { STILL } from '../../src/shared/media';
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   isArmed: vi.fn(() => false),
   arm: vi.fn(), disarm: vi.fn(), reset: vi.fn(), dispose: vi.fn(async () => {}),
   loadModel: vi.fn(),
+  loadDartscribe: vi.fn(),
   createBackgroundModel: vi.fn(),
   processPredictions: vi.fn(),
   projectTipKeypoints: vi.fn(),
@@ -20,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../src/client/vision/camera', () => ({
   createCamera: () => mocks.camera, listCameras: vi.fn(), preferredCamera: vi.fn(), waitForFreshCameraFrame: vi.fn(async () => {}),
 }));
+vi.mock('../../src/client/vision/dartscribe', () => ({ loadDartscribe: mocks.loadDartscribe }));
 vi.mock('../../src/client/vision/model', () => ({ loadModel: mocks.loadModel, unloadModel: vi.fn() }));
 vi.mock('../../src/client/vision/backgroundModel', () => ({ createBackgroundModel: mocks.createBackgroundModel }));
 vi.mock('../../src/client/vision/motion', () => ({ createMotionDetector: (options: { onBoardSample: (settled: boolean) => void }) => { mocks.onBoardSample = options.onBoardSample; return { arm: mocks.arm, disarm: mocks.disarm, isArmed: mocks.isArmed, reset: mocks.reset, dispose: mocks.dispose }; } }));
@@ -83,6 +86,50 @@ const recognized = (...tips: Array<{ x: number; y: number; confidence: number }>
   tips.map(tip => ({ ...tip, recognition: { model: 's_960', confidence: tip.confidence } }));
 
 describe('camera still warm-up', () => {
+  it.each(['timeout', 'changed dimensions'] as const)('handles a confirmed hit when supplemental inference ends with %s', async (outcome) => {
+    const { runtime, video, onTips } = harness();
+    let finish!: (value: Keypoint[]) => void;
+    const pending = new Promise<Keypoint[]>((resolve) => { finish = resolve; });
+    const detect = vi.fn().mockResolvedValueOnce([]).mockReturnValueOnce(pending).mockResolvedValue([]);
+    mocks.loadDartscribe.mockResolvedValue({ detect, release: vi.fn() });
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage: vi.fn() }) }) });
+    try {
+      await runtime.start('camera');
+      runtime.setConfirmationFrames(1);
+      runtime.setTipDetector('dartscribe');
+      await vi.waitFor(() => expect(runtime.tipDetector.status).toBe('waiting-for-clear'));
+      await freshFrame(runtime, video);
+      await freshFrame(runtime, video);
+      expect(runtime.tipDetector.status).toBe('ready');
+      onTips.mockClear();
+
+      const tip = { x: 500_000, y: 440_000, confidence: 0.95 };
+      mocks.processPredictions.mockReturnValue({ ...boardFit, tips: [tip], tipKeypoints: 1, emptyBoardVerified: false });
+      vi.useFakeTimers();
+      const shot = freshFrame(runtime, video);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(detect).toHaveBeenCalledTimes(2);
+      expect(onTips).not.toHaveBeenCalled();
+
+      if (outcome === 'timeout') {
+        await vi.advanceTimersByTimeAsync(2_500);
+        await shot;
+        expect(onTips).toHaveBeenCalledExactlyOnceWith([{
+          ...tip, recognition: { model: 's_960', confidence: 0.95, tipDetector: 'dartscribe', tipDetectorQueried: false },
+        }], undefined, undefined);
+        expect(runtime.inferenceBusy).toBe(false);
+      } else {
+        Object.defineProperty(video, 'videoWidth', { value: 1920 });
+        finish([]);
+        await shot;
+        expect(onTips).not.toHaveBeenCalled();
+        video.currentTime++;
+        await runtime.infer();
+        expect(onTips).toHaveBeenCalledOnce();
+      }
+    } finally { finish([]); await runtime.stop(); vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
   it('disposes the motion detector only on final runtime unload', async () => {
     const { runtime } = harness();
     await runtime.start('camera');

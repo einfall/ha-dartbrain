@@ -1,3 +1,10 @@
+## 1.16.5
+
+- Die Wertung fängt vorübergehende Speicherfehler ab und verwirft gepufferte Meldungen getrennter Kameras.
+- Ungültige Spielstände blockieren die Wiederherstellung anderer Partien nicht. Das Spielprotokoll versucht nach Schreibfehlern einen Wiederanlauf.
+- Bestätigte Treffer können nach einem Zeitlimit ohne das Zusatzmodell gemeldet werden. Eine verworfene Meldung wird nicht als bereits gesendet behandelt.
+- Der Home-Assistant-Proxy kann ein fest im privaten App-Datenspeicher hinterlegtes HTTPS-Zertifikat verwenden.
+
 ## 1.16.4
 
 - Spielprotokoll und Trefferbilder zeigen Hauptmodell, Zusatzmodell und die gespeicherten Konfidenzen.

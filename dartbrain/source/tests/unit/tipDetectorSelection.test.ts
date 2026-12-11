@@ -60,6 +60,34 @@ describe('camera tip detector selection', () => {
     expect(selection.state).toEqual({ active: 'dartbrain', status: 'ready' });
   });
 
+  it('times out a live inference and leaves its runner intact until the underlying task settles', async () => {
+    let finish!: (value: []) => void;
+    const pending = new Promise<[]>((resolve) => { finish = resolve; });
+    const detect = vi.fn().mockResolvedValueOnce([]).mockReturnValueOnce(pending);
+    const release = vi.fn();
+    const selection = new TipDetectorSelection(() => {}, async () => ({ detect, release }));
+    const input = {} as CanvasImageSource;
+    selection.select('dartscribe');
+    selection.prepare();
+    await vi.waitFor(() => expect(selection.needsValidation).toBe(true));
+    await selection.validate(input);
+    selection.observe('clear-1', true);
+    selection.observe('clear-2', true);
+    vi.useFakeTimers();
+    try {
+      const result = selection.detect(input, 0.6);
+      const rejected = expect(result).rejects.toThrow('nicht rechtzeitig');
+      await vi.advanceTimersByTimeAsync(2_500);
+      await rejected;
+      expect(() => selection.detect(input, 0.6)).toThrow('noch nicht bereit');
+      selection.reset();
+      expect(release).not.toHaveBeenCalled();
+      finish([]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(release).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('keeps the existing model on load error and requires a clear board after an inference error', async () => {
     const load = vi.fn(async () => ({ detect: vi.fn(), release: vi.fn() }))
       .mockRejectedValueOnce(new Error('missing weights'));

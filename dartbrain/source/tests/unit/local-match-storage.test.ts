@@ -18,6 +18,7 @@ beforeEach(() => {
   restoreLocalMatches();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   closeProfileDatabase();
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
@@ -126,9 +127,23 @@ it('rolls back both live state and history on a failed chunk write, then commits
   expect(recovered(match.id)).toEqual(updated);
 });
 
-it('refuses incomplete history instead of silently resuming a partial game',()=>{
+it('retains broken saves and restores an intact game and its seat alongside them',()=>{
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const match=makeMatch({id:'missing-history',localMatch:true,visits:visits(65)});
   checkpointLocalMatch(match,{predecessor:'lobby'});
-  profileDatabase().prepare('DELETE FROM local_match_visits WHERE matchId=? AND visit=64').run(match.id);
-  expect(()=>recovered(match.id)).toThrow(/Incomplete local match history checkpoint/);
+  const database = profileDatabase();
+  database.prepare('DELETE FROM local_match_visits WHERE matchId=? AND visit=64').run(match.id);
+  const write = database.prepare('INSERT INTO local_matches(id,predecessor,state,seats) VALUES (?,?,?,?)');
+  write.run('malformed-state', 'lobby', '{', '[]');
+  write.run('malformed-seats', 'lobby', JSON.stringify({ ...match, id: 'malformed-seats' }), '[["private-seat",null]]');
+  const good = makeMatch({id:'intact-history',localMatch:true,visits:visits(65)});
+  const seat = grantSeat(good.id, 'seat-holder', { host: true, playerIds: ['p1'] });
+  checkpointLocalMatch(good,{ predecessor:'another-lobby' });
+  const matches = new Map<string, MatchState>();
+  recoverLocalMatches(matches);
+  expect([...matches.values()]).toEqual([good]);
+  expect(heldSeat(good.id, 'seat-holder')?.token).toBe(seat);
+  expect(database.prepare('SELECT count(*) AS n FROM local_matches').get()!.n).toBe(4);
+  expect(warning).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(warning.mock.calls)).not.toContain('private-seat');
 });

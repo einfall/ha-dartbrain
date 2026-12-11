@@ -84,6 +84,12 @@ export class DartTracker {
     return fresh;
   }
 
+  /** Roll back observations if the corresponding score could not be committed. */
+  checkpoint(): () => void {
+    const tracked = [...this.tracked];
+    return () => { this.tracked = tracked; };
+  }
+
   /** Restore the known physical tip even if its original camera has not reconnected. */
   remember(x: number, y: number, confidence: number, deviceId?: string): void {
     this.tracked.push({ x, y, confidence, observations: deviceId ? [{ x, y, confidence, deviceId }] : [] });

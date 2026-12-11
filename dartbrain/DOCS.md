@@ -26,6 +26,14 @@ private_key: privkey.pem
 Ein lokal selbst ausgestelltes Zertifikat wird beim Neustart wiederverwendet,
 solange es zur Adresse passt und gültig ist.
 
+Für einen Home-Assistant-Proxy mit fest hinterlegtem Zertifikat kann der
+Administrator bei leeren Zertifikatsoptionen ein festes Paar unter
+`/data/dartbrain/tls/certificate.pem` und `/data/dartbrain/tls/private-key.pem`
+im privaten App-Datenspeicher hinterlegen. Der Schlüssel benötigt Modus
+`0600`. Bei einem Adresswechsel oder vor Ablauf das Paar und die
+Zertifikatskopie des Proxys gemeinsam ersetzen. Die TLS-Prüfung bleibt aktiv.
+
+
 ## Spielprofile und Sicherungen
 
 Profile, Spielstände, lokale Medien und Einstellungen liegen dauerhaft unter

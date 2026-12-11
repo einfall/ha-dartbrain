@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDart, makeMatch } from '../helpers';
 import { addDartToMatch, correctDartInMatch } from '../../src/server/match';
@@ -15,7 +16,7 @@ beforeEach(() => {
   vi.stubEnv('DARTBRAIN_DATA_DIR', directory);
 });
 afterEach(() => {
-  closeSessionLog(); vi.restoreAllMocks(); vi.unstubAllEnvs(); rmSync(directory, { recursive: true, force: true });
+  closeSessionLog(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllEnvs(); rmSync(directory, { recursive: true, force: true });
 });
 
 describe('durable game-session diagnostics', () => {
@@ -156,5 +157,32 @@ describe('durable game-session diagnostics', () => {
     vi.stubEnv('DARTBRAIN_DATA_DIR', notDirectory);
     expect(() => logSessionEvent('game', 'dart.accepted', 'game', { points: 60 })).not.toThrow();
     expect(sessionLogStatus()).toMatchObject({ available: false, enabled: true });
+  });
+
+  it('resumes automatically after a failed transaction, preserving queued events and declaring a gap', async () => {
+    vi.useFakeTimers();
+    expect(sessionLogStatus()).toMatchObject({ available: true, enabled: true });
+    const db = new DatabaseSync(join(directory, 'session-logs.sqlite'));
+    try {
+      db.exec(`CREATE TRIGGER pause_events BEFORE INSERT ON log_events
+        BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END`);
+      logMatchSession(makeMatch({ id: 'recoverable' }));
+      await vi.advanceTimersByTimeAsync(25);
+      expect(sessionLogStatus()).toMatchObject({ available: false, enabled: true, eventCount: 0 });
+      for (let sequence = 1; sequence <= 2001; sequence++) {
+        logSessionEvent('recoverable', 'vision.scan-result', 'camera', { sequence });
+      }
+      db.exec('DROP TRIGGER pause_events');
+      await vi.advanceTimersByTimeAsync(250);
+      expect(sessionLogStatus()).toMatchObject({ available: true, eventCount: 2001, droppedEvents: 2 });
+      const all = [...exportSessionLog()];
+      expect(all[0]).toMatchObject({ type: 'match.started', matchId: 'recoverable' });
+      expect(all.at(-2)?.details.sequence).toBe(1999);
+      expect(all.at(-1)).toMatchObject({ type: 'logging.events-dropped', details: { dropped: 2 } });
+      expect(sessionLogSessions().sessions[0]).toMatchObject({ matchId: 'recoverable', eventCount: 2000 });
+      logSessionEvent('recoverable', 'vision.scan-result', 'camera', { sequence: 2002 });
+      await vi.advanceTimersByTimeAsync(25);
+      expect([...exportSessionLog('recoverable')].at(-1)?.details.sequence).toBe(2002);
+    } finally { db.close(); }
   });
 });

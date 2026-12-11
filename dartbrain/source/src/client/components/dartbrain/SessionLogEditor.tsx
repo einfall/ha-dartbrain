@@ -41,6 +41,7 @@ const eventLabels: Record<string, string> = {
   'frame.dart-still': 'Trefferbild vorbereitet', 'frame.dart-still.error': 'Trefferbild fehlgeschlagen',
   'camera.model-selected': 'Kameramodell ausgewählt', 'camera.calibration-confirmed': 'Kalibrierung bestätigt',
   'capture.telemetry-dropped': 'Diagnoseereignisse ausgelassen',
+  'logging.events-dropped': 'Protokolleinträge wegen voller Warteschlange ausgelassen',
 };
 interface EventPage { events: SessionLogEvent[]; nextCursor: number; truncated: boolean }
 interface SessionPage { sessions: SessionLogSession[]; truncated?: boolean }

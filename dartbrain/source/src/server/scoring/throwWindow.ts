@@ -111,9 +111,10 @@ export class ThrowWindows {
     this.closeIfComplete();
   }
 
-  /** A camera that has gone for good should stop dragging the adaptive timeout up. */
+  /** Withdraw a departed camera's report before counting the remaining quorum. */
   forget(deviceId: string): void {
     this.latencies.delete(deviceId);
+    if (this.open?.buffer.delete(deviceId) && this.open.buffer.size === 0) this.stop();
   }
 
   private closeIfComplete(): void {

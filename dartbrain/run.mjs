@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
 
@@ -37,6 +37,16 @@ const https = { enabled: true, port: https_port };
 if (certificate) {
   https.cert = sslFile(certificate);
   https.key = sslFile(private_key);
+} else {
+  // A local reverse proxy can keep trusting this installation certificate across restarts
+  // and interface changes. Store the pair privately in the add-on's persistent data.
+  const tlsDir = join(dataDir, 'tls');
+  const cert = join(tlsDir, 'certificate.pem');
+  const key = join(tlsDir, 'private-key.pem');
+  if (existsSync(tlsDir)) {
+    if (!existsSync(cert) || !existsSync(key)) throw new Error('Das feste DartBrain-Zertifikat braucht beide Dateien unter /data/dartbrain/tls.');
+    Object.assign(https, { cert, key });
+  }
 }
 
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });

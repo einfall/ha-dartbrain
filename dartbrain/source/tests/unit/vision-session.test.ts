@@ -45,13 +45,14 @@ function harness(overrides: Parameters<typeof makeMatch>[0] = {}, owner: string[
   let match = makeMatch({ ...overrides });
   const commits: MatchState[] = [];
   const requestExtraTipCheck = vi.fn();
+  const commit = vi.fn((next: MatchState) => {
+    match = next;
+    commits.push(next);
+  });
   const session = new ScoringSession({
     getMatch: () => match,
     ownerPlayerIds: owner,
-    commit: (next) => {
-      match = next;
-      commits.push(next);
-    },
+    commit,
     scorerLabel: (deviceId) => SCORER_NAMES[deviceId] ?? '',
     scorerId: (deviceId) => `public-${deviceId}`,
     requestExtraTipCheck,
@@ -61,6 +62,7 @@ function harness(overrides: Parameters<typeof makeMatch>[0] = {}, owner: string[
   return {
     session,
     commits,
+    commit,
     requestExtraTipCheck,
     get match() {
       return match;
@@ -118,6 +120,105 @@ describe('ScoringSession — darts', () => {
     const h = harness({ status: 'finished' });
     h.see('cam-a', tip(T20));
     expect(h.commits).toHaveLength(0);
+  });
+});
+
+describe('ScoringSession — failed writes and camera changes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('retries a transient persistence failure from the window timer without losing or doubling the dart', () => {
+    const h = harness();
+    h.session.setCameraActive('cam-b', true);
+    h.commit.mockImplementationOnce(() => { throw new Error('test persistence failure'); });
+    h.see('cam-a', tip(T20));
+    vi.advanceTimersByTime(THROW_WINDOW_MAX_MS);
+    expect(h.labels()).toEqual([]);
+    expect(h.session.trackedDarts).toBe(0);
+    vi.advanceTimersByTime(200);
+    expect(h.labels()).toEqual(['T20']);
+    expect(h.session.trackedDarts).toBe(1);
+    h.see('cam-a', tip(T20));
+    h.see('cam-b', tip(T20));
+    expect(h.commit).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not replay a failed camera window after a manual advance', () => {
+    const h = harness();
+    h.commit.mockImplementationOnce(() => { throw new Error('test persistence failure'); });
+    h.see('cam-a', tip(T20));
+    h.manualSubmit();
+    vi.advanceTimersByTime(500);
+    expect(h.labels()).toEqual([]);
+    expect(h.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('commits the failed observation before processing a newer camera report', () => {
+    const h = harness();
+    h.commit.mockImplementationOnce(() => { throw new Error('test persistence failure'); });
+    h.see('cam-a', tip(T20));
+    h.see('cam-a', tip(T20), tip(S20));
+    expect(h.labels()).toEqual([]);
+    vi.advanceTimersByTime(200);
+    expect(h.labels()).toEqual(['T20', 'S20']);
+    expect(h.commits).toHaveLength(2);
+  });
+
+  it('does not retry after the commit updated the match and a subsequent callback failed', () => {
+    const h = harness();
+    const commit = h.commit.getMockImplementation()!;
+    h.commit.mockImplementationOnce(next => {
+      commit(next);
+      throw new Error('test post-commit failure');
+    });
+    h.see('cam-a', tip(T20));
+    vi.advanceTimersByTime(700);
+    h.see('cam-a', tip(T20));
+    expect(h.labels()).toEqual(['T20']);
+    expect(h.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('bounds retries and leaves the board ready for a fresh observation', () => {
+    const h = harness();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      h.commit.mockImplementationOnce(() => { throw new Error('test persistence failure'); });
+    }
+    h.see('cam-a', tip(T20));
+    vi.advanceTimersByTime(1000);
+    expect(h.labels()).toEqual([]);
+    expect(h.session.trackedDarts).toBe(0);
+    expect(h.commit).toHaveBeenCalledTimes(3);
+    h.see('cam-a', tip(T20));
+    expect(h.labels()).toEqual(['T20']);
+    expect(h.commit).toHaveBeenCalledTimes(4);
+  });
+
+  it('discards the departing camera’s observation and keeps waiting for the active camera', () => {
+    const h = harness();
+    h.session.setCameraActive('cam-b', true);
+    h.see('cam-b', tip(T20, .99));
+    h.session.setCameraActive('cam-b', false);
+    expect(h.labels()).toEqual([]);
+    h.see('cam-a', tip(S20));
+    expect(h.labels()).toEqual(['S20']);
+    expect(h.match.currentVisit?.darts[0].detection?.winningScorerId).toBe('public-cam-a');
+  });
+
+  it('evaluates a replacement roster before closing the window', () => {
+    const h = harness();
+    h.session.setCameras(['cam-a', 'cam-b']);
+    h.see('cam-a', tip(T20, .9));
+    h.session.setCameras(['cam-a', 'cam-c']);
+    expect(h.labels()).toEqual([]);
+    h.see('cam-c', tip(T20, .99));
+    expect(h.labels()).toEqual(['T20']);
+    expect(h.match.currentVisit?.darts[0].detection?.winningScorerId).toBe('public-cam-c');
   });
 });
 

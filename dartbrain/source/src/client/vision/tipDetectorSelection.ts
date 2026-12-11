@@ -4,6 +4,9 @@ import { REPEAT_FILTER_RADIUS } from '../../shared/vision/constants';
 import { scoreFromBoardCoords } from '../../shared/scoring';
 import { matchBoardTips } from '../../shared/vision/tipAssociation';
 
+const liveInferenceBudgetMs = 2_500;
+const validationBudgetMs = 8_000;
+
 interface ExternalTipDetector {
   detect(input: CanvasImageSource, threshold?: number): Promise<Keypoint[]>;
   release(): void | Promise<void>;
@@ -43,6 +46,7 @@ export class TipDetectorSelection {
   private selected: TipDetectorKey = 'dartbrain';
   private active: TipDetectorKey = 'dartbrain';
   private runner: ExternalTipDetector | null = null;
+  private running = new WeakMap<ExternalTipDetector, Promise<Keypoint[]>>();
   private validated = false;
   private loading = false;
   private failed = false;
@@ -117,12 +121,37 @@ export class TipDetectorSelection {
     });
   }
 
-  detect(input: CanvasImageSource, threshold: number): Promise<Keypoint[]> { return this.runner!.detect(input, threshold); }
+  private infer(input: CanvasImageSource, budgetMs: number, threshold?: number): Promise<Keypoint[]> {
+    const runner = this.runner;
+    if (!runner || this.running.has(runner)) throw new Error('Das Zusatzmodell ist noch nicht bereit.');
+    const deadline = performance.now() + budgetMs;
+    // The implementations consume the source synchronously in preprocessing and own their
+    // input tensors. Keep the runner unavailable until the real task settles.
+    const task = Promise.resolve().then(() => runner.detect(input, threshold));
+    this.running.set(runner, task);
+    return new Promise((resolve, reject) => {
+      const timeout = () => reject(new Error('Das Zusatzmodell hat nicht rechtzeitig geantwortet.'));
+      const timer = setTimeout(timeout, budgetMs);
+      const finish = () => { this.running.delete(runner); clearTimeout(timer); };
+      void task.then(points => {
+        finish();
+        if (performance.now() >= deadline) timeout();
+        else resolve(points);
+      }, error => {
+        finish();
+        reject(error);
+      });
+    });
+  }
+
+  detect(input: CanvasImageSource, threshold: number): Promise<Keypoint[]> {
+    return this.infer(input, liveInferenceBudgetMs, threshold);
+  }
 
   async validate(input: CanvasImageSource) {
     const generation = this.generation;
     try {
-      await this.runner!.detect(input);
+      await this.infer(input, validationBudgetMs);
       if (this.generation === generation) this.validated = true;
     } catch (error) {
       if (this.generation === generation) throw error;
@@ -156,8 +185,17 @@ export class TipDetectorSelection {
 
   private retireRunner() {
     this.generation++;
-    void Promise.resolve(this.runner?.release()).catch(() => {});
+    const runner = this.runner;
     this.runner = null;
+    if (runner) {
+      const release = async () => {
+        try { await runner.release(); }
+        catch { /* The failed interpreter is already retired. */ }
+      };
+      const running = this.running.get(runner);
+      if (running) void running.then(release, release);
+      else void release();
+    }
     this.validated = this.loading = false;
   }
 

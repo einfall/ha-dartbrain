@@ -46,35 +46,79 @@ function restoreHistory(match:MatchState, shapeJson:unknown): Map<string,string>
   return saved;
 }
 
+function validDarts(darts: unknown): boolean {
+  return Array.isArray(darts) && darts.every(dart => dart && Number.isFinite(dart.x) && Number.isFinite(dart.y)
+    && typeof dart.score?.label === 'string' && Number.isFinite(dart.score.points));
+}
+
+function validVisits(visits: unknown): boolean {
+  return Array.isArray(visits) && visits.every(visit => visit && typeof visit.playerId === 'string' && validDarts(visit.darts)
+    && (visit.recordedDarts === undefined || validDarts(visit.recordedDarts)));
+}
+
+function parseCheckpoint(id: unknown, state: unknown, seats: unknown) {
+  const match = JSON.parse(String(state)) as MatchState | null;
+  if (!match || typeof id !== 'string' || match.id !== id || match.localMatch !== true
+    || !['in_progress', 'finished'].includes(match.status) || !Number.isFinite(match.createdAt)
+    || !Number.isFinite(match.expiresAt) || !Array.isArray(match.players)
+    || !match.players.every(player => player && typeof player.id === 'string' && typeof player.name === 'string')
+    || !Number.isInteger(match.currentPlayerIndex) || match.currentPlayerIndex < 0 || !match.players[match.currentPlayerIndex]
+    || !match.settings || typeof match.settings.mode !== 'string' || typeof match.settings.modeSettings !== 'object'
+    || !match.settings.modeSettings || !Array.isArray(match.departed)
+    || !match.rematchVotes || typeof match.rematchVotes !== 'object'
+    || !Array.isArray(match.legs) || !match.legs.every(leg => leg && typeof leg.winnerId === 'string' && Array.isArray(leg.visits))
+    || !Array.isArray(match.visits)
+    || (match.currentVisit !== undefined && (!match.currentVisit || !validDarts(match.currentVisit.darts)))) {
+    throw new Error('Invalid local match state');
+  }
+  const snapshot = JSON.parse(String(seats)) as SeatSnapshot;
+  if (!Array.isArray(snapshot) || !snapshot.every(entry => Array.isArray(entry) && entry.length === 2
+    && typeof entry[0] === 'string' && entry[0].length > 0 && entry[1] && typeof entry[1].sessionId === 'string'
+    && typeof entry[1].host === 'boolean' && Array.isArray(entry[1].playerIds)
+    && entry[1].playerIds.every(playerId => typeof playerId === 'string'))) {
+    throw new Error('Invalid local match seats');
+  }
+  return { match, snapshot };
+}
+
 export function recoverLocalMatches(matches: Map<string, MatchState>): void {
   db = profileDatabase();
   initializeStorage();
   histories.clear();
   profileStates.clear();
   for (const row of db.prepare('SELECT * FROM local_matches').all()) {
-    const match = JSON.parse(String(row.state)) as MatchState;
-    // Version zero is the original complete-JSON schema and migrates on its next checkpoint.
-    if (Number(row.historyVersion)===1) histories.set(match.id,restoreHistory(match,row.historyShape));
-    else if (Number(row.historyVersion)!==0) throw new Error('Unsupported local match history checkpoint');
-    // A newer complete profile archive can have been restored while an older checkpoint still
-    // existed. It is not a resumable partial game, and replay must never downgrade that result.
-    if (match.status === 'in_progress' && db.prepare("SELECT 1 FROM results WHERE matchId=? AND json_extract(result,'$.completed') IS NOT 0 LIMIT 1").get(match.id)) {
-      forgetLocalMatch(match.id);
-      continue;
+    try {
+      const { match, snapshot } = parseCheckpoint(row.id, row.state, row.seats);
+      // Version zero is the original complete-JSON schema and migrates on its next checkpoint.
+      const version = Number(row.historyVersion);
+      if (version !== 0 && version !== 1) throw new Error('Unsupported local match history checkpoint');
+      const history = version === 1 ? restoreHistory(match, row.historyShape) : undefined;
+      if (!validVisits(match.visits) || !match.legs.every(leg => validVisits(leg.visits))) {
+        throw new Error('Invalid local match visits');
+      }
+      // A newer completed archive must not be downgraded by an older checkpoint.
+      if (match.status === 'in_progress' && db.prepare("SELECT 1 FROM results WHERE matchId=? AND json_extract(result,'$.completed') IS NOT 0 LIMIT 1").get(match.id)) {
+        forgetLocalMatch(match.id);
+        continue;
+      }
+      // Recovery can backfill a result saved just before a crash, including for an expired game.
+      // The profile archive replaces contributions by (profileId, matchId).
+      const stats = profileState(match);
+      recordProfileMatch(match);
+      if (match.expiresAt <= Date.now()) {
+        forgetLocalMatch(match.id);
+        continue;
+      }
+      restoreSeats(match.id, snapshot);
+      if (history) histories.set(match.id, history);
+      profileStates.set(match.id, stats);
+      predecessors.set(match.id, String(row.predecessor));
+      matches.set(match.id, match);
+    } catch {
+      // Keep the checkpoint on disk for recovery. Parse errors may contain private seat data.
+      const id = typeof row.id === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(row.id) ? row.id : 'unknown';
+      console.warn('DartBrain: Local match checkpoint %s could not be restored; the saved data was kept.', id);
     }
-    // A crash can occur between saving the winning dart and archiving the result. The results
-    // table is idempotent by (profileId, matchId), so replaying a finish cannot count it twice.
-    // Backfill only checkpoints with explicit stable profile IDs, before an expired checkpoint
-    // is pruned. Replacement by (profileId,matchId) makes replay/restart safe.
-    recordProfileMatch(match);
-    profileStates.set(match.id, profileState(match));
-    if (match.expiresAt <= Date.now()) {
-      forgetLocalMatch(match.id);
-      continue;
-    }
-    matches.set(match.id, match);
-    predecessors.set(match.id, String(row.predecessor));
-    restoreSeats(match.id, JSON.parse(String(row.seats)) as SeatSnapshot);
   }
 }
 

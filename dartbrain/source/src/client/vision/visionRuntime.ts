@@ -648,7 +648,6 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
       if (periodic !== undefined && periodicReports.matchesReport(stableTips)) {
         return decision('same-as-last-report', stableTips);
       }
-      periodicReports.recordReport(stableTips);
       // Confirmation and clear-board detection run at the native model's speed. An experimental
       // model only refines an already confirmed, visible report using this same camera frame.
       const additional = detector.requested !== 'dartbrain' ? detector.requested : undefined;
@@ -678,15 +677,18 @@ export function createVisionRuntime({ video, backgroundInference = false, recove
         } catch {
           if (session === cameraSession) detector.fail();
         }
-        if (session !== cameraSession || zoom !== digitalZoom || calibratedLens !== lensCalibration
-          || width !== video.videoWidth || height !== video.videoHeight || waitingForClear !== awaitingBoardClear) {
+        if (session !== cameraSession) return decision('camera-changed');
+        if (zoom !== digitalZoom || calibratedLens !== lensCalibration || width !== video.videoWidth || height !== video.videoHeight) {
+          forgetBoard();
           return decision('camera-geometry-changed');
         }
+        if (waitingForClear !== awaitingBoardClear) return decision('board-clear-state-changed');
       }
-      decision('publish', published);
       // Invisible retained tips cannot provide a fresh evidence crop and are never new scores.
       const frameId = images && rememberFrame(images, published);
+      decision('publish', published);
       onTips(published, frameId || undefined, scanId);
+      periodicReports.recordReport(stableTips);
       return published;
     } catch (err) {
       if (scanId) cameraDiagnostic('vision.scan-error', () => ({ scanId, ms: elapsed(), ...cameraDiagnosticError(err) }));

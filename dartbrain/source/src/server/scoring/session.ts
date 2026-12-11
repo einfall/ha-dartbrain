@@ -16,6 +16,8 @@ import { ThrowWindows, type TipReport, type WindowResult } from './throwWindow';
 const FIRST_DART_SYNC_MS = 300;
 /** A close group can contain distinct darts visible from just one angle. */
 const EXTRA_TIP_MIN_DISTANCE = 45_000;
+const COMMIT_RETRY_DELAY_MS = 150;
+const MAX_COMMIT_RETRIES = 2;
 
 export type AcceptedFrameHandler = (
   match: MatchState, dart: DartThrow, deviceId: string, frame: TipFrameRef | undefined, reports?: TipReport[],
@@ -44,20 +46,25 @@ export class ScoringSession {
    * Which cameras have most recently reported an empty board. Latched per device, not per window:
    * a takeout needs all of them to agree, and one camera going quiet must not un-say what it said.
    */
-  private readonly emptyCameras = new Set<string>();
-  private readonly clearanceChecks = new Map<string, number>();
+  private emptyCameras = new Set<string>();
+  private clearanceChecks = new Map<string, number>();
   private readonly cameras = new Set<string>();
   private readonly latestReports = new Map<string, TipReport>();
-  private readonly manualSightings = new Set<string>();
+  private manualSightings = new Set<string>();
   private deferredTips: ScoredDart[] = [];
   /** Turn associated with the physical tip tracker. */
   private visitMark: string | null = null;
+  private commitRetry: ReturnType<typeof setTimeout> | null = null;
+  private queuedWindow: WindowResult | null = null;
 
   constructor(opts: ScoringSessionOptions) {
     this.opts = opts;
     this.windows = new ThrowWindows({
       expectedCameras: () => this.cameras.size,
-      onClose: (result) => this.onWindow(result),
+      onClose: result => {
+        if (this.commitRetry) this.queuedWindow = result;
+        else this.onWindow(result);
+      },
       onDiagnostic: (event, details) => logSessionEvent(this.opts.getMatch()?.id, event, 'camera', details),
     });
   }
@@ -83,17 +90,27 @@ export class ScoringSession {
   setCameras(deviceIds: string[]): void {
     const wanted = new Set(deviceIds);
     for (const deviceId of this.cameras) {
-      if (!wanted.has(deviceId)) this.setCameraActive(deviceId, false);
+      if (!wanted.has(deviceId)) this.updateCamera(deviceId, false);
     }
-    for (const deviceId of wanted) this.setCameraActive(deviceId, true);
+    for (const deviceId of wanted) this.updateCamera(deviceId, true);
+    this.windows.recount();
   }
 
   /** A camera started or stopped. Anything that changes the roster lands here. */
   setCameraActive(deviceId: string, active: boolean): void {
+    this.updateCamera(deviceId, active);
+    this.windows.recount();
+  }
+
+  private updateCamera(deviceId: string, active: boolean): void {
     const had = this.cameras.has(deviceId);
     if (active === had) return;
     if (active) this.cameras.add(deviceId);
-    else this.cameras.delete(deviceId);
+    else {
+      this.cameras.delete(deviceId);
+      this.latestReports.delete(deviceId);
+    }
+    this.cancelCommitRetry();
     cameraScoringDiagnostic('score.camera-roster', { camera: deviceId.slice(0, 8), active, cameras: this.cameras.size });
     logSessionEvent(this.opts.getMatch()?.id, 'camera.roster', 'camera', { cameraId: deviceId, active, cameras: this.cameras.size });
 
@@ -101,17 +118,22 @@ export class ScoringSession {
     // be carried over.
     this.emptyCameras.clear();
     this.clearanceChecks.clear();
-    this.windows.forget(deviceId);
-    // A window waiting on a camera that has just left would otherwise sit open until the cap.
-    this.windows.recount();
+    if (!active) this.windows.forget(deviceId);
   }
 
   stop(): void {
     this.windows.stop();
+    this.cancelCommitRetry();
+  }
+
+  private cancelCommitRetry(): void {
+    if (this.commitRetry) clearTimeout(this.commitRetry);
+    this.commitRetry = null;
+    this.queuedWindow = null;
   }
 
   resetForInputMode(): void {
-    this.windows.stop();
+    this.stop();
     this.tracker.reset();
     this.emptyCameras.clear();
     this.clearanceChecks.clear();
@@ -136,9 +158,9 @@ export class ScoringSession {
 
   /** Drop any partly collected report from the old turn before passing the board on. */
   afterManualSubmit(previous: MatchState, next: MatchState): MatchState {
-    const alreadyEmpty = !this.windows.hasNonEmptyPending && this.allEmpty()
+    const alreadyEmpty = !this.commitRetry && !this.windows.hasNonEmptyPending && this.allEmpty()
       && (!previous.currentVisit || previous.currentVisit.confirmCameraMisses || Boolean(pendingCheckout(previous)));
-    this.windows.stop();
+    this.stop();
     this.deferredTips = [];
     if (alreadyEmpty) return next;
     const board = this.opts.ownerPlayerIds[0];
@@ -152,7 +174,7 @@ export class ScoringSession {
   confirmEmpty(match: MatchState): MatchState | null {
     const board=this.opts.ownerPlayerIds[0];
     if (match.status!=='in_progress' || !board || !match.cameraBoardsAwaitingClear?.includes(board) || match.currentVisit?.darts.length) return null;
-    this.windows.stop();this.tracker.reset();this.manualSightings.clear();this.visitMark=turnKeyOf(match);
+    this.stop();this.tracker.reset();this.manualSightings.clear();this.visitMark=turnKeyOf(match);
     this.deferredTips = [];
     for (const [deviceId, report] of this.latestReports) if (this.cameras.has(deviceId))
       for (const tip of report.tips) this.tracker.remember(tip.x,tip.y,tip.confidence,deviceId);
@@ -179,9 +201,52 @@ export class ScoringSession {
    *   · **is the board empty** — which is not "this window had no tips", but "every active camera
    *     has most recently reported nothing".
    */
-  private onWindow(result: WindowResult): void {
-    // Before anything is attributed, check whether the visit these darts belonged to still exists.
+  private onWindow(result: WindowResult, retries = 0): void {
     this.syncVisit();
+    const previous = this.opts.getMatch();
+    const visit = previous?.currentVisit;
+    const turn = previous ? turnKeyOf(previous) : null;
+    const stillCurrent = () => {
+      const match = this.playableMatch();
+      return match && match === previous && match.currentVisit === visit && turnKeyOf(match) === turn;
+    };
+    const restoreTracker = this.tracker.checkpoint();
+    const empty = new Set(this.emptyCameras);
+    const clearance = new Map(this.clearanceChecks);
+    const manual = new Set(this.manualSightings);
+    const deferred = [...this.deferredTips];
+    try {
+      this.applyWindow(result);
+    } catch (error) {
+      // The timeout can call this outside the socket's error boundary. Never replay a
+      // window after its match was committed and only a later side effect failed.
+      console.warn('Could not apply a camera scoring window', previous?.id, error);
+      if (stillCurrent()) {
+        restoreTracker();
+        this.emptyCameras = empty;
+        this.clearanceChecks = clearance;
+        this.manualSightings = manual;
+        this.deferredTips = deferred;
+        logSessionEvent(previous?.id, 'score.window-commit-error', 'camera', {
+          reason: retries < MAX_COMMIT_RETRIES ? 'retrying' : 'retry-limit', count: retries + 1,
+        });
+        if (retries < MAX_COMMIT_RETRIES) {
+          this.commitRetry = setTimeout(() => {
+            this.commitRetry = null;
+            if (stillCurrent()) this.onWindow(result, retries + 1);
+            else this.queuedWindow = null;
+          }, COMMIT_RETRY_DELAY_MS).unref();
+          return;
+        }
+      }
+    }
+    const queued = this.queuedWindow;
+    this.queuedWindow = null;
+    const current = this.playableMatch();
+    if (queued && current && turnKeyOf(current) === turn) this.onWindow(queued);
+  }
+
+  private applyWindow(result: WindowResult): void {
     const wasEmpty = this.allEmpty();
 
     for (const report of result.reports) {
@@ -215,8 +280,8 @@ export class ScoringSession {
       }
       if (this.allEmpty()) {
         this.tracker.reset();
-        log('score.board-cleared');
         this.opts.commit({ ...match, cameraBoardsAwaitingClear: match.cameraBoardsAwaitingClear!.filter(id => id !== board) });
+        log('score.board-cleared');
       } else {
         log('score.window-rejected', { reason: 'waiting-for-empty-board' });
       }
@@ -247,7 +312,9 @@ export class ScoringSession {
       current = { ...match, currentVisit: visit };
     }
     let changed = current !== match;
-    const accepted: Array<{ dart: DartThrow; deviceId: string; frame: TipFrameRef | undefined; reports:TipReport[] }> = [];
+    const accepted: Array<{
+      dart: DartThrow; deviceId: string; frame: TipFrameRef | undefined; reports: TipReport[]; dartNumber: number; locked?: boolean;
+    }> = [];
     for (const dart of darts) {
       const playerId = this.scoringPlayerId(current);
       if (!playerId) {
@@ -289,8 +356,8 @@ export class ScoringSession {
       }
       current = outcome.match;
       const counted = current.currentVisit!.darts[after - 1];
-      log('score.dart-counted', { dart: after, dartId: counted.id, score: dart.score.label, points: dart.score.points, recognition: dart.recognition, locked: outcome.locked });
-      accepted.push({ dart: counted, deviceId: dart.deviceId, frame: dart.frame, reports:result.reports.map(report=>({
+      accepted.push({ dart: counted, deviceId: dart.deviceId, frame: dart.frame, dartNumber: after,
+        locked: outcome.locked, reports:result.reports.map(report=>({
         ...report,matchedTipIndex:dart.views?.find(view=>view.deviceId===report.deviceId)?.frame?.tipIndex,
       })) });
       changed = true;
@@ -298,7 +365,11 @@ export class ScoringSession {
 
     if (changed) {
       this.opts.commit(current);
-      for (const { dart, deviceId, frame,reports } of accepted) this.opts.acceptedFrame?.(current, dart, deviceId, frame,reports);
+      for (const { dart, deviceId, frame, reports, dartNumber, locked } of accepted) {
+        log('score.dart-counted', { dart: dartNumber, dartId: dart.id, score: dart.score.label,
+          points: dart.score.points, recognition: dart.detection?.recognition, locked });
+        this.opts.acceptedFrame?.(current, dart, deviceId, frame, reports);
+      }
     }
     // Deliberately no submit here, however full the visit is.
   }
@@ -364,8 +435,8 @@ export class ScoringSession {
       log('score.takeout-ignored', { reason: submitted.error, darts: filled });
       return;
     }
-    log('score.takeout-submitted', { darts: filled });
     this.opts.commit(submitted.match);
+    log('score.takeout-submitted', { darts: filled });
   }
 
   private syncVisit(): void {
